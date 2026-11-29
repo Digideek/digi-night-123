@@ -166,8 +166,8 @@
     else if (e.type === "siege.eggLost") { toast(e.left ? "An egg was smashed! " + e.left + " of " + e.of + " left." : "The last egg is gone...", "night", 4); sound("crit"); }
     else if (e.type === "siege.nestLost") { g.nestLost = true; if (e.tally) g.tally = e.tally; }
     else if (e.type === "siege.hatch") { show("day", "Primary Village", "An egg hatched!", spName(e.form) + " made it through " + ((D.SIEGE && D.SIEGE.nest && D.SIEGE.nest.hatchAfter) || 3) + " nights and hatched. It fights at your side now, and a new egg takes its place in the nest.", 6500); sound("pop"); }
-    else if (e.type === "siege.repair") { toast("Egg rebuilt (" + e.cost + " coins). " + e.left + " of " + e.of + " in the nest.", "day", 3); sound("pop"); }
-    else if (e.type === "siege.build") { if (e.id === (run && run.myId) || (e.id === "local" && !(run && run.myId))) toast("Fence up (" + e.wood + " wood, " + e.coins + " coins). " + e.woodLeft + " wood left.", "day", 2.5); sound("pop"); }
+    else if (e.type === "siege.repair") { toast("Egg rebuilt (" + e.cost + " Bits). " + e.left + " of " + e.of + " in the nest.", "day", 3); sound("pop"); }
+    else if (e.type === "siege.build") { if (e.id === (run && run.myId) || (e.id === "local" && !(run && run.myId))) toast("Fence up (" + e.wood + " wood, " + e.coins + " Bits). " + e.woodLeft + " wood left.", "day", 2.5); sound("pop"); }
     else if (e.type === "siege.fenceDown") { if (!g.fenceT || Date.now() - g.fenceT > 5000) { g.fenceT = Date.now(); toast("A fence was broken!", "night", 2.5); } sound("crit"); }
     else if (e.type === "siege.egg") { if (!g.eggHitT || Date.now() - g.eggHitT > 6000) { g.eggHitT = Date.now(); toast("They're at the eggs!", "night", 2.5); } }
     else if (e.type === "siege.giant") { toast("The giant is here: " + spName(e.enemyType) + "!", "night", 4.5); if (D.minimap && D.minimap.mark) D.minimap.mark("siege", { x: e.x, y: e.y, color: "#ff5a6a" }); sound("rival"); }

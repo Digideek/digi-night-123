@@ -107,7 +107,7 @@
       <div class="stats-xp"><i id="stats-xp-fill"></i></div>
       <div class="stats-points" id="stats-points">0 points to spend</div>
       <div id="stats-rows"></div>
-      <div class="stats-foot">Base level is your tamer: it gives status points. Job level is your Digimon: it gives moves. The green + is free bonus: from levelling up, digivolving and farm training (every 10 Offense gives STR and DEX, Intelligence gives INT and LUK, Agility gives AGI, Bond gives VIT). A stat costs more the higher it is. Everything resets when the run ends. T to close.</div>
+      <div class="stats-foot">Base level is your tamer: it gives status points. Job level is your Digimon: it gives moves. The green + is free bonus: from levelling up, digivolving and farm training (every 10 Offense gives STR and DEX, Intelligence gives INT and LUK, Agility gives AGI, Bond gives VIT). Each station also does its own small thing: the punching bag makes physical moves stronger, the chalkboard special moves, the track makes your partner faster, and playing adds a little health, luck and happiness. A stat costs more the higher it is. Everything resets when the run ends. T to close.</div>
     </div>
     <div id="evo-offer" hidden>
       <div class="evo-offer-title" id="evo-offer-title">Ready to digivolve!</div>
@@ -178,7 +178,7 @@
         <div class="starters" id="starter-row"></div>
         <div class="how-to" id="help-box" hidden>
           <button type="button" class="px-close" id="btn-help-close">Close</button>
-          <p><b>Four ways to play:</b> <b>Story</b> (solo or with friends): Jijimon gives you one goal at a time and teaches you the whole game; the rest of the world opens up as you go. <b>Survival</b>: everything on, with four sets of rules: Open World (with friends, a fallen tamer can be revived where they fell before their timer runs out: 15 s, then 20 s longer each time; too late and they start over as an egg near the start; everyone down ends the run; alone, one life), One Life, Ranked (one life, no CPU partners) and the Weekly Map (the same world for everyone that week). <b>Night Siege</b>: grow by day; at night, waves come for the Digi-eggs in the nest till dawn. Wood drops only here: hold E to build a fence (3 wood and 10 DigiCoins). Some nights are special (swarm, flyers, a giant, raiders), and it never ends: how many nights can you hold? <b>Versus</b> (online): seven minutes to race a real player to Mega, each starting as a Rookie, then everyone fights in the arena, best of three. <b>Duel</b> (under Versus): your Hatchery Digimon, straight into the arena, nothing lost and nothing earned.</p>
+          <p><b>Four ways to play:</b> <b>Story</b> (solo or with friends): Jijimon gives you one goal at a time and teaches you the whole game; the rest of the world opens up as you go. <b>Survival</b>: everything on, with four sets of rules: Open World (with friends, a fallen tamer can be revived where they fell before their timer runs out: 45 s, then 20 s longer each time; too late and they start over as an egg near the start; everyone down ends the run; alone, one life), One Life, Ranked (one life, no CPU partners) and the Weekly Map (the same world for everyone that week). <b>Night Siege</b>: grow by day; at night, waves come for the Digi-eggs in the nest till dawn. Wood drops only here (your wood shows next to your Bits): by day, hold E at a spot round the nest to build a fence (3 wood and 10 Bits). Some nights are special (swarm, flyers, a giant, raiders), and it never ends: how many nights can you hold? <b>Versus</b> (online): seven minutes to race a real player to Mega, each starting as a Rookie, then everyone fights in the arena, best of three. <b>Duel</b> (under Versus): your Hatchery Digimon, straight into the arena, nothing lost and nothing earned.</p>
           <p><b>Two kinds of level:</b> your partner's <b>job level</b> (the Job Lv chip) gives a skill point each time: press K to learn a new move or make one stronger. Your own <b>base level</b> as the tamer (the Base Lv chip) gives stat points: press T to raise STR (claws and bites), INT (special moves), VIT (health and defence), AGI (speed and dodging), DEX (landing hits) or LUK (criticals and lucky digivolutions).</p>
           <p><b>Equipped moves:</b> your partner can learn many moves but only uses the ones equipped: 2 as a Baby or In-Training, 3 as a Rookie, and 4 from Champion up. The Lab's Move Slot adds one more at every stage. Swap them any time in Skills (K): Equip and Unequip on each learned move, and with every slot full you pick which one to swap out. A move learned with every slot full waits there until you swap it in, and a bigger move of the same kind takes its smaller one's slot by itself. Every move goes to Lv 10, and a bigger move needs the one before it at Lv 7 (Nova Blast needs Pepper Breath at 7). The squares at the bottom right are your equipped moves: full colour when ready, grey with a clock-like sweep while recharging. Orbits never wait.</p>
           <p><b>World events and spectating:</b> now and then a virus outbreak, a Dark Area surge or a rampaging Mega hits the map, with a warning first. Everyone is paid when it falls, whatever side they're on. Alone they're rare, but with friends in the run the first comes 5 to 10 minutes in and then one every 15 to 25 minutes, and each extra tamer who comes adds 20% to everyone's pay (up to 60%). Online, if you're down and waiting for a revive, you watch a friend who's still up: left / right switches between them and your own spot.</p>
@@ -574,6 +574,7 @@
   <script src="js/net/war-sim.js"></script>
   <script src="js/net/warplay-sim.js"></script>
   <script src="js/net/warend-sim.js"></script>
+  <script src="js/net/warfront-sim.js"></script>
   <script src="js/net/nemesis-sim.js"></script>
   <script src="js/net/modes-sim.js"></script>
   <script src="js/net/event-sim.js"></script>
@@ -622,6 +623,7 @@
   <script src="js/farm-gates.js"></script>
   <script src="js/inventory-ui.js"></script>
   <script src="js/farm-train.js"></script>
+  <script src="js/evo-cine.js"></script>
   <script src="js/game.js"></script>
   <script src="js/badges.js"></script>
   <script src="js/profile.js"></script>

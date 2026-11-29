@@ -1,6 +1,7 @@
-/* node scripts/train-stats-test.js : farm training pays into the base stats, and the three speeds (17z33).
- * Offense -> STR + DEX, Intelligence -> INT + LUK, Agility -> AGI, Bond -> VIT (1 for every 10); the
- * track's Agility speeds the partner up; Sprint Boots speed the tamer up; the partner stays ahead. */
+/* node scripts/train-stats-test.js : what farm training does, and the three speeds (17z33).
+ * The punching bag makes physical hits stronger, the chalkboard special hits, the track the partner faster, and
+ * playing adds a little max health, luck and slower-dropping happiness; all small and capped. Sprint Boots speed
+ * the tamer up; the partner stays ahead. */
 const path = require("path"), root = path.join(__dirname, "..");
 global.window = global;
 require(path.join(root, "js/data.js"));
@@ -20,17 +21,28 @@ function mk() {
   sim.players.push({ id: "local", form: "agumon", level: 5, tamerLevel: 5, hp: 200, maxHp: 200, x: 0, y: 0, mx: 20, my: 0, hasTamer: true, kind: "host-client", fullness: 100, happiness: 50, bag: {}, bits: 9999 });
   return { sim, A, p: sim.players[0] };
 }
+/* 17z33 (Isaac): each station does one thing, a little at a time: the bag physical hits, the chalkboard special
+ * hits, the track run speed, playing a little max health, luck (crits) and slower-dropping happiness */
 let w = mk();
-const before = Object.assign({}, w.sim._jobBonus(w.p));
-w.p.trainStats = { offense: 37, intelligence: 20, agility: 10 }; w.p.bondTrain = 45; w.p._statsKey = null;
-const after = w.sim._jobBonus(w.p), d = k => after[k] - before[k];
-ok(d("str") === 3 && d("dex") === 3, "37 Offense: +3 STR and +3 DEX");
-ok(d("int") === 2 && d("luk") === 2, "20 Intelligence: +2 INT and +2 LUK");
-ok(d("agi") === 1 && d("vit") === 4, "10 Agility: +1 AGI; 45 Bond: +4 VIT");
-const parts = w.sim._attrParts(w.p);
-ok(parts.farm.str === 3 && ["str", "agi", "vit", "int", "dex", "luk"].every(k => parts.level[k] + parts.evo[k] + parts.farm[k] === after[k]), "the green bonus splits into levelling, digivolving and farm, and they add up");
-const dvA = D.RO.derive(D.RO.plus(w.sim._attrs(w.p), before), 5), dvB = w.sim._derived(w.p);
-ok(dvB.physMul > dvA.physMul && dvB.crit > dvA.crit, "so training really hits harder (x" + dvA.physMul.toFixed(2) + " -> x" + dvB.physMul.toFixed(2) + ") and crits more");
+const t0 = Object.assign({}, w.sim._stats(w.p)), bonus0 = Object.assign({}, w.sim._jobBonus(w.p));
+w.p.trainStats = { offense: 40, intelligence: 0, agility: 0 }; w.p._statsKey = null;
+let t1 = w.sim._stats(w.p);
+ok(Math.abs(t1.train.phys - 0.08) < 1e-9 && t1.train.spec === 0 && t1.physMul > t0.physMul * 1.08, "40 at the punching bag: physical hits +8% on their own (more with its STR), special untouched");
+w.p.trainStats = { offense: 0, intelligence: 40, agility: 0 }; w.p._statsKey = null; t1 = w.sim._stats(w.p);
+ok(Math.abs(t1.train.spec - 0.08) < 1e-9 && t1.train.phys === 0 && t1.specMul > t0.specMul * 1.08, "40 at the chalkboard: special hits +8% on their own (more with its INT), physical untouched");
+w.p.trainStats = { offense: 1000, intelligence: 1000, agility: 0 }; w.p._statsKey = null; t1 = w.sim._stats(w.p);
+ok(t1.train.phys === 0.15 && t1.train.spec === 0.15, "  both capped at +15%");
+w.p.trainStats = { offense: 0, intelligence: 0, agility: 0 }; w.p.bondTrain = 40; w.p._statsKey = null; t1 = w.sim._stats(w.p);
+ok(Math.abs(t1.allyMaxHp / t0.allyMaxHp - 1.06) < 1e-9 && Math.abs(t1.allyCrit - t0.allyCrit - 1.6) < 1e-9, "40 Bond from playing: +6% max health and +1.6% crit chance");
+w.p.bondTrain = 1000; w.p._statsKey = null; t1 = w.sim._stats(w.p);
+ok(Math.abs(t1.allyMaxHp / t0.allyMaxHp - 1.10) < 1e-9 && Math.abs(t1.allyCrit - t0.allyCrit - 3) < 1e-9, "  capped at +10% health and +3% crits");
+w.p.trainStats = { offense: 50, intelligence: 50, agility: 50 }; w.p.bondTrain = 50; w.p._statsKey = null;
+const bonus1 = w.sim._jobBonus(w.p), dd = k => bonus1[k] - bonus0[k];
+ok(["str", "dex", "int", "luk", "agi", "vit"].every(k => dd(k) === 5), "and every 10 points still give status points: 50 of each = +5 STR, DEX, INT, LUK, AGI and VIT");
+/* happiness drops slower with Bond */
+function joyAfter(bond) { const q = mk(); q.p.bondTrain = bond; q.p.fullness = 0; q.p.happiness = 80; for (let i = 0; i < 100; i++) q.sim._updateCare(q.p, 0.1); return 80 - q.p.happiness; }
+const lost0 = joyAfter(0), lost50 = joyAfter(50);
+ok(lost0 > 0 && Math.abs(lost50 / lost0 - 0.85) < 0.02, "starving for 10 s: happiness drops " + lost0.toFixed(1) + " with no Bond, " + lost50.toFixed(1) + " with 50 Bond (15% slower)");
 /* partner run speed from the track */
 w = mk(); const m0 = w.sim._stats(w.p).monSpeedMul;
 w.p.trainStats = { offense: 0, intelligence: 0, agility: 60 }; w.p._statsKey = null;

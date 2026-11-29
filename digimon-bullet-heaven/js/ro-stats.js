@@ -104,6 +104,8 @@
     return b;
   }
   /* 17z33: the farm's share of the green bonus */
+  /* 17z33 (Isaac): farm training hands out status points (1 for every 10) as well as each station's own small effect
+   * (data.js TRAIN_FX, mission-sim _stats) */
   var FARM = { per: 10, map: { offense: ["str", "dex"], intelligence: ["int", "luk"], agility: ["agi"], bond: ["vit"] } };
   function farmBonus(trainStats, bondTrain) {
     var b = { str: 0, agi: 0, vit: 0, int: 0, dex: 0, luk: 0 }, k, n, i, ts = trainStats || {};

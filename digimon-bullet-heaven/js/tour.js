@@ -47,7 +47,7 @@
   ];
   var SETUP = [
     { el: "setup-tamer", title: "Your projection", text: "This is you in the Digital World, a hologram. Pick any colour you like." },
-    { el: "setup-egg", title: "Your Digi Egg", text: "Your partner hatches from this egg a few seconds into the run. Different eggs grow into different Digimon. Open more lines in the Hatchery." },
+    { el: "setup-egg", title: "Your Digi Egg", text: "Your partner hatches from this egg a few seconds into the run. Click it to choose from every egg you've unlocked. Different eggs grow into different Digimon. Open more lines in the Hatchery." },
     { el: "setup-modes", title: "The rules", text: "In Survival you pick the rules here. Open World: with friends, a friend can revive you before your timer runs out (or you start over as an egg); alone, one life. One Life is just that. Ranked and the Weekly Map are one-life runs scored for the League. Other modes just show their name." },
     { el: "setup-party", title: "Who's coming", text: "Go alone, or bring CPU partners to fight beside you." },
     { el: "setup-gear", title: "What you bring", text: "A Crest Piece, a Charm and your one-run items. Bosses, biome lords and beaten rivals drop them. Locked slots open in the Lab. Tap here to change what you bring." },

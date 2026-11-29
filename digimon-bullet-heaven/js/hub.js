@@ -292,10 +292,10 @@
           '<div class="setup-card" id="setup-tamer"><span class="setup-lab" data-px="YOUR PROJECTION"></span><canvas class="setup-art" id="setup-art-tamer" width="300" height="190"></canvas>' +
             '<button type="button" class="btn setup-arrow is-l" id="setup-tamer-prev" aria-label="Previous projection">‹</button><button type="button" class="btn setup-arrow is-r" id="setup-tamer-next" aria-label="Next projection">›</button>' +
             '<span class="setup-name" id="setup-tamer-name" data-px="CYAN"></span><div class="setup-dots" id="setup-tamer-dots"></div><p class="setup-cap">How you appear in the Digital World.</p></div>' +
-          '<div class="setup-card" id="setup-egg"><span class="setup-lab" data-px="YOUR DIGI EGG"></span><canvas class="setup-art" id="setup-art-egg" width="300" height="190"></canvas>' +
-            '<button type="button" class="btn setup-arrow is-l" id="setup-egg-prev" aria-label="Previous egg">‹</button><button type="button" class="btn setup-arrow is-r" id="setup-egg-next" aria-label="Next egg">›</button>' +
-            '<span class="setup-name" id="setup-egg-name" data-px="AGUMON LINE"></span><div class="setup-dots" id="setup-egg-dots"></div>' +
-            '<button type="button" class="setup-alleggs" id="btn-setup-alleggs">▦ See all eggs</button><p class="setup-cap" id="setup-egg-cap"></p></div>' +
+          /* 17z33: just the egg you've picked; click it for the drop-down of every egg you've unlocked */
+          '<div class="setup-card is-pickable" id="setup-egg"><span class="setup-lab" data-px="YOUR DIGI EGG"></span><canvas class="setup-art" id="setup-art-egg" width="300" height="190"></canvas>' +
+            '<span class="setup-name" id="setup-egg-name" data-px="AGUMON LINE"></span>' +
+            '<button type="button" class="setup-alleggs" id="btn-setup-alleggs" aria-haspopup="true">Choose egg ▾</button><p class="setup-cap" id="setup-egg-cap"></p></div>' +
           '<div class="setup-card" id="setup-party"><span class="setup-lab" data-px="WHO IS COMING"></span><canvas class="setup-art" id="setup-art-party" width="300" height="190"></canvas>' +
             '<span class="setup-name" id="setup-party-name" data-px="SOLO"></span><div class="setup-opt" id="setup-party-opt"></div><p class="setup-cap" id="setup-party-cap"></p></div>' +
         '</div>' +
@@ -311,11 +311,10 @@
     $("btn-setup-invite").addEventListener("click", function () { var m = M(), e = curEgg(); if (!m) return; if (e && !e.locked) m.setEgg(e.id); m.go("title"); press("btn-online-host"); });
     $("setup-tamer-prev").addEventListener("click", function () { stepTamer(-1); });
     $("setup-tamer-next").addEventListener("click", function () { stepTamer(1); });
-    $("setup-egg-prev").addEventListener("click", function () { stepEgg(-1); });
-    $("setup-egg-next").addEventListener("click", function () { stepEgg(1); });
-    swipe($("setup-art-tamer"), stepTamer); swipe($("setup-art-egg"), stepEgg, openEggGrid);
-    $("btn-setup-alleggs").addEventListener("click", openEggGrid);
-    $("setup-egg-name").addEventListener("click", openEggGrid);
+    swipe($("setup-art-tamer"), stepTamer);
+    $("setup-art-egg").addEventListener("click", toggleEggDrop);
+    $("btn-setup-alleggs").addEventListener("click", function (ev) { ev.stopPropagation(); toggleEggDrop(); });
+    $("setup-egg-name").addEventListener("click", toggleEggDrop);
     stamp(s);
   }
   function swipe(el, fn, tap) {
@@ -326,8 +325,84 @@
   }
   /* every egg at once, in a grid (egg-grid.js) */
   function openEggGrid() {
+    closeEggDrop();
     if (!D.eggGrid) return;
     D.eggGrid.open({ onPick: function (id) { eggView = id; slide.egg = 0; paintSetup(); } });
+  }
+
+  /* 17z33: the egg drop-down. A big panel under the egg card: every egg you've unlocked, five to a row,
+   * scroll up and down, click one to take it. Each egg is drawn once (again while its art is still loading),
+   * nothing animates, so it costs nothing while it's open */
+  var eggDrop = null, dropTimer = 0;
+  function eggDropOpen() { return !!(eggDrop && !eggDrop.hidden); }
+  function closeEggDrop() {
+    if (!eggDrop || eggDrop.hidden) return;
+    eggDrop.hidden = true; clearInterval(dropTimer); dropTimer = 0;
+    var c = $("setup-egg"); if (c) c.classList.remove("is-open");
+    var b = $("btn-setup-alleggs"); if (b) { b.textContent = "Choose egg ▾"; b.setAttribute("aria-expanded", "false"); }
+  }
+  function toggleEggDrop() { if (eggDropOpen()) closeEggDrop(); else openEggDrop(); }
+  function placeEggDrop() {
+    var card = $("setup-egg"); if (!card || !eggDrop) return;
+    var r = card.getBoundingClientRect(), vw = window.innerWidth, vh = window.innerHeight;
+    var w = Math.min(640, vw - 16), left = Math.max(8, Math.min(vw - w - 8, r.left + r.width / 2 - w / 2)), top = Math.max(8, r.top + 34);
+    eggDrop.style.width = w + "px"; eggDrop.style.left = left + "px"; eggDrop.style.top = top + "px";
+    eggDrop.style.maxHeight = Math.max(220, vh - top - 12) + "px";
+  }
+  function drawDropEgg(cv, e, t) {
+    var S = D.sprites, c = cv.getContext("2d");
+    c.clearRect(0, 0, cv.width, cv.height);
+    if (!S) return;
+    c.save(); c.translate(cv.width / 2, cv.height - 8);
+    try {
+      if (e.hatchery) { c.scale(1.6 * (e.scale || 0.7), 1.6 * (e.scale || 0.7)); S.drawPartner(c, e.form, 0, 0, 1, 1, 0, false, false, false); }
+      else { c.scale(2, 2); S.drawEgg(c, e.frame, 0, 0, 0, false, false, e.random ? Math.floor(t / 0.55) * 3 : undefined); }
+    } catch (er) {}
+    c.restore();
+  }
+  function openEggDrop() {
+    var m = M(); if (!m) return;
+    if (!eggDrop) {
+      eggDrop = document.createElement("div");
+      eggDrop.id = "egg-drop"; eggDrop.className = "egg-drop"; eggDrop.hidden = true;
+      eggDrop.setAttribute("role", "listbox"); eggDrop.setAttribute("aria-label", "Choose your Digi Egg");
+      document.body.appendChild(eggDrop);
+      eggDrop.addEventListener("click", function (ev) {
+        var b = ev.target.closest("[data-egg]"), mm = M(), id, l, i, e = null;
+        if (ev.target.closest("#egg-drop-all")) { openEggGrid(); return; }
+        if (!b || !mm) return;
+        id = b.getAttribute("data-egg"); l = mm.eggs();
+        for (i = 0; i < l.length; i++) if (l[i].id === id) e = l[i];
+        if (!e || e.locked) return;
+        eggView = e.id; mm.setEgg(e.id);
+        if (!e.random && D.sprites && D.sprites.rollEggPattern) D.sprites.rollEggPattern(e.frame);
+        slide.egg = 0; if (D.uiSfx) D.uiSfx("ui");
+        closeEggDrop(); paintSetup();
+      });
+      document.addEventListener("pointerdown", function (ev) {
+        if (!eggDropOpen()) return;
+        if (eggDrop.contains(ev.target) || ($("setup-egg") && $("setup-egg").contains(ev.target))) return;
+        closeEggDrop();
+      }, true);
+      document.addEventListener("keydown", function (ev) { if (ev.key === "Escape" && eggDropOpen()) { ev.stopPropagation(); closeEggDrop(); } }, true);
+      window.addEventListener("resize", function () { if (eggDropOpen()) placeEggDrop(); });
+    }
+    var all = m.eggs(), open = all.filter(function (e) { return !e.locked && e.random; }).concat(all.filter(function (e) { return !e.locked && !e.random; })), shut = all.length - open.length, cur = curEgg(), h = "";
+    open.forEach(function (e) {
+      var nm = e.random ? "Random egg" : (e.hatchery ? "Hatchery: " : "") + (e.name || e.id);
+      h += "<button type='button' class='egg-drop-tile" + (cur && cur.id === e.id ? " is-on" : "") + "' data-egg=\"" + esc(e.id) + "\" role='option' aria-selected='" + !!(cur && cur.id === e.id) + "'>" +
+        "<canvas width='104' height='96'></canvas><span>" + esc(nm) + "</span></button>";
+    });
+    eggDrop.innerHTML = "<div class='egg-drop-head'><b>Choose your Digi Egg</b><span>" + open.length + " unlocked" + (shut ? " · " + shut + " still locked" : "") + "</span></div>" +
+      "<div class='egg-drop-grid'>" + h + "</div>" +
+      (D.eggGrid ? "<button type='button' class='egg-drop-all' id='egg-drop-all'>▦ See every egg, locked ones too</button>" : "");
+    var cvs = eggDrop.querySelectorAll(".egg-drop-tile canvas"), draw = function () { var t = performance.now() / 1000; for (var i = 0; i < cvs.length; i++) drawDropEgg(cvs[i], open[i], t); };
+    eggDrop.hidden = false; placeEggDrop(); draw();
+    var on = eggDrop.querySelector(".is-on"); if (on && on.scrollIntoView) on.scrollIntoView({ block: "nearest" });
+    /* the art may still be loading: draw again a few times, then stop */
+    var n = 0; clearInterval(dropTimer); dropTimer = setInterval(function () { if (!eggDropOpen() || ++n > 8) { clearInterval(dropTimer); return; } draw(); }, 350);
+    $("setup-egg").classList.add("is-open");
+    var b = $("btn-setup-alleggs"); b.textContent = "Close ▴"; b.setAttribute("aria-expanded", "true");
   }
   function tamers() { return (D.sprites && D.sprites.getTamerList) ? D.sprites.getTamerList() : []; }
   function tamerAt() { var l = tamers(), m = M(), i; for (i = 0; i < l.length; i++) if (l[i].id === m.tamer()) return i; return 0; }
@@ -387,7 +462,6 @@
       var mt = (!e.locked && !e.random && m.memoryText) ? m.memoryText(e.id) : "", mel = $("setup-egg-mem");
       if (!mel) { mel = document.createElement("p"); mel.id = "setup-egg-mem"; mel.className = "setup-mem"; $("setup-egg-cap").parentNode.insertBefore(mel, $("setup-egg-cap").nextSibling); }
       mel.textContent = mt; mel.hidden = !mt;
-      dots($("setup-egg-dots"), m.eggs().length, eggAt());
       $("setup-egg").classList.toggle("is-locked", !!e.locked);
     }
     paintModes(m);
@@ -487,7 +561,7 @@
     if (c && n) {
       off = slide.egg * 90;
       c.fillStyle = "rgba(255,210,58,0.12)"; c.beginPath(); c.arc(150, 102, 76 + Math.sin(t * 2) * 3, 0, 7); c.fill();
-      for (i = -1; i <= 1; i++) {
+      for (i = 0; i <= 0; i++) {        /* 17z33: only the egg you've picked; the others are in the drop-down */
         e = eggs[(ea + i + n) % n];
         c.save(); c.globalAlpha = i ? 0.3 : 1; c.translate(150 + i * 102 + off, i ? 162 : 174); g = i ? 1.3 : 2.6; c.scale(g, g);
         try { if (e.hatchery) { c.scale(e.scale || 0.7, e.scale || 0.7); S.drawPartner(c, e.form, 0, 0, 1, 1, i ? 0 : t, false, false, false); } else S.drawEgg(c, e.frame, 0, 0, i ? 0 : t, false, false, e.random ? Math.floor(t / 0.55) * 3 : undefined); } catch (e2) {}

@@ -140,6 +140,13 @@
     return bodyH * pickOfficialScale(id);
   }
 
+  /* 17z33: how wide it is drawn, so a wide, flat one (Pururumon) fits a portrait side to side too */
+  function visualWidth(id) {
+    var meta = OFFICIAL_MANIFEST[id] || {}, A = atlasIndex[id] || null;
+    var w = (official[id] && official[id].bodyW) || meta.bodyW || (A && A.w) || officialNativeSize(id).w;
+    return w * pickOfficialScale(id);
+  }
+
   function bodyRadius(id, base) {
     if (base == null || base <= 0) base = 12;
     var vis = visualHeight(id);
@@ -3603,6 +3610,7 @@
     officialScale: officialScale,
     bodyRadius: bodyRadius,
     visualHeight: visualHeight,
+    visualWidth: visualWidth,
     drawPartner: drawPartner,
     drawTamer: drawTamer,
     drawSweat: drawSweat,

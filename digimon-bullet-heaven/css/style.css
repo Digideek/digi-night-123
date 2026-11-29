@@ -770,6 +770,8 @@ h1.wordmark { position: absolute; left: -9999px; }
   color: #ffe080;
   border-color: rgba(240, 192, 48, 0.45);
 }
+.chip-wood { color: #e0b878; border-color: rgba(200, 140, 70, 0.5); }   /* 17z33: Night Siege's wood */
+.chip-wood[hidden] { display: none; }
 #btn-shop, #btn-capture {
   min-width: 64px;
   min-height: 36px;
@@ -2182,7 +2184,7 @@ button.skill-eq-slot.is-pick:hover { background: rgba(30, 70, 56, 0.95); }
 .skill-card .skill-ico { width: 60px; height: 60px; }
 .skill-card.is-attack .skill-ico { border: 3px solid #ff9a6a; border-radius: 6px; background: rgba(255, 120, 80, 0.14); box-shadow: inset 0 0 0 2px #2a0c06; }
 .skill-card.is-passive .skill-ico { border: 3px solid #7cf0c8; border-radius: 50%; background: rgba(124, 240, 200, 0.12); box-shadow: inset 0 0 0 2px #062a22, 0 0 12px rgba(124, 240, 200, 0.35); }
-.skill-card.is-passive span { color: #b8e8dc; }
+.skill-card.is-passive:not(.lu-card) span { color: #b8e8dc; }
 .skill-row .skill-ico { width: 36px; height: 36px; }
 .skill-row.is-attack .skill-ico { border: 2px solid #ff9a6a; border-radius: 5px; }
 .skill-row.is-passive .skill-ico { border: 2px solid #7cf0c8; border-radius: 50%; }
@@ -2712,8 +2714,20 @@ body.touch-ui #spec-bar { bottom: max(150px, env(safe-area-inset-bottom)); }
 #war-map .wm-head span { font-size: 12px; color: #9aa6d0; flex: 1; }
 #war-map .wm-x { background: none; border: 1px solid #3a4470; color: #cfd6ff; border-radius: 6px; padding: 2px 8px; cursor: pointer; }
 #war-map .wm-body { display: flex; gap: 12px; align-items: flex-start; min-height: 0; }
-#war-map canvas { width: min(560px, 62vh, 60vw); height: min(560px, 62vh, 60vw); image-rendering: pixelated; border-radius: 8px; border: 1px solid #2a3360; flex: none; }
-#war-map .wm-side { width: 250px; max-height: min(560px, 62vh); overflow-y: auto; font-size: 12px; display: flex; flex-direction: column; gap: 4px; }
+#war-map canvas { display: block; width: min(720px, 78vh, 64vw); height: min(720px, 78vh, 64vw); image-rendering: pixelated; border-radius: 4px; flex: none; }
+/* 17z33: a framed map */
+#war-map .wm-frame { flex: none; padding: 6px; background: linear-gradient(135deg, #3a2f18, #1a1608 60%, #3a2f18); border: 2px solid #ffd23a; border-radius: 8px; box-shadow: inset 0 0 0 2px #000, 0 6px 18px rgba(0, 0, 0, 0.5); }
+#war-map .wm-foot { display: flex; flex-wrap: wrap; gap: 4px 14px; align-items: center; font-size: 11px; color: #b8c2e6; }
+#war-map .wm-key { display: inline-flex; align-items: center; gap: 5px; }
+#war-map .wm-key i { display: inline-block; width: 12px; height: 12px; box-shadow: 0 0 0 1px #000; }
+#war-map .wm-key .k-you { background: #ffe14a; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); }
+#war-map .wm-key .k-friend { background: #7cf0c0; }
+#war-map .wm-key .k-start { background: #ffd23a; width: 10px; height: 8px; }
+#war-map .wm-key .k-lord { background: linear-gradient(#000 0 30%, #e0a640 30%); clip-path: polygon(0 100%, 0 20%, 25% 50%, 50% 10%, 75% 50%, 100% 20%, 100% 100%); }
+#war-map .wm-key .k-ring { border: 2px dashed #fff; border-radius: 50%; box-shadow: none; width: 10px; height: 10px; }
+#war-map .wm-key .k-push { background: none; box-shadow: none; width: 16px; height: 2px; border-top: 2px solid #ff5a4a; position: relative; }
+#war-map .wm-keys-r { margin-left: auto; color: #7f8ab0; }
+#war-map .wm-side { width: 260px; max-height: min(732px, 80vh); overflow-y: auto; font-size: 12px; display: flex; flex-direction: column; gap: 4px; }
 #war-map .wm-h { font-weight: 800; color: #ffd23a; font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; margin-top: 6px; }
 #war-map .wm-row { display: grid; grid-template-columns: 12px 1fr auto; grid-template-rows: auto 5px; column-gap: 6px; align-items: center; padding: 3px 4px; border-radius: 6px; }
 #war-map .wm-row.is-me { background: rgba(255, 210, 58, 0.12); outline: 1px solid rgba(255, 210, 58, 0.45); }
@@ -2726,7 +2740,6 @@ body.touch-ui #spec-bar { bottom: max(150px, env(safe-area-inset-bottom)); }
 #war-map .wm-front { display: grid; grid-template-columns: 12px 1fr auto; gap: 6px; align-items: center; padding: 4px 6px; border-radius: 6px; border-left: 3px solid; }
 #war-map .wm-front.is-att { border-color: #7cf09a; background: rgba(124, 240, 154, 0.08); }
 #war-map .wm-front.is-def { border-color: #ff6a5a; background: rgba(255, 106, 90, 0.1); }
-#war-map .wm-foot { font-size: 11px; color: #7a86b0; text-align: center; }
 @media (max-width: 760px) { #war-map .wm-body { flex-direction: column; } #war-map .wm-side { width: auto; max-height: 24vh; } #war-map canvas { width: min(88vw, 52vh); height: min(88vw, 52vh); } }
 #capture-toast.is-war.is-good { color: #b8ffcc; }
 #capture-toast.is-war.is-bad { color: #ffb0a6; }
@@ -2753,3 +2766,76 @@ body.touch-ui #spec-bar { bottom: max(150px, env(safe-area-inset-bottom)); }
 .fin-box small { color: #ffd6de; font-size: 10px; }
 @keyframes finPulse { to { box-shadow: 0 0 14px rgba(255, 58, 106, 0.55); } }
 #hud-finale { width: 206px; box-sizing: border-box; margin-bottom: 4px; }
+
+/* 17z33: raids, caravans and outposts in the orders box and the war map key */
+.warq-order.is-raid { border-left: 3px solid #ff4a3a; background: rgba(255, 74, 58, 0.14); animation: warqRaid 1.2s ease-in-out infinite; }
+@keyframes warqRaid { 50% { background: rgba(255, 74, 58, 0.26); } }
+.warq-order.is-car { border-left: 3px solid #e0b878; }
+.warq-order.is-post { border-left: 3px solid #9ac8ff; }
+#war-map .wm-key .k-post { background: #9a7a52; box-shadow: 0 0 0 1px #000, inset 0 3px 0 #000; }
+#war-map .wm-key .k-car { background: #b8844a; border-radius: 2px 2px 6px 6px; }
+#war-map .wm-key .k-raid { background: none; box-shadow: none; color: #ff4a3a; font-style: normal; font-weight: 900; line-height: 12px; text-align: center; }
+
+/* 17z33: the war chronicle on the run-over screen */
+.go-chron { margin: 10px auto 4px; max-width: 520px; text-align: left; background: rgba(10, 14, 30, 0.7); border: 2px solid #ffd23a55; border-radius: 10px; padding: 8px 12px; font: 13px system-ui, sans-serif; color: #dfe6ff; max-height: 30vh; overflow-y: auto; }
+.go-chron[hidden] { display: none; }
+.go-chron-h { display: block; color: #ffd23a; font-weight: 900; letter-spacing: 0.08em; text-transform: uppercase; font-size: 12px; margin-bottom: 4px; }
+.go-chron p { margin: 0 0 6px; line-height: 1.35; }
+.go-chron ol { list-style: none; margin: 0; padding: 0; }
+.go-chron li { display: flex; gap: 10px; padding: 2px 0; border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.go-chron li i { font-style: normal; color: #9aa6d0; min-width: 40px; font-variant-numeric: tabular-nums; }
+
+/* 17z33 (Isaac picked "E · Card Slash"): level-up cards as Digimon cards */
+#skills-panel.is-cards { position: fixed; left: 50%; top: 50%; right: auto; transform: translate(-50%, -50%); width: min(96vw, 900px); max-height: 94vh; padding: 14px 18px 16px;
+  background: radial-gradient(ellipse at 50% -10%, rgba(27, 44, 90, 0.97) 0%, rgba(7, 11, 24, 0.97) 70%); border: 2px solid rgba(90, 200, 255, 0.55); border-radius: 16px; }
+#skills-panel.is-cards::before { content: ""; position: absolute; inset: 0; border-radius: 14px; pointer-events: none;
+  background-image: linear-gradient(rgba(90, 160, 255, 0.07) 1px, transparent 1px), linear-gradient(90deg, rgba(90, 160, 255, 0.07) 1px, transparent 1px); background-size: 22px 22px; }
+#skills-panel.is-cards .stats-head, #skills-panel.is-cards #skills-points { position: relative; text-align: center; }
+.lu-banner { position: relative; text-align: center; margin: 2px 0 14px; }
+.lu-banner b { display: block; font: 900 13px system-ui, sans-serif; letter-spacing: .45em; color: #7af0ff; text-shadow: 0 0 10px #3ad0ff; }
+.lu-banner i { display: block; font: 900 38px system-ui, sans-serif; font-style: italic; color: #fff; text-shadow: 0 0 18px rgba(58, 208, 255, 0.65), 0 3px 0 #0a3a6a; }
+.skill-cards.lu-cards { display: flex; gap: 20px; justify-content: center; flex-wrap: wrap; margin: 10px 0 18px; }
+.skill-card.lu-card { width: 250px; min-height: 0; display: block; text-align: left; padding: 6px 6px 6px 22px; gap: 0; border: 0; border-radius: 14px; color: #fff;
+  background: linear-gradient(160deg, var(--f1), var(--f2)); box-shadow: 0 14px 30px rgba(0, 0, 0, 0.75), 0 0 0 2px #000; transition: transform .12s, box-shadow .12s; }
+.skill-card.lu-card:hover, .skill-card.lu-card:focus-visible { transform: translateY(-6px) rotate(-1deg); box-shadow: 0 18px 34px rgba(0, 0, 0, 0.8), 0 0 0 2px #000, 0 0 22px var(--f1); outline: none; }
+.skill-card.lu-card.is-opt { --f1: #a06ae8; --f2: #d8b8ff; --fbg: #22123a; border: 0; }
+.lu-card .lu-slash { position: absolute; left: 4px; top: 10px; bottom: 10px; width: 13px; border-radius: 3px; background: linear-gradient(90deg, #8a96a8, #f4f8ff 40%, #9aa6b8 60%, #dfe6f0); box-shadow: inset 0 0 0 1px rgba(0,0,0,.4); overflow: hidden; }
+.lu-card .lu-slash::after { content: ""; position: absolute; inset: 6px 3px; background: repeating-linear-gradient(180deg, #1a2030 0 2px, transparent 2px 5px, #1a2030 5px 6px, transparent 6px 11px); opacity: .55; }
+.lu-card .lu-tag { position: absolute; top: -12px; right: -10px; z-index: 3; padding: 5px 11px; font: 900 12px system-ui, sans-serif; letter-spacing: .1em; color: #101010; border-radius: 6px; transform: rotate(6deg);
+  background: linear-gradient(120deg, #ffe680, #fff 30%, #9af0ff 50%, #ffb0f0 70%, #ffe680); box-shadow: 0 0 0 2px #000, 3px 4px 0 rgba(0,0,0,.5); }
+.skill-card.lu-card kbd.lu-key { position: absolute; left: auto; top: auto; right: 8px; bottom: -13px; padding: 2px 8px; border-radius: 6px; background: #000; color: #ffd23a; font: 900 12px system-ui, sans-serif; box-shadow: 0 0 0 1px rgba(255,210,58,.55); }
+.lu-card .lu-in { display: block; border-radius: 9px; background: #0b1226; padding: 8px 10px 9px; position: relative; }
+.is-opt .lu-in { background: #160f28; }
+.lu-card .lu-top { display: flex; align-items: center; gap: 7px; }
+.lu-card .lu-lv { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%; font: 900 12px Georgia, serif; color: #1a1408; background: radial-gradient(circle at 35% 30%, #fff6c8, #d8a830 70%); box-shadow: 0 0 0 2px #000, 0 0 0 3px #f8d878; }
+.lu-card .lu-ico { flex: none; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 6px; background: #2a1a4a; box-shadow: 0 0 0 2px #000, 0 0 0 3px #c89aff; font: 900 16px system-ui; color: #c89aff; }
+.skill-card.lu-card .lu-name { flex: 1; font: 900 17px system-ui, sans-serif; line-height: 1.05; color: #fff; text-shadow: 0 2px 0 #000; }
+.lu-card .lu-name small { display: block; margin-top: 2px; font: 700 9.5px system-ui, sans-serif; letter-spacing: .14em; color: var(--f1); text-shadow: none; }
+.is-opt .lu-name small { color: #c89aff; }
+.skill-card.lu-card .lu-attr { flex: none; font: 900 9.5px system-ui, sans-serif; padding: 3px 5px; border-radius: 4px; background: var(--attr); color: #fff; letter-spacing: .05em; box-shadow: 0 0 0 1px #000; }
+.lu-card .lu-art { margin-top: 8px; height: 128px; border-radius: 6px; position: relative; display: grid; place-items: center; overflow: hidden; box-shadow: inset 0 0 0 2px #000, inset 0 0 0 3px var(--f1);
+  background: radial-gradient(circle at 50% 55%, var(--f1) 0%, transparent 60%), repeating-linear-gradient(60deg, rgba(255,255,255,.05) 0 2px, transparent 2px 14px), repeating-linear-gradient(-60deg, rgba(255,255,255,.05) 0 2px, transparent 2px 14px), var(--fbg); }
+.lu-card .lu-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(115deg, transparent 35%, rgba(255,255,255,.22) 48%, transparent 60%); pointer-events: none; }
+.skill-card.lu-card .lu-art canvas { width: 104px; height: 104px; filter: drop-shadow(0 4px 6px rgba(0,0,0,.65)); position: relative; z-index: 1; image-rendering: auto; }
+.skill-card.lu-card .lu-code { position: absolute; left: 8px; bottom: 5px; font: 700 9px "Courier New", monospace; color: rgba(255,255,255,.65); letter-spacing: .1em; z-index: 1; }
+.lu-card .lu-atk { display: block; margin-top: 8px; border-radius: 6px; background: #121b36; box-shadow: inset 0 0 0 1px #2a3a68; }
+.skill-card.lu-card .lu-row { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; padding: 5px 8px; border-top: 1px solid #2a3a68; font-size: 12px; line-height: 1.25; color: #cfd8f8; }
+.lu-card .lu-row:first-child { border-top: 0; }
+.lu-card .lu-row s { text-decoration: none; font: 900 15px system-ui; color: var(--f1); text-align: center; }
+.lu-card .lu-row b { font: 900 14px system-ui, sans-serif; color: #fff; } .lu-card .lu-row em { font-style: normal; color: #6af07a; font-weight: 900; margin-left: 4px; }
+.lu-card .lu-row.is-note span { font-size: 11.5px; }
+.skill-card.lu-card .lu-text { display: block; margin-top: 8px; padding: 8px 10px; border-radius: 6px; background: #1e1638; box-shadow: inset 0 0 0 1px #4a3a78; font-size: 12px; line-height: 1.4; color: #e4dcff; }
+.lu-card .lu-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 7px; font: 700 9.5px "Courier New", monospace; color: #8a96c0; }
+.skill-card.lu-card .lu-lvl { color: #fff; font: 900 12px system-ui, sans-serif; } .lu-card .lu-lvl em { font-style: normal; color: #6af07a; }
+#skills-panel.is-cards .skill-skip { display: block; margin: 0 auto; }
+@media (max-width: 620px) { .skill-card.lu-card { width: min(86vw, 250px); } .lu-banner i { font-size: 28px; } }
+#skills-panel.is-cards #skills-points, #skills-panel.is-cards .stats-foot { display: none; }
+.lu-banner small { display: block; margin-top: 2px; font: 700 12px system-ui, sans-serif; color: #9ab8e0; letter-spacing: .04em; }
+.lu-card .lu-row.is-note > span:nth-child(2) { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; grid-column: 2 / 4; }
+.lu-card .lu-tag { color: #101010; font-size: 12px; }
+@media (max-width: 620px) { .skill-cards.lu-cards { row-gap: 30px; } }
+
+/* 17z33 (Isaac): the digivolution cinema (js/evo-cine.js) over everything while it plays */
+#evo-cine { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 9000; display: none; pointer-events: auto; cursor: pointer; }
+#evo-cine.is-on { display: block; }
+#evolution-screen.is-cine .panel { display: none; }

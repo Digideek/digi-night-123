@@ -118,6 +118,8 @@
   S.getIcon = function (name) {
     /* detailed emblems painted from each move's own look (sig-icons.js, 17z33) */
     if (D.WEAPONS && D.WEAPONS[name] && D.sigIcons) { var hd = D.sigIcons.get(name); if (hd) return hd; }
+    /* the passives and stat upgrades, drawn to match (17z33) */
+    if (D.sigIcons && D.sigIcons.STAT_ART && D.sigIcons.STAT_ART[name]) { var st = D.sigIcons.stat(name); if (st) return st; }
     if (D.WEAPONS && D.WEAPONS[name] && (D.WEAPONS[name].grows || ICON_KIND[name] || (D.WEAPONS[name].was && /^(beam|chain|strike|march|boomerang)$/.test(D.WEAPONS[name].type)))) return kitIcon(name);
     if (D.WEAPONS && D.WEAPONS[name] && D.attackFx && D.attackFx.shotSprite && D.attackFx.shotSprite(name)) return spriteIcon(name);
     var k = keyFor(name);

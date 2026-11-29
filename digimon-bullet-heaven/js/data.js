@@ -109,7 +109,14 @@
   }
   /* 17z33: the three speeds. The partner's run speed: + trackPer for each point of the track's Agility
    * training, up to trackMax. The tamer's: Sprint Boots from Jijimon's stall, + per a level, max levels. */
-  var SPEEDS = { trackPer: 0.005, trackMax: 0.6, boots: { per: 0.06, max: 5 } };
+  var SPEEDS = { trackPer: 0.002, trackMax: 0.15, boots: { per: 0.06, max: 5 } };   /* 17z33: track was +0.5% a point up to +60%; now slow and small */
+  /* 17z33 (Isaac): what each farm station does, a little at a time ([per point of training, the most it can add]):
+   *   the punching bag (Offense):     physical moves hit harder
+   *   the chalkboard (Intelligence):  special moves hit harder
+   *   the running track (Agility):    the partner runs faster (SPEEDS above)
+   *   playing (Bond):                 a little more max health, a little luck (crits), and happiness drops slower
+   * Training starts from nothing each run, so these build up over a long run, never all at once. */
+  var TRAIN_FX = { phys: [0.002, 0.15], spec: [0.002, 0.15], bondHp: [0.0015, 0.10], bondCrit: [0.04, 3], bondCare: [0.003, 0.25] };
   var RARE_FOODS = Object.keys(FOOD).filter(function (k) { return FOOD[k].rare; });   /* spire chest foods, in FOOD order */
   /* each Digimon's favourite food (17z33): meat, fish, berries or anything from the garden. It goes with
    * the form, so tastes can change when it digivolves. */
@@ -495,6 +502,34 @@
    * the border nearest the start, and everyone is told. Beat the Warlord within `sec` and that biome caves in
    * (a huge loss there for `collapseSec`); fail and it surges back (`surge` strength for `surgeSec`). Everyone
    * who fought it shares the pay, whatever their side. Once a run per leader. */
+  /* 17z33 (Isaac): things to do at the front (net/warfront-sim.js). Distances in territory cells unless said.
+   *   raid:    every `every` s (from `first`), a squad of `size` lands on a cell of your side's land `near`-`far`
+   *            cells from you, all round it yours; `secs` to drive them off; if `loseAt` or more are still within
+   *            `holdR` px of the spot then, it and up to `flips` cells round it go over to them. `pay` to everyone
+   *            on your side within `payR` px when it's driven off.
+   *   post:    up to `max` camps on borders `near`-`far` cells from you, `apart` cells apart, a new one tried every
+   *            `every` s; `guards` guards; with none left, standing within `capR` px for `secs` s takes it (its cell
+   *            and the cells round it held by the same side); `newGuards` of yours move in; guards come back after
+   *            `rearm` s once nobody is within `quiet` px; its side pushes `pushMul` x harder within `reach` cells;
+   *            packed up when nobody is within `forget` cells.
+   *   caravan: every `every` s (from `first`), up to `max` at once: a cart (`hpMul` x health, `speed` x speed) and
+   *            `escorts` escorts crossing `len` cells of one side's land past you; `enemyShare` of them an enemy's.
+   *            Delivered (within `arriveR` px): its side pushes `bonusMul` x harder for `bonusSecs` s, and its
+   *            tamers who stayed within `escortR` px for `escortShare` of the trip get `escortPay`. Stopped: tamers
+   *            against that side within `payR` px get `raidPay`. Gives up after `maxSecs`. */
+  var WARFRONT = {
+    from: 240,
+    raid: { first: 120, every: [240, 330], size: [4, 5], near: 3, far: 8, secs: 60, holdR: 240, loseAt: 2, flips: 3, payR: 900, pay: { bits: 45, merit: 40 } },
+    post: { max: 2, near: 3, far: 13, apart: 4, every: 40, guards: 3, capR: 80, secs: 6, newGuards: 2, rearm: 120, quiet: 700, pushMul: 1.25, reach: 2, forget: 26, payR: 400, pay: { bits: 30, merit: 50 } },
+    caravan: { first: 200, every: [110, 170], max: 1, len: [7, 11], enemyShare: 0.5, hpMul: 5, speed: 0.55, escorts: 2, arriveR: 90, maxSecs: 150,
+      bonusMul: 1.3, bonusSecs: 120, escortR: 360, escortShare: 0.5, escortPay: { bits: 30, merit: 35 }, payR: 900, raidPay: { bits: 35, merit: 30 } },
+    /* the rival joins the enemy pressing your side hardest: its side pushes `pushMul` x harder within `reach` cells of
+     * it while it's out on the field; beating it pays `merit` war merit on top */
+    rival: { pushMul: 1.35, reach: 2.5, merit: 60 },
+    /* your side shapes your partner: with this much war merit, a digivolution route to a Digimon at home in your
+     * side's biome wins over others it qualifies for at the same rank (progression.js _pickEvo) */
+    evoMerit: 50
+  };
   var WAREND = {
     every: 5, rule: 0.35, lead: 0.08, full: 0.5,
     fx: {
@@ -598,7 +633,7 @@
      * sets of rules under it (group "survival"); Story, Night Siege and Versus are their own. */
     list: [
       { id: "story", group: "story", name: "Story", short: "Learn with Jijimon", blurb: "Jijimon gives you one goal at a time and the rest of the game opens up as you go. Solo or with friends: the party shares the goals." },
-      { id: "open", group: "survival", name: "Open World", short: "Revive", blurb: "With friends: fall, and a friend can revive you where you fell before your timer runs out (15 s, then 20 s longer each time). Too late, and you start over as an egg near the start. Everyone down: the run is over. Alone: one life." },
+      { id: "open", group: "survival", name: "Open World", short: "Revive", blurb: "With friends: fall, and a friend can revive you where you fell before your timer runs out (45 s, then 20 s longer each time). Too late, and you start over as an egg near the start. Everyone down: the run is over. Alone: one life." },
       { id: "survival", group: "survival", name: "One Life", short: "One life", blurb: "One life. When your partner falls, the run is over." },
       { id: "ranked", group: "survival", name: "Ranked", short: "Hardcore", blurb: "One life, no CPU partners, scored for the Ranked board.", ranked: true },
       { id: "weekly", group: "survival", name: "Weekly Map", short: "This week", blurb: "One life on this week's map: the same world for everyone. Scored for the Weekly board.", ranked: true },
@@ -651,7 +686,7 @@
      * night held; a broken one has to be rebuilt. Wood drops only in Night Siege: woodChance of kills (a raider
      * more often, a boss always, woodBoss of it), and there's no limit on how much you carry. */
     fence: { spots: 12, rx: 124, ry: 92, hp: 220, hpPerNight: 0.3, wood: 3, coins: 10, reach: 60, hold: 0.8,
-      woodChance: 0.15, woodRaider: 0.35, woodBoss: 6 },
+      woodChance: 0.3, woodRaider: 0.5, woodBoss: 6 },   /* 17z33: twice as much wood (Isaac only got one fence up) */
     /* special nights (17z33). Night Siege never ends: no last night, no win, the nights keep coming till the
      * eggs are gone or your partner falls. From night `from`, every `every` nights is a special one, in
      * `order`, round and round, each lap (`lap` = once through the order) a little nastier:
@@ -1870,6 +1905,7 @@
     rollFoodKind: rollFoodKind,
     RARE_FOODS: RARE_FOODS,
     SPEEDS: SPEEDS,
+    TRAIN_FX: TRAIN_FX,
     vegBoosts: vegBoosts,
     VEG_MAX: VEG_MAX,
     CROPS: CROPS,
@@ -1909,7 +1945,7 @@
     FACTIONS: FACTIONS,
     PVP: PVP,
     ALLY_GROWTH: ALLY_GROWTH,
-    WAR: WAR, WARPLAY: WARPLAY, WAREND: WAREND,
+    WAR: WAR, WARPLAY: WARPLAY, WAREND: WAREND, WARFRONT: WARFRONT,
     RIVAL: RIVAL,
     VIRUS: VIRUS,
     WORLD_EVENTS: WORLD_EVENTS,
@@ -1957,6 +1993,9 @@
      * `first` for the first egg won, `step` more for each one after. */
     EGG_UNLOCK: { first: 1000, step: 250, starters: ["agumon", "gabumon", "jyarimon", "chibomon", "poyomon"] },
     EVO_BOOST: { damage: 0.08, cooldown: 0.03, speed: 0.03, minHpRatio: 0.75, maxCount: 6 },
+    /* 17z33 (Isaac): the digivolution cinema (game.js): how long it plays, when the flash comes, how soon it can be
+     * skipped, the most the sim holds the tamer out of the fight if the client never says it is over, the grace after */
+    EVO_CINE: { secs: 4.8, flashAt: 3.0, skipAfter: 0.8, max: 6.5, grace: 0.6 },
     /* Saying "not yet": the offer returns after this many levels, and each
      * wait hands out ONE of these at random. Small on purpose. */
     EVO_HOLD: {
@@ -2053,10 +2092,16 @@
       heal: {
         hp: 0.2,
         tamerHp: 0.2,
-        dropChance: 0.3,
-        eliteChance: 0.6,
+        /* 17z33 (Isaac: left AFK for 5 minutes, came back to ~30 heals round him): fewer, and not at your feet.
+         * Kills drop one less often; the world's own heal comes every 30 s (was 9), lands 7-15 tiles away
+         * (was 2-5), not while 2 are already lying near you; and an untaken heal fades after a minute */
+        dropChance: 0.15,
+        eliteChance: 0.4,
         bossChance: 1,
-        worldEvery: 9
+        worldEvery: 30,
+        worldNear: [340, 720],
+        worldMax: 2,
+        life: 60
       }
     },
     /* Battle clock counts down, then up in red. Spawn ramp is overtime only. */

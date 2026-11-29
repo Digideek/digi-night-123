@@ -111,7 +111,7 @@
       for (i = 0; i < nest.eggs.length; i++) if (nest.eggs[i].hp <= 0) { g = nest.eggs[i]; break; }
       if (!g) return { ok: false, reason: "No smashed eggs" };
       cost = this._siegeRepairCost();
-      if ((p.bits || 0) < cost) return { ok: false, reason: "You need " + cost + " DigiCoins" };
+      if ((p.bits || 0) < cost) return { ok: false, reason: "You need " + cost + " Bits" };
       p.bits -= cost;
       g.max = eggMax(this); g.hp = g.max; g.age = 0; g.k = nest.next || 0; nest.next = ((nest.next || 0) + 1) % N.kinds.length;
       tally(this, "rebuilt");
@@ -172,7 +172,7 @@
       if (dist2(p.x, p.y, f.x, f.y) > F.reach * F.reach * 2.5) return { ok: false, reason: "Go to the spot" };
       w = nest.wood[p.id] || 0;
       if (w < F.wood) return { ok: false, reason: "You need " + F.wood + " wood" };
-      if ((p.bits || 0) < F.coins) return { ok: false, reason: "You need " + F.coins + " DigiCoins" };
+      if ((p.bits || 0) < F.coins) return { ok: false, reason: "You need " + F.coins + " Bits" };
       nest.wood[p.id] = w - F.wood; p.bits -= F.coins;
       f.max = fenceMax(this); f.hp = f.max; f.built = 1;
       tally(this, "built");

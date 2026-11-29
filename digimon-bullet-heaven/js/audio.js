@@ -24,6 +24,10 @@
   var noiseBuf = null, waves = {};
   var muted = false, musicOn = true;
   var MUSIC_VOL = 0.6, SFX_VOL = 1;
+  /* 17z33 (Isaac): the war in the music. Near a front, marching drums come in over whatever is playing (louder the
+   * closer, full in a raid); deep in your own side's land, the music goes softer and mellower. setWar(level, home). */
+  var homeFilter = null, warLvl = 0, warWant = 0, homeOn = false;
+  var MARCH_S = "x.x.x.xxx.x.x.x.", MARCH_K = "x.......x...x...";
   var MUSIC_KEY = "dn_music_on";
 
   try { if (global.localStorage && global.localStorage.getItem(MUSIC_KEY) === "0") musicOn = false; } catch (e0) {}
@@ -40,7 +44,9 @@
       musicBus = ac.createGain(); musicBus.gain.value = musicOn ? MUSIC_VOL : 0;
       sfxBus = ac.createGain(); sfxBus.gain.value = SFX_VOL;
       ambBus = ac.createGain(); ambBus.gain.value = 1;
-      musicBus.connect(comp); sfxBus.connect(comp); ambBus.connect(comp);
+      /* 17z33: the music runs through a filter that mellows it deep in your own land (setWar) */
+      homeFilter = ac.createBiquadFilter(); homeFilter.type = "lowpass"; homeFilter.frequency.value = 20000; homeFilter.Q.value = 0.4;
+      musicBus.connect(homeFilter); homeFilter.connect(comp); sfxBus.connect(comp); ambBus.connect(comp);
       comp.connect(master); master.connect(ac.destination);
       var n = ac.sampleRate * 1, i, d;
       noiseBuf = ac.createBuffer(1, n, ac.sampleRate);
@@ -140,6 +146,20 @@
 
   /* ---------- sound effects ---------- */
   var SFX = {
+    /* 17z33: a raid on your land: three rising two-tone blasts */
+    alarm: function (t) {
+      var i;
+      for (i = 0; i < 3; i++) { tone(sfxBus, "p25", hz(76), t + i * 0.32, 0.14, 0.06, { release: 0.03 }); tone(sfxBus, "p25", hz(81), t + i * 0.32 + 0.15, 0.14, 0.06, { release: 0.03 }); }
+      kick(sfxBus, t, 0.25); kick(sfxBus, t + 0.32, 0.25); kick(sfxBus, t + 0.64, 0.3);
+    },
+    /* 17z33: a war horn (an outpost falls, supplies get through) */
+    horn: function (t) {
+      tone(sfxBus, "sawtooth", hz(50), t, 0.7, 0.05, { attack: 0.08, decay: 0.6, vib: 5 });
+      tone(sfxBus, "sawtooth", hz(57), t + 0.05, 0.65, 0.035, { attack: 0.08, decay: 0.6 });
+      tone(sfxBus, "triangle", hz(62), t + 0.35, 0.5, 0.04, { attack: 0.05, decay: 0.4 });
+    },
+    /* 17z33: a quick drum roll (taking an outpost) */
+    roll: function (t) { var i; for (i = 0; i < 8; i++) snare(sfxBus, t + i * 0.045, 0.04 + i * 0.006); kick(sfxBus, t + 0.38, 0.3); },
     /* job level: a quick bright run up, a sparkle, and three little firework pops */
     job: function (t) {
       var n = [84, 88, 91, 96], i;
@@ -562,6 +582,11 @@
       else if (c === "o") hat(out, t, 0.05 * p.vol, true);
       else if (B.h && ((night && !dub) || B.busy) && step % 2 === 1) hat(out, t, 0.02 * p.vol);
     }
+    /* 17z33: the war drums */
+    if (warLvl > 0.04) {
+      if (MARCH_S.charAt(step) === "x") snare(out, t, 0.07 * warLvl * (step % 4 === 0 ? 1.3 : 0.8));
+      if (MARCH_K.charAt(step) === "x") { kick(out, t, 0.34 * warLvl); tone(out, "triangle", hz(T.key - 24), t, st * 2, 0.06 * warLvl, { decay: 0.3 }); }
+    }
     /* the build before a drop: a rising hiss through the bar */
     if (B.riser && step === 0) noise(out, t, st * 16, 0.05, "bandpass", 500, 9000, 3);
   };
@@ -582,6 +607,7 @@
     if (!ac || ac.state !== "running") return;
     var now = ac.currentTime, i, p;
     if (wantScene !== scene) startScene(wantScene);
+    warLvl += (warWant - warLvl) * 0.04;                                      /* the drums fade in and out over a second or two */
     for (i = players.length - 1; i >= 0; i--) {
       p = players[i];
       if (p.dead) { if (now > p.deadAt) { try { p.gain.disconnect(); } catch (e) {} players.splice(i, 1); } continue; }
@@ -606,6 +632,11 @@
     if (!timer && typeof setInterval === "function") timer = setInterval(pump, 45);
   }
 
+  function setWar(level, home) {
+    warWant = Math.max(0, Math.min(1, level || 0));
+    var h = !!home && warWant < 0.05;
+    if (h !== homeOn && homeFilter && ac) { homeOn = h; try { homeFilter.frequency.setTargetAtTime(h ? 2400 : 20000, ac.currentTime, 0.8); } catch (e) {} }
+  }
   function setMuted(m) {
     muted = !!m;
     if (master) { try { master.gain.setTargetAtTime(muted ? 0 : 1, ac.currentTime, 0.03); } catch (e) {} }
@@ -629,6 +660,7 @@
     sfx: sfx,
     setScene: setScene,
     setAmbience: setAmbience,
+    setWar: setWar,
     setMuted: setMuted,
     setMusic: setMusic,
     musicOn: function () { return musicOn; },

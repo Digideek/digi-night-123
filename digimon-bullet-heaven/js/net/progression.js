@@ -20,7 +20,7 @@
   function rarityApi() { return (D.net && D.net.rarity) || (D.rarity) || null; }
 
   var INTENTS = {
-    capture: 1, hatch: 1, evolve: 1, "evolve.hold": 1, "pvp.flag": 1, "side.pick": 1, "dna.ask": 1, "dna.answer": 1, burst: 1, "breather.end": 1, "prop.use": 1, "chest.open": 1, "stat.add": 1, "skill.add": 1, "skill.equip": 1, levelup: 1,
+    capture: 1, hatch: 1, evolve: 1, "evolve.hold": 1, "pvp.flag": 1, "side.pick": 1, "dna.ask": 1, "dna.answer": 1, burst: 1, "breather.end": 1, "evo.done": 1, "prop.use": 1, "chest.open": 1, "stat.add": 1, "skill.add": 1, "skill.equip": 1, levelup: 1,
     "shop.buy": 1,
     "farm.enter": 1, "farm.tick": 1, "farm.pet": 1, "farm.feed": 1, "farm.plant": 1, "farm.harvest": 1,
     "field.feed": 1,
@@ -152,6 +152,23 @@
   Progression.prototype._handlers = {};
 
   /* ---------- Shared run helpers ---------- */
+  /* 17z33 (Isaac): your side shapes your partner. The route is picked as always (hidden conditions, rarer routes
+   * first); but among routes it already qualifies for at the same rank, one leading to a Digimon at home in your
+   * side's biome wins, once you've earned your place there (WARFRONT.evoMerit war merit). */
+  Progression.prototype._pickEvo = function (p, stats) {
+    var pe = this.data.pickEvolution, first = pe ? pe(p.form, stats) : null, T = (typeof EVO_TREE !== "undefined" && EVO_TREE) || (this.data && this.data.EVO_TREE) || null;
+    var C = this.data.WARFRONT, BI = this.data.biomes, w = p.war, i, list, cm, b;
+    if (!first || !p.side || p.free || !C || !BI || !BI.homeOf || !T || !T.branches || !w || w.side !== p.side || (w.m || 0) < (C.evoMerit || 50)) return first;
+    if (BI.homeOf(first.to) === p.side) return first;
+    list = T.branches[p.form] || []; cm = T.conditionsMet;
+    for (i = 0; i < list.length; i++) {
+      b = list[i];
+      if (b.to && b.to !== first.to && b.priority === first.priority && BI.homeOf(b.to) === p.side && cm(b.conditions, stats)) {
+        return b;
+      }
+    }
+    return first;
+  };
   Progression.prototype._evoStats = function (p) {
     var data = this.data;
     var stats = {
@@ -259,6 +276,11 @@
     var simT = this.sim();
     if (simT && simT._sk && simT._sk()) simT._seedSkills(p);
     p.evoLock = 2;
+    /* 17z33 (Isaac): the digivolution cinema. A tamer who is there to watch it is out of the fight while it
+     * plays: can't attack, can't be hurt, doesn't move. The client says when it's over (evo.done); `max` is
+     * the most it can last if that never comes. */
+    var EC = this.data.EVO_CINE;
+    if (EC && kind !== "hatch" && kind !== "duel" && kind !== "dna.revert" && !(p.kind === "cpu" || p.away || p.hasTamer === false)) p.evoCine = EC.max;
     p.formsReached = p.formsReached || {};
     p.formsReached[to] = true;
     if (kind !== "dna.revert") this._recordDiscovery(p, prev, to, kind || "standard");
@@ -292,13 +314,21 @@
     return hres;
   };
 
+  /* the digivolution cinema finished (or was skipped): back in the fight, with a moment's grace */
+  Progression.prototype._handlers["evo.done"] = function (intent) {
+    var p = this.player(intent.id), g = (this.data.EVO_CINE && this.data.EVO_CINE.grace) || 0.6;
+    if (!p || !(p.evoCine > 0)) return { ok: false, reason: "no-cinema" };
+    p.evoCine = 0;
+    p.monInvuln = Math.max(p.monInvuln || 0, g); p.tamerInvuln = Math.max(p.tamerInvuln || 0, g);
+    return { ok: true };
+  };
   Progression.prototype._handlers.evolve = function (intent) {
     var p = this.player(intent.id);
     if (!p) return { ok: false, reason: "no-player" };
     if (this._isEgg(p.form)) return { ok: false, reason: "egg" };
     if ((p.evoLock || 0) > 0) return { ok: false, reason: "locked" };
     var stats = this._evoStats(p);
-    var pick = this.data.pickEvolution ? this.data.pickEvolution(p.form, stats) : null;
+    var pick = this._pickEvo(p, stats);
     if (!pick || !pick.to || pick.to === p.form) return { ok: false, reason: "not-ready" };
     if (intent.to && intent.to !== pick.to) {
       this.emit({ type: "rejected", reason: "forged-form", kind: "evolve", want: intent.to, legal: pick.to });
@@ -1440,7 +1470,8 @@
     var mistake = hungry && sim.farm.fed <= 0 && sim.farm.refused <= 0;
     if (mistake) {
       p.careMistakes = (p.careMistakes || 0) + 1;
-      p.happiness = Math.max(0, (p.happiness || 0) - (fc.careMistakeJoyHit != null ? fc.careMistakeJoyHit : 8));
+      var TXc = this.data && this.data.TRAIN_FX && this.data.TRAIN_FX.bondCare, keepJ = TXc ? 1 - Math.min(TXc[1], (p.bondTrain || 0) * TXc[0]) : 1;   /* 17z33: Bond softens it */
+      p.happiness = Math.max(0, (p.happiness || 0) - (fc.careMistakeJoyHit != null ? fc.careMistakeJoyHit : 8) * keepJ);
       p.bondTrain = Math.max(0, (p.bondTrain || 0) - (fc.careMistakeBondHit != null ? fc.careMistakeBondHit : 6));
       sim.farm.careMistake = true;
     }
@@ -1722,7 +1753,7 @@
       p._evoPoll = (p._evoPoll || 0) - dt;
       if (p._evoPoll > 0) return;
       p._evoPoll = 0.5;
-      var pick = this.data.pickEvolution ? this.data.pickEvolution(p.form, this._evoStats(p)) : null;
+      var pick = this._pickEvo(p, this._evoStats(p));
       if (pick && pick.to && pick.to !== p.form) {
         p.evoOffer = { n: (p.evoOfferN = (p.evoOfferN || 0) + 1), holds: p.formHolds || 0 };
         this.emit({ type: "evo.offer", id: p.id });

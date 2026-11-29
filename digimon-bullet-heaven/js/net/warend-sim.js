@@ -177,8 +177,12 @@
       for (r = 1; r <= R; r++) for (y = -r; y <= r; y++) for (x = -r; x <= r; x++) {
         if (Math.max(Math.abs(x), Math.abs(y)) !== r) continue;
         o = w.cellOwner(x, y);
-        if (p.side && o === p.side) return { x: (x + 0.5) * span, y: (y + 0.5) * span, own: true };
-        if (!fallback && !riv[o]) fallback = { x: (x + 0.5) * span, y: (y + 0.5) * span };
+        if (!(p.side && o === p.side) && (fallback || riv[o])) continue;
+        /* 17z33: never back into a pocket with no way out (water one side, cliffs the other) */
+        var spot = w.nearestWalkable ? w.nearestWalkable((x + 0.5) * span, (y + 0.5) * span, span * 0.45, 10, 0) : { x: (x + 0.5) * span, y: (y + 0.5) * span };
+        if (w.hasWayOut && !w.hasWayOut(spot.x, spot.y, 20)) continue;
+        if (p.side && o === p.side) return { x: spot.x, y: spot.y, own: true };
+        fallback = { x: spot.x, y: spot.y };
       }
       return fallback || { x: 0, y: 0 };
     };

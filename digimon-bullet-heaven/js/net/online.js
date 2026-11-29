@@ -450,7 +450,7 @@
     delete H.net[id]; delete H.holds[id];
   }
 
-  var ACTS = { "pvp.flag": 1, levelup: 1, "shop.buy": 1, capture: 1, "brawl.bet": 1, "field.feed": 1, evolve: 1, "evolve.hold": 1, "stat.add": 1, "skill.add": 1, "skill.equip": 1, "dna.ask": 1, "dna.answer": 1, burst: 1, "breather.end": 1, "prop.use": 1, "side.pick": 1, "shiny.guard": 1, "bag.discard": 1, "bag.use": 1, "siege.repair": 1, "siege.build": 1, "chest.open": 1, "down.giveup": 1 };
+  var ACTS = { "pvp.flag": 1, levelup: 1, "shop.buy": 1, capture: 1, "brawl.bet": 1, "field.feed": 1, evolve: 1, "evolve.hold": 1, "stat.add": 1, "skill.add": 1, "skill.equip": 1, "dna.ask": 1, "dna.answer": 1, burst: 1, "breather.end": 1, "evo.done": 1, "prop.use": 1, "side.pick": 1, "shiny.guard": 1, "bag.discard": 1, "bag.use": 1, "siege.repair": 1, "siege.build": 1, "chest.open": 1, "down.giveup": 1 };
   /* What a friend's own farm visit is allowed to change on their record. */
   var FARM_KEYS = ["fullness", "happiness", "bag", "items", "shopBought", "bits", "trainStats", "trainVisits", "bondTrain",
     "careMistakes", "foodEaten", "foodCounts", "garden", "bond", "mood", "ignoredSeconds", "starveCycles",
@@ -789,7 +789,7 @@
       pt: (s.patches || []).map(function (q) { return [q.id, q.kind, Math.round(q.x), Math.round(q.y), Math.round(q.r), r2(q.t), r2(q.max)]; }),
       fm: H.farm.open ? H.farm.id : 0,
       /* the living world: puddle depth, who holds the land, the fronts, the nests near anyone */
-      sk: s.soak || 0, tr: s.terr || "", fr: s.fronts || null, ns: s.nests || null, nm: s.nems || null, ld: s.lordsDown || null, we: s.warEnd || null };
+      sk: s.soak || 0, tr: s.terr || "", fr: s.fronts || null, ns: s.nests || null, nm: s.nems || null, ld: s.lordsDown || null, we: s.warEnd || null, wf: s.wf || null, ch: s.chron };
     if (O) w.O = O;
     if (any) w.rv = rev;
     if (waiting.length) w.fw = waiting;
@@ -1128,7 +1128,7 @@
       pendingLevels: mine ? (mine.pendingLevels || 0) : 0, levelOffers: mine ? (mine.levelOffers || []) : [],
       merchant: L.mr || null, nest: L.pv || null, catches: L.cs || [], spireChests: L.sc || [], runOver: !!L.ro, phase: "playing", clock: L.ck || null, lifecycle: null,
       startingPartySize: L.ps, partyReviveCharge: L.pc, reviveHold: null, weather: L.wx || null, rival: L.rv || null,
-      soak: L.sk || 0, terr: L.tr || "", fronts: L.fr || null, nests: L.ns || null, nems: L.nm || null, lordsDown: L.ld || null, warEnd: L.we || null
+      soak: L.sk || 0, terr: L.tr || "", fronts: L.fr || null, nests: L.ns || null, nems: L.nm || null, lordsDown: L.ld || null, warEnd: L.we || null, wf: L.wf || null, chron: L.ch
     };
     return out;
   }
@@ -1190,7 +1190,7 @@
       G.overrides.push({ n: G.intentN, f: { attrs: at2, statPoints: left2 } });
       return { ok: true, stat: intent.stat, value: at2[intent.stat], left: left2 };
     }
-    if (intent.type === "breather.end" || intent.type === "prop.use" || intent.type === "pvp.flag" || intent.type === "side.pick" || intent.type === "siege.repair" || intent.type === "siege.build" || intent.type === "down.giveup") return { ok: true, pending: true };   /* siege: the host decides; its event tells you */
+    if (intent.type === "breather.end" || intent.type === "evo.done" || intent.type === "prop.use" || intent.type === "pvp.flag" || intent.type === "side.pick" || intent.type === "siege.repair" || intent.type === "siege.build" || intent.type === "down.giveup") return { ok: true, pending: true };   /* siege: the host decides; its event tells you */
     if (intent.type === "burst") return (m.burst || 0) >= 100 ? { ok: true, pending: true } : { ok: false, reason: "charging" };
     if (intent.type === "dna.ask" || intent.type === "dna.answer") return { ok: true, pending: true };   /* the host decides; events follow */
     if (intent.type === "evolve" || intent.type === "evolve.hold") {

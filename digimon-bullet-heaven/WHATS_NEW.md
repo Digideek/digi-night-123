@@ -2,6 +2,62 @@
 
 ## What changed
 
+**Digivolving plays a full animation.** When your partner digivolves, the game stops for a short anime-style scene (about 5 seconds). The world fades into a dark field of falling code. Your partner stands in a spotlight as "AGUMON digivolve to…" comes up and rings of code rise around it. It turns to light, its outline flickers between its old body and its new one faster and faster, and then there's a white flash. The new Digimon appears in full colour with light rays behind it, its name slams in ("WARGREYMON!") with its stage underneath, and sparks of data fly out. Warp, armor, DNA and dark digivolutions name themselves on screen. Click, tap, Space or Enter skips to the reveal, and a second press goes straight back to the game. With reduced effects on there's no flicker and no flash: the two outlines cross-fade instead. Hatching keeps its quick card.
+While it plays you can't attack or be attacked: your moves don't fire, nothing can hurt your partner or you, and you stay put. Playing alone, the whole game waits. Online, the others play on around you while you're safe. When it ends you get a moment's grace before the fight is back on.
+
+**Level-up cards are Digimon cards now.** When a job level comes up, the three choices open big in the middle of the screen under a "JOB LEVEL 12!" banner, each one dealt like a Digimon card: a frame in the move's element colour (orange for fire, blue for water and so on), a silver Card Slash stripe down the left, your partner's stage as a gold badge (I for a Baby up to VI for a Mega), its attribute chip (Vaccine, Data or Virus), the move's emblem in a holo art window with a little data code, and a shiny NEW! or UPGRADE sticker. Underneath are the move's real numbers as attack rows: ○ Damage, △ Cooldown and ✕ Shots or Area (or what it does), and on an upgrade the old number ▶ the new one in green. Passives are purple Option cards ("always on") with their effect in a text box. Press 1, 2 or 3, or click a card; Skip still takes you to the tree.
+
+**The biome war, part 4: things to do at the front.** Once you've picked a side (Survival):
+- **Raids on your land.** Every 4 to 5 minutes or so, a neighbouring enemy drops a squad (led by a captain) deep in your side's land near you. You get an alarm, a red target ring on the ground, crossed swords on the map and a countdown in your orders box. Drive them out within a minute and you're paid; if 2 or more are still standing on the spot when time runs out, that patch of land (up to 3 squares) goes over to them.
+- **Outposts to capture.** Little camps (a ring of stakes, a tent and a flag) on the borders near you, held by whoever owns the ground, with 3 guards. Beat the guards, then stand in the camp for 6 seconds: the camp and the ground round it flip to your side, and 2 of your side's Digimon move in to guard it. An outpost makes its side push 25% harder on the borders near it, so taking one really moves the war.
+- **Supply caravans.** Every couple of minutes a slow, tough cart (crates on its back, in its side's colour) and 2 escorts cross the land near you, half the time your side's, half the time an enemy's. See your own through and your side pushes 30% harder for 2 minutes (and you're paid); stop an enemy's and you're paid. The orders box shows which way it is and how much health the cart has left.
+All three are on the war map (with a key) and only ever announced to your side. None of it in Night Siege.
+- **Your rival picks a side.** Once you've picked yours, your rival joins the enemy that presses your side hardest. Its name tag says who it fights for ("for Ember Crags"), you're told when it joins, it shows on the war map, and it roams the borders between its side and yours. Wherever it's out on the field near a border, its side pushes 35% harder there, so beating it back really helps; beating it also pays war merit. Switch to its side and it picks another enemy.
+- **Your side shapes your partner.** Once you've earned your place on a side (50 war merit), a digivolution your partner already qualifies for that leads to a Digimon at home in your side's biome wins over the others of the same rank. Fight for the snow side and an icy route is likelier, for the volcano a fiery one. Never shown in the game, like the rest of the digivolution rules.
+- **War in the music.** Near a front, marching drums come in over whatever's playing, louder the closer you are, full during a raid on your land. Deep in your own side's land, away from any front, the music goes softer and mellower. New sounds: an alarm when raiders land, a war horn when you take an outpost or your supplies get through, a drum roll as an outpost falls.
+- **War chronicle.** The run-over screen tells the story of your war: who you fought for, the rank you reached, how much land your side won and lost, who gained the most, then a timeline: raids, outposts, caravans, promotions, lords falling (and whether it was you), who came to rule, the Last Stand, your rival's side.
+
+**Move and passive emblems look drawn, not rendered.** They were glossy enamel badges with smooth shading and soft glows. Now they're painted like animation cels: flat colours in two or three hard-edged tones, a thick ink line round each shape, a few white glints, ink hatching on the shaded side of the badge, a crisp inked rim and a little paper grain. Same designs, so every move still looks like itself. The passives (and the stat upgrades on level-up cards) were old pixel sprites in a different style; they're now matching badges: a sword (Power), a stopwatch (Quick), a heart (Vital), chevrons (Fleet Foot), a horseshoe magnet (Data Magnet) and a green cross (Recovery).
+
+**Farm training does what each station says, a little at a time.** Each station now does one thing directly, in small steps that add up over a long run (training starts from nothing each run):
+- **Punching bag:** physical moves hit harder, +0.2% a point, up to +15%.
+- **Chalkboard:** special moves hit harder, +0.2% a point, up to +15%.
+- **Running track:** your partner runs faster, +0.2% a point, up to +15% (it was +0.5% up to +60%, far too much).
+- **Playing:** a little more max health (up to +10%), a little luck (up to +3% crit chance), and happiness drops slower (up to 25% slower).
+It still hands out status points on top, as before: every 10 Offense gives +1 STR and +1 DEX, Intelligence +1 INT and +1 LUK, Agility +1 AGI, Bond +1 VIT. Each station's card says what it does and what your training is worth right now. It still steers which digivolutions open, as before.
+
+**Fixed: the League's X stopped working after switching tabs.** The big LEAGUE title ended up over the X and took the click, and the window re-centred itself as each tab's board changed height, so the X jumped about. The X is now always on top, stays in the same spot on every tab and while you scroll, and closes the window every time.
+
+**Night Siege leaves the biomes out.** The biome war was already switched off in Night Siege, but bits of it still showed. Now there's nothing about the biomes on screen there: no "Entering Freezeland" lines, no side meter, standing with the biomes, war orders or war news, no "Your side" or "War map" in the pause menu, and M doesn't open the war map. (Versus and Duel too.) Everything is still there in the other modes.
+
+**Night Siege fences: clearer and easier to keep up.**
+- **They cost Bits** (the counter on your screen). The prompt used to say "coins" or "DigiCoins", which looked like a different money; it was always your Bits. Rebuilding a smashed egg says Bits now too.
+- **Your wood is always on screen** in Night Siege, right under your Bits. It used to show only while standing on a fence spot.
+- **Twice as much wood:** a beaten Digimon drops it 30% of the time (was 15%), a raider 50% (was 35%), a boss still 6.
+- **The prompt says what's missing:** "need 1 more wood (beaten Digimon drop it)" or "need 4 more Bits". At night, standing at a spot says "Fences go up by day" instead of nothing.
+
+**CPU teammates fight smarter.** A CPU partner (added on the setup screen) used to fire its move non-stop, at nothing when nothing was around, chase the nearest enemy anywhere on the map until it ran into water, and shoot at things far out of reach. Now it:
+- only attacks when something is within reach of its move, and holds its fire otherwise,
+- only notices enemies near it or near you,
+- gives up on one it can't get to (water or cliffs in the way) for a few seconds and picks another or comes back,
+- and stays close to you when there's nothing to fight.
+
+**Fixed: wide Digimon were cut off in the hatch and evolution pictures.** Pururumon (wide and flat) was zoomed in so far its sides were off the frame. Wide ones now fit side to side; everyone else looks the same as before.
+
+**Fewer heals, and you have to go and get them.** Left alone for five minutes, a partner used to end up ringed by about 30 heals: the world dropped one every 9 seconds a few steps from you, and they never went away. Now:
+- The world's own heal comes every **30 seconds** (was 9), lands **7 to 15 tiles away** in a random direction (was 2 to 5), and doesn't come at all while 2 are already lying near you.
+- A heal nobody picks up **fades after a minute**.
+- Beaten Digimon drop a heal **15%** of the time (was 30%), elites 40% (was 60%). Bosses still always drop one.
+In a test of five minutes standing still: 7 heals appeared instead of 33, never more than 2 at once, none closer than 7 tiles.
+
+**The war map got a makeover.** It's about 30% bigger and shows the real land: rivers, lakes, lava, ice, cliffs (shaded, with a lit ridge and a dark south face) and paths, each tinted in the colour of whoever holds it. Each biome's name is written across its biggest block of land ("YOUR SIDE" under yours), there's a gold frame, a compass, a START flag, a pin for you, bigger lords' crowns, and a key along the bottom. Same layout, same side panel. It's drawn once when you open it and only redrawn where borders move.
+
+**You can't start boxed in any more.** Cliffs and lakes are random, and on about 1 world in 14 they closed a ring round the start, water one side and cliffs the other, with no way out. Now, when a world is made, the start checks for a way out to open country; if there isn't one it lays a land bridge (a dirt path, 3 tiles wide) across the narrowest gap, like a river ford. You still can't walk on water anywhere. Everyone in an online run gets the same bridge. Respawns (as a fresh egg, or back on your own side's land) never put you in a pocket with no way out either. Tested on 300 worlds: the old game trapped you on 21 of them, now none.
+
+**Picking your egg: a drop-down of every egg you've unlocked.** On the run setup screen the egg card now shows just the egg you've picked (no more arrows or the faded eggs either side). Click the egg, its name or **Choose egg** and a big panel drops down with every egg you've unlocked side by side, five to a row (four or three on a phone), Random first. Scroll up and down, click one and it's yours. Click outside it or press Escape to close it. The button at the bottom still opens the full page with the locked eggs too.
+
+**Fixed: the Open World description still said a downed friend has 15 seconds.** It's 45 (then 20 s longer each time), on the setup screen and in How to Play.
+
 **A performance pass over the whole game.** Every mode was played by test bots (Story, Open World, Survival, Night Siege, Versus, and online co-op with a host and a guest), and the busiest scenes were measured before and after. No errors turned up. What got faster:
 - **Fewer draws per frame.** Every word on screen (names, numbers, signs) was its own picture on the graphics card, and each one, plus every health bar and box between them, was a separate draw. Words now share one sheet, and plain shapes draw from it too, so a crowd's labels and bars go up together: about 355 draws a frame in a busy fight down to about 260. This matters most on a laptop graphics chip like Intel UHD.
 - **No more waiting on the graphics card.** The game drew each batch over the same spot in the card's memory, so the driver had to wait for the last one to finish, hundreds of times a frame. Batches are now laid end to end. It also stopped asking the card "are you out of memory?" about 12 times a second in busy scenes (that makes it stop and wait); 2 or 3 times a second is plenty.

@@ -301,13 +301,65 @@
     /* remembered per tile: collision asks for the same tiles many times a tick */
     var k = tkey(tx, ty), c = matCache.get(k);
     if (c !== undefined) return c;
+    if (!escDone) { escDone = true; openStart(); c = matCache.get(k); if (c !== undefined) return c; }
     var m = rawMaterial(tx, ty);
     /* Drop 1-tile cliffs and puddles so ledges read as plateaus, not brown stamps. */
     if (m === MAT.CLIFF && neighborCount(tx, ty, MAT.CLIFF) < 2) m = MAT.GRASS;
     else if (m === MAT.WATER && neighborCount(tx, ty, MAT.WATER) < 2) m = MAT.GRASS;
+    if (bridged.has(k)) m = MAT.PATH;
     if (matCount > 200000) { matCache.clear(); matCount = 0; }
     matCache.set(k, m); matCount++;
     return m;
+  }
+
+  /* 17z33: never boxed in at the start. Cliffs and lakes are noise, and now and then they closed a ring round the
+   * start with no way out. The first time a new world's ground is asked for, the start looks for a way out to open
+   * country (ESC_R tiles out); if every way is shut it lays a land bridge (3 tiles wide) across the fewest blocked
+   * tiles, like a ford. Same seed, same bridge, so everyone in a run has it. Water is still never walkable */
+  var ESC_R = 46, bridged = new Set(), escDone = false;
+  function blockedTile(tx, ty) {
+    var m = materialAt(tx, ty);
+    return m === MAT.CLIFF || m === MAT.WATER || !!SOLID[propAt(tx, ty)];
+  }
+  /* fewest blocked tiles from (sx, sy) to anywhere r tiles away (square), with the path; 0-1 search */
+  function wayOut(sx, sy, r) {
+    var W = r * 2 + 1, N = W * W, cost = new Int16Array(N).fill(32767), from = new Int32Array(N).fill(-1), blk = new Int8Array(N).fill(-1);
+    var dq = new Int32Array(N * 10), head = N * 5, tail = N * 5, i, cx, cy, nx, ny, j, d, c, DX = [1, -1, 0, 0], DY = [0, 0, 1, -1];
+    var bl = function (q) { if (blk[q] < 0) blk[q] = blockedTile(sx + (q % W) - r, sy + ((q / W) | 0) - r) ? 1 : 0; return blk[q]; };
+    var s0 = r * W + r; cost[s0] = 0; dq[tail++] = s0;
+    while (head < tail) {
+      i = dq[head++]; cx = i % W; cy = (i / W) | 0; c = cost[i];
+      if (cx === 0 || cy === 0 || cx === W - 1 || cy === W - 1) {
+        if (!bl(i)) { var path = []; for (j = i; j >= 0; j = from[j]) path.push([sx + (j % W) - r, sy + ((j / W) | 0) - r, blk[j] === 1]); return { cost: c, path: path }; }
+        continue;
+      }
+      for (d = 0; d < 4; d++) {
+        nx = cx + DX[d]; ny = cy + DY[d]; j = ny * W + nx;
+        var nc = c + bl(j);
+        if (nc < cost[j]) { cost[j] = nc; from[j] = i; if (blk[j]) dq[tail++] = j; else dq[--head] = j; }
+      }
+    }
+    return null;
+  }
+  function openStart() {
+    var w, i, p, o, k, DX = [0, 1, -1, 0, 0], DY = [0, 0, 0, 1, -1];
+    try { w = wayOut(0, 0, ESC_R); } catch (e) { w = null; }
+    if (!w || !w.cost) return;
+    for (i = 0; i < w.path.length; i++) {
+      p = w.path[i];
+      if (!p[2]) continue;
+      for (o = 0; o < 5; o++) if (blockedTile(p[0] + DX[o], p[1] + DY[o])) bridged.add(tkey(p[0] + DX[o], p[1] + DY[o]));
+    }
+    bridged.forEach(function (kk) { matCache.delete(kk); propCache.delete(kk); });
+    /* the neighbours' looks (shores, cliff edges) change too */
+    bridged.forEach(function (kk) { var tx = Math.floor(kk / 2097152) - 1048576, ty = kk % 2097152 - 1048576, a, b; for (a = -1; a <= 1; a++) for (b = -1; b <= 1; b++) { matCache.delete(tkey(tx + a, ty + b)); } });
+    escBridges = bridged.size;
+  }
+  var escBridges = 0;
+  /* is there a way from this spot (pixels) to open country r tiles away without crossing anything? (respawns) */
+  function hasWayOut(x, y, r) {
+    if (!ready || !TILE) return true;
+    try { var w = wayOut(Math.floor(x / TILE), Math.floor(y / TILE), r || 24); return !!w && w.cost === 0; } catch (e) { return true; }
   }
 
   function sameMat(a, b) {
@@ -1352,6 +1404,7 @@
   function propAt(tx, ty) {
     var k = tkey(tx, ty), v = propCache.get(k), keep, mat;
     if (v !== undefined) return v;
+    if (bridged.has(k)) { propCache.set(k, null); return null; }   /* a land bridge out of the start is kept clear */
     keep = B; mat = materialAt(tx, ty); B = biomeDef(tx, ty);
     v = propKindAt(tx, ty, mat, distT(tx, ty)) || null;
     B = keep;
@@ -1796,6 +1849,7 @@
     dropAllChunks();
     tileCache = {};
     matCache = new Map(); matCount = 0; bioCache = new Map(); bioCount = 0; lairCache = {};
+    bridged = new Set(); escDone = false; escBridges = 0;
     propCache = new Map(); propCount = 0; used = {}; burnt = {}; clock = 0;
     terr = {}; terrN = 0; terrVer++; ownCache = new Map(); ownCount = 0; mapLog = [];
     iced = {}; icedN = 0; iceNext = 1e15; iceVer++; iceQ = -1; iceLevel = 0; thrCache = {}; thrCount = 0; felled = {}; soak = 0;
@@ -1878,6 +1932,9 @@
     SOLID: SOLID,
     moveSlide: moveSlide,
     nearestWalkable: nearestWalkable,
+    hasWayOut: hasWayOut,
+    bridgeTiles: function () { var o = []; bridged.forEach(function (k) { o.push([Math.floor(k / 2097152) - 1048576, k % 2097152 - 1048576]); }); return o; },
+    get startBridges() { if (!escDone && ready) materialAt(0, 0); return escBridges; },
     getSeed: function () { return seed; },
     FACE: function () { return faceH; },
     TILE: function () { return TILE; }

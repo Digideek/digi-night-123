@@ -38,7 +38,7 @@
     { id: "vt", name: "Vital Mastery", per: 0.05, text: "+5% max HP", icon: "maxHp" },
     { id: "fl", name: "Fleet Foot", per: 0.03, text: "+3% movement speed", icon: "speed" },
     { id: "mg", name: "Data Magnet", per: 0.08, text: "+8% pickup range", icon: "magnet" },
-    { id: "rg", name: "Recovery", per: 0.002, text: "heals 0.2% of max HP a second", icon: "medicine" }
+    { id: "rg", name: "Recovery", per: 0.002, text: "heals 0.2% of max HP a second", icon: "regen" }
   ];
   /* how many moves can be equipped, by stage (Baby, In-Training, Rookie, Champion, Ultimate, Mega) */
   /* focus: an equipped move hits this much harder. A partner used to fire every move it knew (6 to 16 by

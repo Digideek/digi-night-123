@@ -142,7 +142,7 @@
   function paintMeter(force) {
     var box = $("hud-side"), t = T(), st = D.getState ? D.getState() : "", sig, pct, html;
     if (!box) return;
-    if (!t || !t.side || st !== "playing") { if (!box.hidden) box.hidden = true; meterSig = ""; return; }
+    if (!t || !t.side || st !== "playing" || (D.biomeInfoOff && D.biomeInfoOff())) { if (!box.hidden) box.hidden = true; meterSig = ""; return; }
     pct = Math.round(t.share * 100);
     sig = t.side + pct + (t.won ? "W" : "");
     if (sig === meterSig && !force) return;
@@ -158,6 +158,7 @@
   /* ---------- a little speech toast from the messenger ---------- */
   var toastEl = null, toastT = 0;
   function toast(msg) {
+    if (D.biomeInfoOff && D.biomeInfoOff()) return;
     if (!toastEl) {
       toastEl = document.createElement("div"); toastEl.id = "turf-toast";
       (document.getElementById("app") || document.body).appendChild(toastEl);
@@ -190,6 +191,7 @@
     var run = D.getRun ? D.getRun() : null, st = D.getState ? D.getState() : "", t, c, s, i;
     if (toastEl && !toastEl.hidden && Date.now() > toastT) toastEl.hidden = true;
     if (!run || run.ended || st !== "playing") { if (card && !card.hidden && st !== "playing" && st !== "paused") hideCard(); paintMeter(); return; }
+    if (D.biomeInfoOff && D.biomeInfoOff()) { hideCard(); if (toastEl) toastEl.hidden = true; paintMeter(); return; }   /* 17z33: Night Siege */
     t = T();
     /* not over the skill picker (a job level-up): Tokomon steps aside and asks again once it's closed */
     var busy = !!(D.levelWindowOpen && D.levelWindowOpen());

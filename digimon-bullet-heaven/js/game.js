@@ -293,6 +293,7 @@
     el.levelup.classList.toggle("is-on", s === "levelup");
     el.pause.classList.toggle("is-on", s === "paused");
     el.evoScreen.classList.toggle("is-on", s === "evolution");
+    if (s !== "evolution" && evoCineOn) endEvoCine();
     el.gameover.classList.toggle("is-on", s === "gameover");
     if (el.shopScreen) el.shopScreen.classList.toggle("is-on", s === "shop");
     if (el.bankScreen) el.bankScreen.classList.toggle("is-on", s === "bank");
@@ -1029,6 +1030,8 @@
     fronts = snap.fronts || fronts;
     if (snap.lordsDown) lordsDown = snap.lordsDown;
     /* 17z33: who rules the land, and the Last Stand (warend-sim.js); the ruler's nights reach every screen */
+    if (snap.wf !== undefined) run.wf = snap.wf;
+    if (snap.chron) run.chron = snap.chron;                             /* 17z33: the war chronicle (sent when it changes) */                       /* 17z33: raids, outposts, caravans */
     if (snap.warEnd !== undefined) {
       run.dom = snap.warEnd ? snap.warEnd.dom : null; run.fin = snap.warEnd ? snap.warEnd.fin : null;
       if (D.dayClock && D.net && D.net.mission && D.net.mission.MissionSim.domNight) D.dayClock.domNight = D.net.mission.MissionSim.domNight(D, run.dom);
@@ -2183,6 +2186,37 @@
     }
   }
   /* what kind of attack a move is, for its card: Shot, Claw, Aura, Orbit, Signature, Technique */
+  /* ---- 17z33: a level-up card, Digimon card style ---- */
+  var LU_ATTR = { Vaccine: "#2a7ad8", Data: "#1f9a5a", Virus: "#8a2ad8", Free: "#6a7488" }, LU_STAGE = ["I", "II", "III", "IV", "V", "VI"];
+  function luShade(hex, k) { var h = String(hex || "#888888").replace("#", ""), r = parseInt(h.substr(0, 2), 16), g2 = parseInt(h.substr(2, 2), 16), b = parseInt(h.substr(4, 2), 16), f = function (v) { return Math.max(0, Math.min(255, Math.round(k > 0 ? v + (255 - v) * k : v * (1 + k)))); }; return "rgb(" + f(r) + "," + f(g2) + "," + f(b) + ")"; }
+  function luNum(v, unit) { if (v == null) return ""; v = Math.round(v * 10) / 10; return v + (unit || ""); }
+  function luCard(e, i, sk) {
+    var SK = D.SKILLS, p = SK.PASSIVE_BY[e], def = D.WEAPONS[e] || { name: e }, lv = sk[e] || 0, esc = escTxt, ids = Object.keys(D.WEAPONS), no = ids.indexOf(e) + 1;
+    var tag = p ? "OPTION" : (lv ? "UPGRADE" : "NEW!"), code = (p ? "OP-" : "DN-") + ("00" + (p ? (SK.PASSIVES.indexOf(p) + 1) : no)).slice(-3) + " \u00b7 " + ("00000000" + ((no * 37 + 11) & 255).toString(2)).slice(-8);
+    var keyH = "<kbd class='lu-key'>" + (i + 1) + "</kbd><span class='lu-slash'></span><span class='lu-tag'>" + tag + "</span>";
+    var lvl = lv ? "Lv " + lv + " <em>\u25b6 " + (lv + 1) + "</em>" : "Lv <em>1</em>";
+    if (p) {
+      return "<button type='button' class='skill-card lu-card is-passive is-opt' data-skill='" + e + "'>" + keyH + "<span class='lu-in'>" +
+        "<span class='lu-top'><span class='lu-ico'>\u2726</span><span class='lu-name'>" + esc(p.name) + "<small>OPTION \u00b7 ALWAYS ON</small></span></span>" +
+        "<span class='lu-art'><canvas width='112' height='112' data-ico='" + p.icon + "'></canvas><span class='lu-code'>" + code + "</span></span>" +
+        "<span class='lu-text'>" + esc(p.text) + " per level. Needs no move slot.</span>" +
+        "<span class='lu-foot'><span>ANY DIGIMON</span><span class='lu-lvl'>" + lvl + "</span></span></span></button>";
+    }
+    var el = D.ELEMENTS && D.ELEMENTS.moveElement ? D.ELEMENTS.moveElement(e, run.form) : null, col = (D.ELEMENTS && D.ELEMENTS.COLORS && D.ELEMENTS.COLORS[el]) || (/^#[0-9a-f]{6}$/i.test(def.color || "") ? def.color : "#8fa0c0");
+    var at = (D.ELEMENTS && D.ELEMENTS.attributeOf && D.ELEMENTS.attributeOf(run.form)) || "Free", st = D.partnerStageIdx ? LU_STAGE[Math.max(0, Math.min(5, D.partnerStageIdx(run.form)))] : "III";
+    var L = def.levels || [], a = L[Math.max(0, Math.min(L.length - 1, lv - 1))], b = L[Math.max(0, Math.min(L.length - 1, lv))] || a || {}, rows = "", x;
+    function row(sym, label, va, vb, unit) { return "<span class='lu-row'><s>" + sym + "</s><span>" + label + "</span><span>" + (lv && va != null && va !== vb ? "<b>" + luNum(va, unit) + "</b><em>\u25b6 " + luNum(vb, unit) + "</em>" : "<b>" + luNum(vb, unit) + "</b>") + "</span></span>"; }
+    if (b.damage != null) rows += row("\u25cb", "Damage", a && a.damage, b.damage);
+    if (b.cooldown != null) rows += row("\u25b3", "Cooldown", a && a.cooldown, b.cooldown, "s");
+    if ((b.count || 1) > 1 || (a && (a.count || 1) !== (b.count || 1))) rows += row("\u2715", "Shots", a && (a.count || 1), b.count || 1);
+    else if (b.radius && /aura|burst/.test(def.type || "")) rows += row("\u2715", "Area", a && a.radius, b.radius);
+    else { x = (SK.sigNote && SK.sigNote(D, sk, e)) || def.summary || ""; if (x) rows += "<span class='lu-row is-note'><s>\u2715</s><span>" + esc(String(x)) + "</span></span>"; }
+    return "<button type='button' class='skill-card lu-card is-attack" + (lv ? "" : " is-new") + "' data-skill='" + e + "' style='--f1:" + col + ";--f2:" + luShade(col, 0.45) + ";--fbg:" + luShade(col, -0.78) + ";--attr:" + (LU_ATTR[at] || LU_ATTR.Free) + "'>" + keyH + "<span class='lu-in'>" +
+      "<span class='lu-top'><span class='lu-lv'>" + st + "</span><span class='lu-name'>" + esc(def.name) + "<small>" + esc(((D.ELEMENTS && D.ELEMENTS.NAMES && D.ELEMENTS.NAMES[el]) || "Move") + " \u00b7 " + moveKind(e)).toUpperCase() + "</small></span>" + (LU_ATTR[at] && at !== "Free" ? "<span class='lu-attr'>" + esc(String(at).toUpperCase()) + "</span>" : "") + "</span>" +
+      "<span class='lu-art'><canvas width='112' height='112' data-ico='" + e + "'></canvas><span class='lu-code'>" + code + "</span></span>" +
+      "<span class='lu-atk'>" + rows + "</span>" +
+      "<span class='lu-foot'><span>" + esc(((D.SPECIES[run.form] && D.SPECIES[run.form].name) || "").toUpperCase()) + "</span><span class='lu-lvl'>" + lvl + "</span></span></span></button>";
+  }
   function moveKind(id) {
     var m = D.MOVE_META && D.MOVE_META[id], one = { primary: "Shot", melee: "Claw", aura: "Aura", orbit: "Orbit", special: "Signature", tech: "Technique" };
     return (m && one[m.slot]) || "Move";
@@ -2212,7 +2246,7 @@
     $("skills-chip-badge").textContent = pts + (pts === 1 ? " pt" : " pts") + kh("skills");
     chip.classList.toggle("has-points", pts > 0);
     panel.hidden = !skillsUi.open;
-    if (!skillsUi.open) return;
+    if (!skillsUi.open) { panel.classList.remove("is-cards"); return; }
     /* Level-up cards: with a point to spend and an offer waiting, the panel
      * shows the three cards. "Skip" turns to the tree, where the point can
      * go into anything already known. New skills come only from cards. */
@@ -2225,34 +2259,28 @@
     if (showCards) {
       $("skills-title").textContent = ((D.SPECIES[run.form] && D.SPECIES[run.form].name) || "Partner") + "  \u00b7  Job Lv " + (run.level || 1);
       $("skills-points").textContent = "Choose one  (" + pts + (pts === 1 ? " point" : " points") + " to spend)";
-      html = "<div class='skill-cards'>";
-      for (i = 0; i < offer.length; i++) {
-        e = offer[i]; p = SK.PASSIVE_BY[e]; def = D.WEAPONS[e] || { name: e }; lv = sk[e] || 0;
-        /* 17z33 (Isaac: "I can't tell attack and passive skills apart"): a banner that says which, its own
-         * colour, a square frame for an attack and a round one for a passive */
-        html += "<button type='button' class='skill-card " + (p ? "is-passive" : "is-attack") + (lv ? "" : " is-new") + "' data-skill='" + e + "'><kbd>" + (i + 1) + "</kbd>" +
-          "<em class='skill-kind'>" + (p ? "\u271a PASSIVE \u00b7 always on" : "\u2694 ATTACK \u00b7 " + moveKind(e)) + "</em>" +
-          "<span class='skill-ico'><canvas width='48' height='48' data-ico='" + (p ? p.icon : e) + "'></canvas></span>" +
-          "<b>" + (p ? p.name : def.name) + "</b>" +
-          "<i>" + (lv ? "Lv " + lv + " \u2192 " + (lv + 1) : "NEW") + "</i>" +
-          (!p && SK.sigNote && SK.sigNote(D, sk, e) ? "<em class='skill-tag'>" + SK.sigNote(D, sk, e) + "</em>" : "") +
-          "<span>" + (p ? p.text + " per level" : (def.summary || "")) + "</span></button>";
-      }
-      html += "</div><button type='button' class='skill-skip' id='skill-skip'>Skip the cards: raise something I already know</button>";
+      /* 17z33 (Isaac picked "E · Card Slash"): each card a Digimon card. A move is a Digimon card in its element's
+       * colours: the partner's stage in the corner, Vaccine / Data / Virus, the silver Card Slash stripe, its numbers
+       * as the three attack rows (○ damage, △ cooldown, ✕ the extra), a holo sticker for NEW or UPGRADE. A passive
+       * is a purple Option card. */
+      html = "<div class='lu-banner'><b>CHOOSE A CARD</b><i>JOB LEVEL " + (run.level || 1) + "!</i><small>" + pts + (pts === 1 ? " point" : " points") + " to spend \u00b7 press 1, 2 or 3</small></div><div class='skill-cards lu-cards'>";
+      for (i = 0; i < offer.length; i++) html += luCard(offer[i], i, sk);      html += "</div><button type='button' class='skill-skip' id='skill-skip'>Skip the cards: raise something I already know</button>";
+      panel.classList.add("is-cards");
       rows = $("skills-rows");
       rows.innerHTML = html;
       btns = rows.querySelectorAll("canvas");
       for (i = 0; i < btns.length; i++) {
         cv = btns[i]; ico = D.sprites.getIcon && D.sprites.getIcon(cv.getAttribute("data-ico"));
-        if (ico && D.moveIcons && D.moveIcons.paint) { D.moveIcons.paint(cv, ico, 48); continue; }
+        if (ico && D.moveIcons && D.moveIcons.paint) { D.moveIcons.paint(cv, ico, 112); continue; }
         g = cv.getContext("2d"); g.imageSmoothingEnabled = false;
-        if (ico) g.drawImage(ico, 0, 0, 48, 48);
+        if (ico) g.drawImage(ico, 0, 0, cv.width, cv.height);
       }
       btns = rows.querySelectorAll(".skill-card");
       for (i = 0; i < btns.length; i++) btns[i].addEventListener("click", function (ev) { addSkill(this.getAttribute("data-skill")); ev.preventDefault(); });
       $("skill-skip").addEventListener("click", function () { skillsUi.view = "tree"; skillsUi.sig = ""; sfx("ui"); tickSkills(); });
       return;
     }
+    panel.classList.remove("is-cards");
     function cardOnly(id, level) { return cardsOn && !(level > 0) && offer.indexOf(id) < 0; }
     if (cardsOn) html += "<div class='skill-note'>New skills come from level-up cards. Here a point can raise anything you already know." +
       (pts > 0 && offer.length ? " <button type='button' id='skill-back'>Back to the cards</button>" : "") + "</div>";
@@ -2796,6 +2824,11 @@
   }
   function rivalEvent(e) {
     if (e.form && D.sprites && D.sprites.preloadSpecies) D.sprites.preloadSpecies(e.form, true);
+    if (e.type === "rival.side") {
+      /* 17z33: the rival joins the enemy pressing your side hardest */
+      if (!(D.biomeInfoOff && D.biomeInfoOff())) { showNoticeToast(e.name + " has joined " + biomeName(e.side) + "! Your rival leads its pushes against " + biomeName(e.vs) + " now.", "is-season is-war is-rival"); noticeToastTimer = 6; }
+      return;
+    }
     if (e.type === "rival.enter") {
       rivalToast("You are not the only tamer out here. " + e.name + " and a " + spName(e.form) + " are somewhere on this map, hunting and growing like you. The pink mark on the minimap's rim points their way. If they see your partner, they will come for it.", 9);
     } else if (e.type === "rival.spot") {
@@ -2849,12 +2882,35 @@
     ctx.font = "bold 10px Trebuchet MS, sans-serif"; ctx.textAlign = "center"; ctx.lineWidth = 3;
     ctx.strokeStyle = "rgba(20,6,16,0.85)"; ctx.fillStyle = "#ff9ad0";
     ctx.strokeText(rv.name, rv.tx, rv.ty - 62); ctx.fillText(rv.name, rv.tx, rv.ty - 62);
+    /* 17z33: the side it fights for, under its name */
+    if (rv.side && !(D.biomeInfoOff && D.biomeInfoOff())) { ctx.font = "bold 9px Trebuchet MS, sans-serif"; ctx.fillStyle = warColor(rv.side); ctx.strokeText("for " + biomeName(rv.side), rv.tx, rv.ty - 51); ctx.fillText("for " + biomeName(rv.side), rv.tx, rv.ty - 51); }
     ctx.restore();
+  }
+  /* 17z33 (Isaac): the war in the music: drums near a front (and in a raid on your land), mellow deep in your own */
+  var warAudioT = 0;
+  function tickWarAudio(dt) {
+    warAudioT -= dt || 0;
+    if (warAudioT > 0 || !D.audio || !D.audio.setWar) return;
+    warAudioT = 0.5;
+    var me = D.turf && D.turf.state && D.turf.state() ? D.turf.state().side : null, W = D.world, T = (D.sprites && D.sprites.TILE) || 48, span, i, f, d, best = 1e9, lvl = 0, home = false, cx, cy, a, b, R;
+    if (state !== "playing" || !run || run.ended || !me || !W || !W.cellOwner || (D.biomeInfoOff && D.biomeInfoOff())) { D.audio.setWar(0, false); return; }
+    span = W.TERR * T;
+    for (i = 0; fronts && i < fronts.length; i++) {
+      f = fronts[i]; d = Math.sqrt(((f[0] + 0.5) * span - run.x) * ((f[0] + 0.5) * span - run.x) + ((f[1] + 0.5) * span - run.y) * ((f[1] + 0.5) * span - run.y));
+      if (d < best) best = d;
+    }
+    lvl = Math.max(0, Math.min(1, 1 - (best - span) / (span * 2.5)));                  /* full within a cell of a front, gone 3.5 cells off */
+    for (i = 0; run.wf && run.wf.r && i < run.wf.r.length; i++) { R = run.wf.r[i]; if (R[2] === me && Math.abs(R[0] - run.x) < 900 && Math.abs(R[1] - run.y) < 700) lvl = 1; }
+    if (lvl < 0.05) {
+      cx = Math.floor(run.x / span); cy = Math.floor(run.y / span); home = true;
+      for (a = -2; a <= 2 && home; a++) for (b = -2; b <= 2 && home; b++) if (W.cellOwner(cx + a, cy + b) !== me) home = false;
+    }
+    D.audio.setWar(lvl * 0.9, home);
   }
   /* a line when the tamer walks into a new biome */
   var biomeSeen = { id: null, t: 0, run: null };
   function tickBiome(dt) {
-    if (state !== "playing" || !run || run.ended || !D.world || !D.world.biomeAt) return;
+    if (state !== "playing" || !run || run.ended || !D.world || !D.world.biomeAt || D.biomeInfoOff()) return;
     biomeSeen.t -= dt || 0;
     if (biomeSeen.t > 0) return;
     biomeSeen.t = 0.6;
@@ -3988,12 +4044,12 @@
     var r = D.simAct ? D.simAct({ type: "siege.repair" }) : null;
     if (!r) return;
     if (!r.ok) { addFloat(run.x, run.y - 28, r.reason || "Can't now", "#ff8080"); return; }
-    addFloat(run.x, run.y - 28, "Egg rebuilt  -" + r.cost + " coins", "#ffe070");
+    addFloat(run.x, run.y - 28, "Egg rebuilt  -" + r.cost + " Bits", "#ffe070");
   }
   function drawNestLabel() {
     var N = run.nest, label;
     if (!nestRepairInRange()) return;
-    label = (kh("interact") ? kh("interact").slice(1) + " " : "") + "Rebuild a smashed egg · " + (N.cost || 0) + " coins";
+    label = (kh("interact") ? kh("interact").slice(1) + " " : "") + "Rebuild a smashed egg · " + (N.cost || 0) + " Bits";
     ctx.save();
     ctx.font = "bold 13px Trebuchet MS, sans-serif"; ctx.textAlign = "center"; ctx.lineWidth = 3;
     ctx.strokeStyle = "rgba(8,10,24,0.9)"; ctx.fillStyle = (run.bits || 0) >= (N.cost || 0) ? "#ffe070" : "#ff9a8a";
@@ -4007,9 +4063,9 @@
    * stumps. Empty spots show as faint pegs by day so you can see where they go. Shapes, not colour. */
   var fenceHold = null;
   function myWood() { var N = run && run.nest; return N && N.wood ? (N.wood[missionLocalId] || 0) : 0; }
-  function fenceSpotInRange() {
+  function fenceSpotInRange(evenAtNight) {
     var N = run && run.nest, F = D.SIEGE && D.SIEGE.fence, i, f, d, best = -1, bd;
-    if (!N || !N.fences || !F || N.night) return -1;
+    if (!N || !N.fences || !F || (N.night && !evenAtNight)) return -1;
     bd = F.reach * F.reach;
     for (i = 0; i < N.fences.length; i++) {
       f = N.fences[i]; if (f[2] > 0) continue;
@@ -4087,14 +4143,24 @@
   }
   function drawFenceLabel() {
     var F = D.SIEGE && D.SIEGE.fence, i = fenceSpotInRange(), f, label, okW, okC;
-    if (i < 0 || !F) return;
+    if (!F) return;
+    if (i < 0) {
+      /* 17z33: at night the prompt used to just vanish; say why */
+      if (run.nest && run.nest.night && fenceSpotInRange(true) >= 0) {
+        ctx.save(); ctx.font = "bold 13px Trebuchet MS, sans-serif"; ctx.textAlign = "center"; ctx.lineWidth = 3;
+        ctx.strokeStyle = "rgba(8,10,24,0.9)"; ctx.fillStyle = "#9fb4d8";
+        ctx.strokeText("Fences go up by day", run.x, run.y - 92); ctx.fillText("Fences go up by day", run.x, run.y - 92); ctx.restore();
+      }
+      return;
+    }
     f = run.nest.fences[i];
     okW = myWood() >= F.wood; okC = (run.bits || 0) >= F.coins;
-    label = (kh("interact") ? "Hold " + kh("interact").slice(1) + " · " : "") + (f[4] ? "Rebuild" : "Build") + " fence · " + F.wood + " wood + " + F.coins + " coins (you have " + myWood() + " wood)";
+    /* 17z33: it costs Bits (the counter on your screen); it used to say "coins", which looked like something else */
+    label = (kh("interact") ? "Hold " + kh("interact").slice(1) + " · " : "") + (f[4] ? "Rebuild" : "Build") + " fence · " + F.wood + " wood + " + F.coins + " Bits";
     ctx.save();
     ctx.font = "bold 13px Trebuchet MS, sans-serif"; ctx.textAlign = "center"; ctx.lineWidth = 3;
     ctx.strokeStyle = "rgba(8,10,24,0.9)"; ctx.fillStyle = okW && okC ? "#ffe070" : "#ff9a8a";
-    if (!(okW && okC)) label += okW ? " · need coins" : " · need wood";
+    if (!(okW && okC)) label += !okW ? " · need " + (F.wood - myWood()) + " more wood (beaten Digimon drop it)" : " · need " + (F.coins - (run.bits || 0)) + " more Bits";
     ctx.strokeText(label, run.x, run.y - 92); ctx.fillText(label, run.x, run.y - 92);   /* over your head: you stand on the spot */
     ctx.restore();
     if (fenceHold) drawHoldRing(run.x, run.y - 114);     /* over your head, so the tamer doesn't hide it */
@@ -4611,7 +4677,7 @@
       return;
     }
     var nativeH = (D.sprites.visualHeight && D.sprites.visualHeight(form)) || 54;
-    var scale = previewDrawScale(nativeH, cv, 1, 8);
+    var scale = previewDrawScale(nativeH, cv, 1, 8, partnerW(form));
     /* Target ~70% of the card: previewDrawScale already fills most of the canvas height. */
     paintPreviewScaled(c, size.w, size.h, scale, function (ctx) {
       if (D.sprites.drawPartner) D.sprites.drawPartner(ctx, form, 0, 0, 1, 1, titleTime, false, false, false);
@@ -5383,6 +5449,32 @@
       return;
     }
     setState("evolution");
+    /* 17z33 (Isaac): a real digivolution gets the full cinema (js/evo-cine.js); a hatch keeps the quick card */
+    if (D.evoCine && rule.kind !== "hatch" && info.from && info.to && !isEggForm(info.from)) {
+      if (D.sprites && D.sprites.preloadSpecies) { D.sprites.preloadSpecies(info.from, true); D.sprites.preloadSpecies(info.to, true); }
+      evoCineOn = true; evoCineT = 0;
+      evoTimer = (D.EVO_CINE && D.EVO_CINE.secs) || 4.8;
+      el.evoScreen.classList.add("is-cine");
+      D.evoCine.start(info, { reduced: reducedFx, fromH: evoFormHeight(info.from), toH: evoFormHeight(info.to),
+        drawSprite: function (g, form, t) { D.sprites.drawPartner(g, form, 0, 0, 1, 1, t, false, false, false); } });
+    }
+  }
+  /* the cinema ends (played out, skipped, or the screen changed under it): tell the host we're back */
+  var evoCineOn = false, evoCineT = 0;
+  function endEvoCine() {
+    if (!evoCineOn) return;
+    evoCineOn = false;
+    if (D.evoCine) D.evoCine.stop();
+    if (el.evoScreen) el.evoScreen.classList.remove("is-cine");
+    if (missionAuth && run && !run.ended) missionAuth.act({ type: "evo.done", id: missionLocalId });
+  }
+  function skipEvoCine() {
+    var C = D.EVO_CINE || { secs: 4.8, flashAt: 3.0, skipAfter: 0.8 }, el2 = C.secs - (evoTimer || 0);
+    if (!evoCineOn || state !== "evolution" || el2 < C.skipAfter) return false;
+    if (el2 < C.flashAt - 0.15) evoTimer = C.secs - (C.flashAt - 0.15);   /* to the flash and the reveal */
+    else if (el2 < C.flashAt + 0.9) evoTimer = Math.min(evoTimer, 0.35);  /* the reveal seen: out */
+    else evoTimer = Math.min(evoTimer, 0.35);
+    return true;
   }
 
   function checkEvolution() {
@@ -5486,6 +5578,13 @@
     for (i = 0; i < nodes.length; i++) {
       nodes[i].querySelector(".k").textContent = lines[i][0];
       nodes[i].querySelector(".v").textContent = lines[i][1];
+    }
+    /* 17z33: the war chronicle */
+    var gch = document.getElementById("go-chron"), chr = (D.warUi && D.warUi.chronicle && !(D.biomeInfoOff && D.biomeInfoOff())) ? D.warUi.chronicle(run) : null;
+    if (!gch && el.goSummary && el.goSummary.parentNode) { gch = document.createElement("div"); gch.id = "go-chron"; gch.className = "go-chron"; el.goSummary.parentNode.insertBefore(gch, el.goSummary.nextSibling); }
+    if (gch) {
+      gch.hidden = !chr;
+      if (chr) gch.innerHTML = "<b class='go-chron-h'>War chronicle</b><p>" + escTxt(chr[0].head) + "</p>" + (chr.length > 1 ? "<ol>" + chr.slice(1).map(function (c) { return "<li><i>" + formatTime(c.t) + "</i>" + escTxt(c.text) + "</li>"; }).join("") + "</ol>" : "");
     }
     if (run.unlocksThisRun && run.unlocksThisRun.length) {
       el.goUnlock.hidden = false;
@@ -6882,7 +6981,7 @@
   function tickTrustHud() {
     var box = $("hud-trust"), F = D.FACTIONS, list = [], k, sig, html, i, t, st, here = null, b;
     if (!box || !F) return;
-    if (!run || state !== "playing" || !run.trust) { if (!box.hidden) box.hidden = true; trustSig = ""; return; }
+    if (!run || state !== "playing" || !run.trust || D.biomeInfoOff()) { if (!box.hidden) box.hidden = true; trustSig = ""; return; }
     b = D.world && D.world.biomeAt ? D.world.biomeAt(run.x, run.y) : null;
     here = b ? b.id : null;
     for (k in run.trust) if (run.trust[k] >= 1) list.push([k, run.trust[k]]);
@@ -6950,6 +7049,55 @@
     }
     wave = Math.round(Math.sin(t * 4.5 + seed + 1.4) * 0.3 * u);
     ctx.fillStyle = "#ffffff"; ctx.fillRect(fx + 3 * u, top + 2 * u + wave, u, u); ctx.fillRect(fx + 2 * u, top + 2 * u + wave, u, Math.max(1, u - 1));
+  }
+  /* 17z33: raids, outposts and caravans on the ground (warfront-sim.js). Shapes as well as colour. */
+  function drawWarfront() {
+    var F = run && run.wf, cs = camSpan(), t = run ? run.time || 0 : 0, i, o, x, y, k, a, col, me = D.turf && D.turf.state && D.turf.state() ? D.turf.state().side : null;
+    if (!F || (D.biomeInfoOff && D.biomeInfoOff())) return;
+    function seen(px, py, m) { return Math.abs(px - camX) < cs.w / 2 + m && Math.abs(py - camY) < cs.h / 2 + m; }
+    ctx.save();
+    /* an outpost: a ring of sharpened stakes, a tent, its side's flag; a ring fills while it's being taken */
+    for (i = 0; i < (F.o || []).length; i++) {
+      o = F.o[i]; x = o[0]; y = o[1]; if (!seen(x, y, 120)) continue;
+      col = warColor(o[2]);
+      ctx.globalAlpha = 0.35; ctx.fillStyle = "#2a1c10"; ctx.beginPath(); ctx.ellipse(x, y + 4, 74, 40, 0, 0, Math.PI * 2); ctx.fill(); ctx.globalAlpha = 1;
+      for (k = 0; k < 18; k++) {
+        a = (k / 18) * Math.PI * 2; if (k === 4 || k === 5) continue;               /* the gate, on the near side */
+        var sx = x + Math.cos(a) * 70, sy = y + Math.sin(a) * 36;
+        ctx.fillStyle = "#1a1008"; ctx.fillRect(Math.round(sx) - 4, Math.round(sy) - 20, 8, 22);
+        ctx.fillStyle = "#8a5a2a"; ctx.fillRect(Math.round(sx) - 3, Math.round(sy) - 17, 6, 18);
+        ctx.fillStyle = "#c89858"; ctx.beginPath(); ctx.moveTo(sx - 3, sy - 17); ctx.lineTo(sx, sy - 23); ctx.lineTo(sx + 3, sy - 17); ctx.fill();
+      }
+      /* the tent */
+      ctx.fillStyle = "#1a1008"; ctx.beginPath(); ctx.moveTo(x - 26, y + 6); ctx.lineTo(x, y - 30); ctx.lineTo(x + 26, y + 6); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#d8c8a0"; ctx.beginPath(); ctx.moveTo(x - 23, y + 4); ctx.lineTo(x, y - 27); ctx.lineTo(x + 23, y + 4); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x - 23, y + 4); ctx.lineTo(x, y - 27); ctx.lineTo(x - 6, y + 4); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#2a1c10"; ctx.fillRect(x - 4, y - 8, 8, 12);
+      /* its flag */
+      ctx.fillStyle = "#1a1008"; ctx.fillRect(x + 30, y - 46, 4, 48); ctx.fillStyle = col; ctx.fillRect(x + 34, y - 45, 20, 12);
+      ctx.fillStyle = "#1a1008"; ctx.fillRect(x + 34, y - 45, 20, 2);
+      if (o[3] > 0) {
+        ctx.lineWidth = 6; ctx.strokeStyle = "rgba(8,10,24,0.8)"; ctx.beginPath(); ctx.arc(x, y - 58, 13, 0, Math.PI * 2); ctx.stroke();
+        ctx.lineWidth = 4; ctx.strokeStyle = o[5] ? warColor(o[5]) : "#ffd23a"; ctx.beginPath(); ctx.arc(x, y - 58, 13, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * o[3] / 100); ctx.stroke();
+      }
+    }
+    /* a raid: a red target ring on the ground where they landed, and crossed swords over it */
+    for (i = 0; i < (F.r || []).length; i++) {
+      o = F.r[i]; x = o[0]; y = o[1]; if (!seen(x, y, 260)) continue;
+      ctx.globalAlpha = 0.55 + 0.25 * Math.sin(t * 6); ctx.strokeStyle = o[2] === me ? "#ff3a2a" : warColor(o[3]); ctx.lineWidth = 4; ctx.setLineDash([14, 10]);
+      ctx.beginPath(); ctx.ellipse(x, y, 230, 120, 0, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+      ctx.strokeStyle = "#1a1008"; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(x - 14, y - 74); ctx.lineTo(x + 14, y - 46); ctx.moveTo(x + 14, y - 74); ctx.lineTo(x - 14, y - 46); ctx.stroke();
+      ctx.strokeStyle = "#dfe6f0"; ctx.lineWidth = 3; ctx.stroke();
+    }
+    /* a caravan: crates stacked over the cart, in its side's colour */
+    for (i = 0; i < (F.c || []).length; i++) {
+      o = F.c[i]; x = o[0]; y = o[1] - 52; if (!seen(x, y, 80)) continue;
+      ctx.fillStyle = "#1a1008"; ctx.fillRect(x - 17, y - 9, 34, 20); ctx.fillRect(x - 9, y - 23, 18, 16);
+      ctx.fillStyle = "#b8844a"; ctx.fillRect(x - 15, y - 7, 14, 16); ctx.fillRect(x + 1, y - 7, 14, 16); ctx.fillRect(x - 7, y - 21, 14, 13);
+      ctx.fillStyle = "#7a5228"; ctx.fillRect(x - 15, y + 1, 30, 2); ctx.fillRect(x - 7, y - 15, 14, 2);
+      ctx.fillStyle = warColor(o[2]); ctx.fillRect(x - 15, y - 7, 30, 3);
+    }
+    ctx.restore();
   }
   function drawWarGround() {
     if (!run || !D.world || !D.world.TERR) return;
@@ -7357,7 +7505,7 @@
       drawWaterFx();
       drawPuddles();
       drawNests();
-      drawWarGround(); drawFronts();
+      drawWarGround(); drawFronts(); drawWarfront();
       drawThinIce();
       drawPrints();
       drawScorch();
@@ -7478,7 +7626,7 @@
     var monFlash = run.monInvuln > 0 && Math.floor(run.monInvuln / D.PLAYER.invulnFlash) % 2 === 0;
     var tamerFlash = run.tamerInvuln > 0 && Math.floor(run.tamerInvuln / D.PLAYER.invulnFlash) % 2 === 0;
     var scale = 1;
-    if (state === "evolution") scale = 1 + (1 - evoTimer / 2.15) * 0.45;
+    if (state === "evolution" && !evoCineOn) scale = 1 + (1 - evoTimer / 2.15) * 0.45;
     if (run.feedAnim > 0) scale *= 1.08;
     var slump = (run.faint > 0) ? 0.9 : 1;
     if (run.carry.length) {
@@ -8502,6 +8650,10 @@
 
   function updateHud() {
     tickTrustHud();
+    /* the pause menu's side and war map buttons: not in a mode without the biomes */
+    var biOff = D.biomeInfoOff(), pbs = $("btn-side"), pbw = $("btn-warmap");
+    if (pbs && pbs.hidden !== biOff) pbs.hidden = biOff;
+    if (pbw && pbw.hidden !== biOff) pbw.hidden = biOff;
     tickPvpChip();
     if (run && state !== "title") {
       updateSeason();
@@ -8528,6 +8680,12 @@
     setBar(el.barHappy, run.happiness / D.CARE.happinessMax, false, run.happiness < 20);
     if (el.carryRow) el.carryRow.hidden = true;
     if (el.hudBits) el.hudBits.textContent = (run.bits || 0) + " Bits";
+    /* 17z33: Night Siege's wood, always in sight next to your Bits (it was only shown standing at a fence spot) */
+    var wch = $("hud-wood");
+    if (run.nest && run.nest.fences) {
+      if (!wch && el.hudBits) { wch = document.createElement("div"); wch.className = "chip chip-wood"; wch.id = "hud-wood"; el.hudBits.parentNode.insertBefore(wch, el.hudBits.nextSibling); }
+      if (wch) { wch.hidden = false; var wtx = myWood() + " Wood"; if (wch.textContent !== wtx) wch.textContent = wtx; }
+    } else if (wch) wch.hidden = true;
     var capT = captureTarget();
     var capOk = !!(capT && captureEligible(capT, false).ok && chargeReadyFor(capT));
     var catchTxt = catchHudText();
@@ -8880,9 +9038,11 @@
     return { w: w, h: h };
   }
 
-  function previewDrawScale(nativeH, cv, minS, maxS) {
+  function previewDrawScale(nativeH, cv, minS, maxS, nativeW) {
     var pad = Math.max(10, Math.round(cv.height * 0.06));
     var fit = (cv.height - pad) / Math.max(1, nativeH);
+    /* 17z33: and side to side, so a wide one isn't cut off (Pururumon after hatching) */
+    if (nativeW > nativeH * 1.25) fit = Math.min(fit, cv.width * 0.8 / nativeW);   /* only the truly wide ones: the frames carry some empty space at the sides */
     var s = Math.min(fit, maxS);
     s = Math.floor(s * 2 + 0.0001) / 2;
     if (s < minS && fit >= minS) s = minS;
@@ -9362,6 +9522,8 @@
   }
 
 
+  function partnerW(form) { try { return D.sprites && D.sprites.visualWidth ? D.sprites.visualWidth(form) || 0 : 0; } catch (e) { return 0; } }
+
   function evoFormHeight(form) {
     if (isEggForm(form)) return 30;
     if (D.sprites && D.sprites.visualHeight) {
@@ -9380,7 +9542,7 @@
     ctx.clearRect(0, 0, size.w, size.h);
     if (hidden || !form) return;
     var nativeH = evoFormHeight(form);
-    var scale = previewDrawScale(nativeH, cv, 1, 8);
+    var scale = previewDrawScale(nativeH, cv, 1, 8, isEggForm(form) ? 0 : partnerW(form));
     var eggFrame = D.SPECIES[form] && D.SPECIES[form].eggFrame;
     if (isEggForm(form) && D.sprites.drawEgg) {
       paintPreviewScaled(ctx, size.w, size.h, scale, function (c0) {
@@ -9398,6 +9560,7 @@
 
   function paintEvoPortraits() {
     if (state !== "evolution" || !evoInfo) return;
+    if (evoCineOn) { evoCineT += 1 / 60; if (D.evoCine) D.evoCine.draw(((D.EVO_CINE && D.EVO_CINE.secs) || 4.8) - (evoTimer || 0), titleTime); return; }
     var elapsed = 2.15 - (evoTimer || 0);
     var flashAmt = 0;
     var u;
@@ -9435,6 +9598,7 @@
     tickEvoOffer(dt);
     tickDna(dt);
     tickBiome(dt);
+    tickWarAudio(dt);
     tickBurst(dt);
     tickMoveBar();
     tickBubbles(dt);
@@ -9905,6 +10069,15 @@
         return o;
       }
     };
+    /* 17z33: the digivolution cinema can be skipped once it has started (click, tap, Space, Enter or Escape) */
+    window.addEventListener("keydown", function (ev) {
+      if (!evoCineOn || state !== "evolution") return;
+      if (ev.key === " " || ev.key === "Enter" || ev.key === "Escape") { skipEvoCine(); ev.preventDefault(); ev.stopImmediatePropagation(); }
+    }, true);
+    window.addEventListener("pointerdown", function (ev) {
+      if (!evoCineOn || state !== "evolution") return;
+      skipEvoCine(); ev.preventDefault(); ev.stopImmediatePropagation();
+    }, true);
     window.addEventListener("keydown", function (ev) {
       if (ev.repeat || state !== "playing") return;
       var tg = ev.target && ev.target.tagName;
@@ -10253,6 +10426,10 @@
     isDebug: function () { return debug; }
   };
   D.getRun = function () { return run; };
+  /* 17z33 (Isaac): Night Siege isn't about the biomes, so nothing on screen about them there: no "Entering ...",
+   * no side, standing or war map, no war news. (The war itself is already off there: siege-sim noWar.) */
+  var NO_BIOME_INFO = { siege: 1, versus: 1, duel: 1 };
+  D.biomeInfoOff = function () { return !!(run && NO_BIOME_INFO[run.mode]); };
   /* 17z33: the war map and war alerts (war-ui.js) read the fronts and beaten lords the host sends */
   D.warHud = { battles: function () { return battles; }, fronts: function () { return fronts; }, lordsDown: function () { return lordsDown; }, toast: function (t, c) { showNoticeToast(t, c); }, name: biomeName, color: warColor };
   if (D.hitFx) D.hitFx.attach({ particle: addParticle, reduced: function () { return reducedFx; } });

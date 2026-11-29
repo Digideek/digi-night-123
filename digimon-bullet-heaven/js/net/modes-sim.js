@@ -147,6 +147,8 @@
       for (k = 0; k < 8; k++) {
         a = this.rng() * Math.PI * 2; r = near[0] + this.rng() * (near[1] - near[0]);
         cand = this._snap(home.x + Math.cos(a) * r, home.y + Math.sin(a) * r, 12, 300);
+        /* 17z33: not into a pocket with no way out */
+        if (this.data.world && this.data.world.hasWayOut && !this.data.world.hasWayOut(cand.x, cand.y, 20)) continue;
         dmin = 1e12;
         for (j = 0; j < this.enemies.length; j++) {          /* any wild Digimon counts; a nemesis or a much stronger one as if twice as close */
           en = this.enemies[j]; if (en.dead || en.rally) continue;
@@ -154,7 +156,7 @@
         }
         if (dmin > bestD) { bestD = dmin; bestS = cand; }
       }
-      s = bestS;
+      s = bestS || this._snap(home.x, home.y, 12, 300);
       p.x = s.x; p.y = s.y; p.mx = s.x + 26; p.my = s.y + 6;
       p.monInvuln = R.shield || 6; p.tamerInvuln = R.shield || 6;
       this.emit({ type: "respawn", id: p.id, x: Math.round(p.x), y: Math.round(p.y), form: egg, peak: p.peakLevel, n: p.respawns });

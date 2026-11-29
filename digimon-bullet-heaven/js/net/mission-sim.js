@@ -50,7 +50,7 @@
       faint: { reviveHpRatio: 0.4 },
       enemies: { pagumon: { name: "Pagumon", hp: 28, speed: 42, damage: 7, contactCd: 0.7, xp: 6, color: "#a87840", radius: 12 } },
       bosses: { firstAt: 90, every: 90, type: "pagumon", hpScalePer: 0.35 },
-      farmHeal: { hp: 0.2, tamerHp: 0.2, dropChance: 0.3, eliteChance: 0.6, bossChance: 1, worldEvery: 9 }
+      farmHeal: { hp: 0.2, tamerHp: 0.2, dropChance: 0.15, eliteChance: 0.4, bossChance: 1, worldEvery: 30, worldNear: [340, 720], worldMax: 2, life: 60 }
     };
   }
 
@@ -666,6 +666,9 @@
     var SPD = this.data.SPEEDS || {}, trackSpd = Math.min(SPD.trackMax || 0.6, ((p.trainStats && p.trainStats.agility) || 0) * (SPD.trackPer || 0.005));
     var boots = Math.min((SPD.boots && SPD.boots.max) || 5, (p.shopBought && p.shopBought.sprintBoots) || 0);
     key += "k" + Math.round(trackSpd * 1000) + "b" + boots;
+    var TS = p.trainStats || {}, TX = this.data.TRAIN_FX || {}, tfx = function (k, v) { var f = TX[k]; return f ? Math.min(f[1], Math.max(0, v || 0) * f[0]) : 0; };
+    var trPhys = tfx("phys", TS.offense), trSpec = tfx("spec", TS.intelligence), trHp = tfx("bondHp", p.bondTrain), trCrit = tfx("bondCrit", p.bondTrain);
+    key += "t" + Math.round(trPhys * 1000) + "." + Math.round(trSpec * 1000) + "." + Math.round(trHp * 1000) + "." + Math.round(trCrit * 100);
     key += "v" + PV.key + "B" + BP + (VB ? "g" + VB.key : "") + (this.data.carePenalty && !this._isEgg(p.form) ? "c" + this.data.carePenalty(p.fullness, p.happiness).key : "") + (p.shiny ? "S" + (p.shinyBoost || 0) : "");
     if (p._statsKey === key && p.stats) return p.stats;
     s = { speedMul: 1, magnetMul: 1, maxHpMul: 1, damageMul: 1, cooldownMul: 1, monSpeedMul: 1 };
@@ -692,10 +695,11 @@
     s.monSpeedMul *= 1 + trackSpd; s.trackSpeed = trackSpd;
     if (boots) { s.speedMul *= 1 + boots * ((SPD.boots && SPD.boots.per) || 0.06); s.boots = boots; }
     if (VB) { s.monSpeedMul *= 1 + VB.speed; s.cooldownMul /= 1 + VB.rate; s.damageMul *= 1 + VB.damage; s.magnetMul *= 1 + VB.magnet; }
-    s.allyMaxHp = PV.maxHp * LB.hp * GR.hp * (VB ? 1 + VB.hp : 1); s.allyGuard = PV.guard * (VB ? 1 / (1 + VB.guard) : 1); s.allyCrit = PV.crit; s.allyDodge = PV.dodge; s.allyRegen = PV.regen; s.allyBurst = PV.burst;
+    s.allyMaxHp = PV.maxHp * LB.hp * GR.hp * (VB ? 1 + VB.hp : 1) * (1 + trHp); s.allyGuard = PV.guard * (VB ? 1 / (1 + VB.guard) : 1); s.allyCrit = PV.crit + trCrit; s.allyDodge = PV.dodge; s.allyRegen = PV.regen; s.allyBurst = PV.burst;
     /* status points (js/ro-stats.js): STR -> physical, INT -> special, AGI/DEX -> attack speed */
-    s.physMul = dv ? dv.physMul : 1;
-    s.specMul = dv ? dv.specMul : 1;
+    s.physMul = (dv ? dv.physMul : 1) * (1 + trPhys);       /* 17z33: the punching bag */
+    s.specMul = (dv ? dv.specMul : 1) * (1 + trSpec);       /* 17z33: the chalkboard */
+    s.train = { phys: trPhys, spec: trSpec, speed: trackSpd, hp: trHp, crit: trCrit };
     /* AGI speeds physical moves, INT (the cast timer) speeds special ones */
     s.physCdMul = dv ? dv.delayMul : 1;
     s.specCdMul = dv ? dv.castMul : 1;
@@ -764,7 +768,7 @@
     this._stats(p);
     if (p.stats && p.stats.speedMul) speed *= p.stats.speedMul;
     var ix = 0, iy = 0;
-    if (inp && !(p.choosing > 0)) {            /* choosing a skill: the tamer stands still */
+    if (inp && !(p.choosing > 0) && !(p.evoCine > 0)) {            /* choosing a skill or digivolving: the tamer stands still */
       var l = len(inp.x || 0, inp.y || 0);
       ix = l > 1 ? inp.x / l : (inp.x || 0);
       iy = l > 1 ? inp.y / l : (inp.y || 0);
@@ -813,6 +817,13 @@
     /* choosing a skill (level-up window open): the pair is locked in place. It cannot
      * move, attack or be hurt, so the pause cannot be used to walk out of trouble. */
     if (p.scroll) this._scrollTry(p);
+    /* 17z33: digivolving (the cinema is playing): out of the fight both ways until it's over */
+    if (p.evoCine > 0) {
+      p.evoCine = Math.max(0, p.evoCine - dt);
+      p.monInvuln = Math.max(p.monInvuln || 0, 0.35); p.tamerInvuln = Math.max(p.tamerInvuln || 0, 0.35);
+      p.monMoving = false; p.monTarget = null;
+      return;
+    }
     if (p.choosing > 0) {
       p.choosing -= dt;
       p.monInvuln = Math.max(p.monInvuln || 0, Math.min(p.choosing, 0.35));
@@ -963,24 +974,54 @@
     return null;
   };
 
+  /* A CPU teammate (17z33, Isaac: in Night Siege it shot fireballs at nothing all the time, ran into water
+   * after enemies far away, and fired at things out of reach). Now it:
+   *  - only notices enemies near it or near you (not the nearest one anywhere on the map),
+   *  - fires only when the one it's after is within reach of its move, and holds its fire otherwise,
+   *  - gives up on one it can't get to (no closer for 1.5 s: water, cliffs) for a few seconds,
+   *  - and stays close to you when there's nothing to fight. */
+  var CPU_AI = { notice: 340, guard: 300, fireCap: 260, stuckSecs: 1.5, giveUp: 6, follow: 150, leash: 520 };
+  MissionSim.prototype._cpuTarget = function (c, host) {
+    var i, e, d, best = null, bd = 1e15, me = this._actor, n2 = CPU_AI.notice * CPU_AI.notice, g2 = CPU_AI.guard * CPU_AI.guard, skip = c.skip || {};
+    for (i = 0; i < this.enemies.length; i++) {
+      e = this.enemies[i];
+      if (e.dead || e.zz || (e.pvpOf && this._pvpSkip(me, e)) || (me && !e.pvpOf && this._spares && this._spares(me.id, e))) continue;
+      if (skip[e._id] > this.time) continue;
+      d = dist2(c.x, c.y, e.x, e.y);
+      if (d > n2 && !(host && dist2(host.mx, host.my, e.x, e.y) <= g2)) continue;
+      if (d < bd) { bd = d; best = e; }
+    }
+    return best;
+  };
   MissionSim.prototype._moveCpu = function (c, dt) {
     c.invuln = Math.max(0, (c.invuln || 0) - dt);
     if (c.hp <= 0) return;
     var rad = this._actorRad(c.form);
-    var heal = (c.hp / c.maxHp < 0.55) ? this._nearestOrb(c.x, c.y, "heal") : null;
-    var target = this._nearestEnemy(c.x, c.y);
-    var desiredX = c.x, desiredY = c.y;
     var host = this.player(this.localId) || this.players[0];
+    var heal = (c.hp / c.maxHp < 0.55) ? this._nearestOrb(c.x, c.y, "heal") : null;
+    if (heal && dist2(c.x, c.y, heal.x, heal.y) > CPU_AI.notice * CPU_AI.notice) heal = null;
+    var target = this._cpuTarget(c, host);
+    var reach = c.weapon ? Math.min(CPU_AI.fireCap, this._weaponReach(c.weapon)) : 60;
+    var desiredX = c.x, desiredY = c.y, ed = 0;
+    if (target) ed = Math.sqrt(dist2(c.x, c.y, target.x, target.y));
+    /* can't get any closer to it (water, a cliff): leave it be for a while */
+    if (target && ed > reach) {
+      if (c.chaseId !== target._id) { c.chaseId = target._id; c.chaseD = ed; c.chaseT = 0; }
+      c.chaseT += dt;
+      if (ed < c.chaseD - 10) { c.chaseD = ed; c.chaseT = 0; }
+      if (c.chaseT > CPU_AI.stuckSecs) {
+        c.skip = c.skip || {}; c.skip[target._id] = this.time + CPU_AI.giveUp; c.chaseId = null;
+        target = this._cpuTarget(c, host); ed = target ? Math.sqrt(dist2(c.x, c.y, target.x, target.y)) : 0;
+      }
+    } else c.chaseId = null;
+    var dHost = host ? Math.sqrt(dist2(c.x, c.y, host.mx, host.my)) : 0;
     if (heal) { desiredX = heal.x; desiredY = heal.y; }
+    else if (host && dHost > CPU_AI.leash) { desiredX = host.mx; desiredY = host.my; }      /* never strays far from you */
     else if (target) {
-      var ed = Math.sqrt(dist2(c.x, c.y, target.x, target.y));
-      if (ed > 64) { desiredX = target.x; desiredY = target.y; }
+      if (ed > reach * 0.8) { desiredX = target.x; desiredY = target.y; }
       else if (ed < 28) { desiredX = c.x - (target.x - c.x); desiredY = c.y - (target.y - c.y); }
       if (target.x !== c.x) c.facing = target.x < c.x ? -1 : 1;
-    } else if (host) {
-      var dParty = Math.sqrt(dist2(c.x, c.y, host.mx, host.my));
-      if (dParty > 420) { desiredX = host.mx; desiredY = host.my; }
-    }
+    } else if (host && dHost > CPU_AI.follow) { desiredX = host.mx; desiredY = host.my; }
     var vx = desiredX - c.x, vy = desiredY - c.y;
     var l = len(vx, vy);
     var spd = 72;
@@ -991,7 +1032,10 @@
       c.moving = Math.abs(pos.x - c.x) + Math.abs(pos.y - c.y) > 0.2;
       c.x = pos.x; c.y = pos.y;
     } else c.moving = false;
-    if (!this._isEgg(c.form)) this._fireFrom(c, dt, c.x, c.y, target, c.weapon);
+    if (this._isEgg(c.form) || !c.weapon) return;
+    /* only at something it can actually hit; otherwise the move just stays ready */
+    if (target && ed <= reach + (target.radius || 10)) this._fireFrom(c, dt, c.x, c.y, target, c.weapon);
+    else c.weapon.cd = Math.max(0, (c.weapon.cd || 0) - dt);
   };
 
   MissionSim.prototype._enemyById = function (id) {
@@ -1367,6 +1411,7 @@
     if (p.faint > 0) return;
     if (this._isEgg(p.form)) return;
     if (p.choosing > 0) return;                 /* no free hits while the skill window is open */
+    if (p.evoCine > 0) return;                  /* nor while the digivolution plays */
     var i, w, target, reach, pref = p.monTarget, def, rr;
     var list = (p.burstLeft > 0 && p.burstWeapons && p.burstWeapons.length) ? p.burstWeapons : (p.weapons || []);
     for (i = 0; i < list.length; i++) {
@@ -2185,7 +2230,7 @@
       this.orbs.splice(best, 1);
     }
     var s = this._snap(x, y, 8, 180);
-    this.orbs.push({ id: this.nextId++, kind: kind, x: s.x, y: s.y, value: value, vx: 0, vy: 0, magnet: false });
+    this.orbs.push({ id: this.nextId++, kind: kind, x: s.x, y: s.y, value: value, vx: 0, vy: 0, magnet: false, born: this.time });
   };
 
   /* Regional Digimon (data.js REGION): a native of the biome the tamer is
@@ -2368,9 +2413,12 @@
     this.worldFoodAcc += dt;
     if (heal.worldEvery && this.worldFoodAcc >= heal.worldEvery) {
       this.worldFoodAcc -= heal.worldEvery;
-      if (host) {
+      /* somewhere round you, not at your feet, and not while some are already lying near you */
+      var wn = heal.worldNear || [340, 720], lying = 0, oi;
+      for (oi = 0; host && oi < this.orbs.length; oi++) if (this.orbs[oi].kind === "heal" && dist2(this.orbs[oi].x, this.orbs[oi].y, host.x, host.y) < 1000 * 1000) lying++;
+      if (host && lying < (heal.worldMax != null ? heal.worldMax : 2)) {
         var ang = this.rng() * Math.PI * 2;
-        var r = 80 + this.rng() * 160;
+        var r = wn[0] + this.rng() * (wn[1] - wn[0]);
         this._spawnOrb("heal", host.x + Math.cos(ang) * r, host.y + Math.sin(ang) * r, 1);
       }
     }
@@ -3453,8 +3501,11 @@
     var i, o, p, d, rad, eaten, pl, mag, best, bd, n, tx, ty, sp;
     var pickR = this._player().pickupRadius || 18;
     var PG = this.data.PACING || {}, base = PG.magnetSpeed || 220;
+    var hLife = this._heal().life || 0;
     for (i = this.orbs.length - 1; i >= 0; i--) {
       o = this.orbs[i];
+      /* 17z33: a heal nobody picks up fades after a minute, so they can't pile up */
+      if (hLife && o.kind === "heal" && !o.magnet && o.born != null && this.time - o.born > hLife) { this.orbs.splice(i, 1); continue; }
       eaten = false;
       rad = pickR;
       /* Pickups (17z33, reworked): a drop stays exactly where it fell until it is inside a tamer's
@@ -3713,7 +3764,9 @@
     }
     /* 17z33: hunger is a need (slower and weaker when starving), happiness is how you treat it */
     var starving = this._hungerCheck(p);
-    if (starving && this.phase === "playing") p.happiness = Math.max(0, (p.happiness || 0) - (c.starveJoyPerSec || 0.8) * dt);
+    /* 17z33: playing at the farm (Bond) makes happiness drop a little slower */
+    var joyKeep = 1 - (this.data.TRAIN_FX && this.data.TRAIN_FX.bondCare ? Math.min(this.data.TRAIN_FX.bondCare[1], (p.bondTrain || 0) * this.data.TRAIN_FX.bondCare[0]) : 0);
+    if (starving && this.phase === "playing") p.happiness = Math.max(0, (p.happiness || 0) - (c.starveJoyPerSec || 0.8) * joyKeep * dt);
     /* a rest somewhere quiet: standing still, fed, nothing wild close by */
     p._restChk = (p._restChk || 0) - dt;
     if (p._restChk <= 0) {
@@ -3735,7 +3788,7 @@
       if (p.streakTimer <= 0) p.killStreak = 0;
     }
     p.desperation = p.hp > 0 && p.hp / p.maxHp < (c.desperationHpRatio || 0.2);
-    if (p.desperation) p.happiness = Math.max(0, p.happiness - (c.desperationHappinessDrain || 2) * dt);
+    if (p.desperation) p.happiness = Math.max(0, p.happiness - (c.desperationHappinessDrain || 2) * joyKeep * dt);
     if (p.atkBoost > 0) p.atkBoost = Math.max(0, p.atkBoost - dt);
   };
 
@@ -3816,6 +3869,7 @@
     if (this._updateFactions) this._updateFactions(dt);
     if (this._updateWarplay) this._updateWarplay(dt);                  /* 17z33: ranks and orders (warplay-sim.js) */
     if (this._updateWarEnd) this._updateWarEnd(dt);                    /* 17z33: the ruler's world, the Last Stand (warend-sim.js) */
+    if (this._updateWarfront) this._updateWarfront(dt);                /* 17z33: raids, outposts, caravans (warfront-sim.js) */
     this._updateStorm(dt);
     this._updateRival(dt);
     this._updateLava(dt);
@@ -3949,7 +4003,9 @@
       fronts: this._frontList ? this._frontList() : null,
       nests: this._nestList ? this._nestList() : null,
       nems: this._nemList ? this._nemList() : null,
-      warEnd: this._warEndOut ? this._warEndOut() : null,               /* 17z33: who rules, the Last Stand */
+      warEnd: this._warEndOut ? this._warEndOut() : null,
+      wf: this._wfOut ? this._wfOut() : null,
+      chron: this._chronOut ? this._chronOut(!!full) : undefined,        /* 17z33: the war chronicle, only when it changes */                             /* 17z33: raids, outposts, caravans (warfront-sim.js) */               /* 17z33: who rules, the Last Stand */
       lordsDown: (function (L) { var o = [], k; for (k in L || {}) if (L[k] === "dead") o.push(k); return o; })(this.lairs),   /* 17z33: for the war map */
       weather: weatherApi() ? weatherApi().snapshot(this) : (this.weather || null)
     };
@@ -3977,6 +4033,8 @@
   else if (root.DBH && root.DBH.installWarplay) root.DBH.installWarplay(MissionSim, { dist2: dist2, norm: norm });
   if (isNode) require("./warend-sim.js")(MissionSim, { dist2: dist2, norm: norm });
   else if (root.DBH && root.DBH.installWarEnd) root.DBH.installWarEnd(MissionSim, { dist2: dist2, norm: norm });
+  if (isNode) require("./warfront-sim.js")(MissionSim, { dist2: dist2, norm: norm });
+  else if (root.DBH && root.DBH.installWarfront) root.DBH.installWarfront(MissionSim, { dist2: dist2, norm: norm });
   if (isNode) require("./nemesis-sim.js")(MissionSim, { dist2: dist2, norm: norm });
   else if (root.DBH && root.DBH.installNemesis) root.DBH.installNemesis(MissionSim, { dist2: dist2, norm: norm });
   if (isNode) require("./modes-sim.js")(MissionSim, { dist2: dist2, norm: norm });

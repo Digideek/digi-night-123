@@ -45,7 +45,7 @@
   /* ---------- the emblem: a motif painted smoothly from its depth ---------- */
   var mcache = {};
   function motifImage(sp, size, aspect) {
-    var key = sp.id + "|" + size, c, g, img, d, x, y, u, v, dep, fn, W = size, H = Math.max(8, Math.round(size * aspect)), P, dk, i, gx, gy, nl, col, t, k, out, OUT = 3;
+    var key = sp.id + "|" + size, c, g, img, d, x, y, u, v, dep, fn, W = size, H = Math.max(8, Math.round(size * aspect)), P, dk, i, gx, gy, nl, col, t, k, out, OUT = 4;
     if (mcache[key]) return mcache[key];
     fn = shapeFn(sp.motif);
     P = (sp.dark ? sp.pal.slice().reverse() : sp.pal).map(hex);
@@ -57,25 +57,28 @@
     }
     c = document.createElement("canvas"); c.width = CW; c.height = CH; g = c.getContext("2d");
     img = g.createImageData(CW, CH); d = img.data;
+    /* 17z33 (Isaac: "too computer graphicy"): painted like an animation cel, not smoothly shaded: two or three
+     * flat tones with hard edges (base, a shadow on the side away from the light, a lit side and a bright
+     * core), a few white glints, and a thick ink line round it */
     dk = mix(P[0], [8, 6, 16], 0.55);
+    var INK = mix(P[0], [18, 12, 24], 0.82), baseC = P[1], liteC = mix(P[2], P[3], 0.25), coreC = mix(P[3], [255, 255, 250], 0.35), shadC = mix(P[1], dk, 0.55);
     for (y = 0; y < CH; y++) for (x = 0; x < CW; x++) {
       i = y * CW + x; k = dep[i];
       if (k > 0) {
-        /* depth runs the colour ramp outline > body > light > core, smoothly */
-        t = Math.min(1, k) * 3; col = t < 1 ? mix(P[0], P[1], t) : (t < 2 ? mix(P[1], P[2], t - 1) : mix(P[2], P[3], t - 2));
-        /* light from the top left, from how the depth slopes */
         gx = (x + 1 < CW ? dep[i + 1] : 0) - (x > 0 ? dep[i - 1] : 0); gy = (y + 1 < CH ? dep[i + CW] : 0) - (y > 0 ? dep[i - CW] : 0);
-        nl = Math.max(-1, Math.min(1, (-gx * 0.7 - gy * 0.7) * W * 0.06));
-        col = nl > 0 ? mix(col, [255, 252, 240], nl * 0.35) : mix(col, dk, -nl * 0.45);
+        nl = (-gx * 0.7 - gy * 0.7) * W * 0.06;
+        /* flat bands: the core, then the lit side or the shadow side, else the base */
+        col = k > 0.72 ? coreC : (nl > 0.12 ? liteC : (nl < -0.1 ? shadC : baseC));
+        if (nl > 0.6 && k > 0.3 && k < 0.7) col = [255, 255, 250];      /* a glint where the light catches it */
         d[i * 4] = col[0]; d[i * 4 + 1] = col[1]; d[i * 4 + 2] = col[2]; d[i * 4 + 3] = 255;
       } else {
-        /* a dark outline two pixels round the shape */
+        /* a thick ink line round the shape */
         out = 0;
-        for (gy = -2; gy <= 2 && !out; gy++) for (gx = -2; gx <= 2 && !out; gx++) {
-          if (gx * gx + gy * gy > 5) continue;
+        for (gy = -3; gy <= 3 && !out; gy++) for (gx = -3; gx <= 3 && !out; gx++) {
+          if (gx * gx + gy * gy > 8) continue;
           if (x + gx >= 0 && x + gx < CW && y + gy >= 0 && y + gy < CH && dep[(y + gy) * CW + x + gx] > 0) out = 1;
         }
-        if (out) { d[i * 4] = dk[0]; d[i * 4 + 1] = dk[1]; d[i * 4 + 2] = dk[2]; d[i * 4 + 3] = 255; }
+        if (out) { d[i * 4] = INK[0]; d[i * 4 + 1] = INK[1]; d[i * 4 + 2] = INK[2]; d[i * 4 + 3] = 255; }
       }
     }
     g.putImageData(img, 0, 0);
@@ -108,20 +111,25 @@
     m = motifImage(sp, Math.round(size), a); w = m.width; h = m.height;
     if (tr === "cracked") m = cracked(m, sp.id);
     if (tr === "ringed") {
-      g.save(); g.translate(x, y); g.strokeStyle = sp.pal[3]; g.globalAlpha = 0.85; g.lineWidth = 3; g.shadowColor = sp.glow; g.shadowBlur = 8;
+      g.save(); g.translate(x, y); g.strokeStyle = sp.pal[3]; g.globalAlpha = 0.95; g.lineWidth = 3;
       g.beginPath(); g.ellipse(0, 0, size * 0.62, size * 0.24, -0.5, 0, TAU); g.stroke();
       g.fillStyle = sp.pal[3]; for (i = 0; i < 3; i++) { k = -0.5 + i * 2.1; g.beginPath(); g.arc(Math.cos(k) * size * 0.62 * Math.cos(-0.5) - Math.sin(k) * size * 0.24 * Math.sin(-0.5), Math.cos(k) * size * 0.62 * Math.sin(-0.5) + Math.sin(k) * size * 0.24 * Math.cos(-0.5), 3.2, 0, TAU); g.fill(); }
       g.restore();
     }
     g.save(); g.translate(x, y); g.rotate(rot || 0); g.globalAlpha = alpha == null ? 1 : alpha;
-    if (glowA) { g.shadowColor = sp.glow; g.shadowBlur = size * 0.28 * glowA * (tr === "glow" ? 2.6 : 1); }
+    if (tr === "glow" && main) {
+      /* (17z33) a flat pale halo behind it, like a cel's highlight pass, instead of a soft glow */
+      var hc = document.createElement("canvas"), hg = hc.getContext("2d"); hc.width = w; hc.height = h;
+      hg.drawImage(m, 0, 0); hg.globalCompositeOperation = "source-in"; hg.fillStyle = sp.pal[3]; hg.fillRect(0, 0, w, h);
+      g.globalAlpha = 0.55; g.drawImage(hc, -w * 0.62, -h * 0.62, w * 1.24, h * 1.24); g.globalAlpha = alpha == null ? 1 : alpha;
+    }
     if (tr === "split") {
       /* in two halves, pulled apart along a bright cut */
       g.save(); g.beginPath(); g.rect(-w, -h, w, h * 2); g.clip(); g.drawImage(m, -w / 2 - 5, -h / 2 + 3); g.restore();
       g.save(); g.beginPath(); g.rect(0, -h, w, h * 2); g.clip(); g.drawImage(m, -w / 2 + 5, -h / 2 - 3); g.restore();
       g.shadowBlur = 0; g.strokeStyle = "#ffffff"; g.globalAlpha = 0.8; g.lineWidth = 2; g.beginPath(); g.moveTo(0, -h / 2 - 6); g.lineTo(0, h / 2 + 6); g.stroke();
     } else g.drawImage(m, -w / 2, -h / 2);
-    if (tr === "glow") { g.shadowBlur = 0; g.globalCompositeOperation = "lighter"; g.globalAlpha = 0.45; g.drawImage(m, -w / 2, -h / 2); g.globalCompositeOperation = "source-over"; }
+
     g.restore();
   }
 
@@ -141,17 +149,33 @@
     rrect(g, inset, inset, SZ - inset * 2, SZ - inset * 2, Math.max(6, 29 - inset));
   }
   function rrect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.lineTo(x + w - r, y); g.quadraticCurveTo(x + w, y, x + w, y + r); g.lineTo(x + w, y + h - r); g.quadraticCurveTo(x + w, y + h, x + w - r, y + h); g.lineTo(x + r, y + h); g.quadraticCurveTo(x, y + h, x, y + h - r); g.lineTo(x, y + r); g.quadraticCurveTo(x, y, x + r, y); g.closePath(); }
+  /* 17z33 (Isaac): drawn, not rendered: a flat colour, a hard-edged lit side, ink hatching on the shaded side,
+   * a thick ink rim with a flat coloured band inside it. No gradients, no glow. */
   function badge(g, sp) {
-    var P = sp.pal.map(hex), base = mix(sp.dark ? P[3] : P[0], [10, 12, 26], 0.62), gl = hex(sp.glow), gr;
-    outline(g, 5);
-    gr = g.createLinearGradient(0, 5, 0, SZ - 5); gr.addColorStop(0, css(mix(base, gl, 0.22))); gr.addColorStop(1, css(mix(base, [0, 0, 0], 0.35))); g.fillStyle = gr; g.fill();
-    g.save(); g.clip();
-    gr = g.createRadialGradient(SZ * 0.36, SZ * 0.3, 4, SZ * 0.42, SZ * 0.4, SZ * 0.75); gr.addColorStop(0, css(gl, 0.42)); gr.addColorStop(0.55, css(gl, 0.1)); gr.addColorStop(1, css(gl, 0)); g.fillStyle = gr; g.fillRect(0, 0, SZ, SZ);
+    var P = sp.pal.map(hex), base = mix(sp.dark ? P[3] : P[1], [16, 14, 30], 0.55), gl = hex(sp.glow), lit = mix(base, mix(gl, [255, 255, 255], 0.2), 0.22), i;
+    outline(g, 6); g.fillStyle = css(base); g.fill();
+    g.save(); outline(g, 6); g.clip();
+    /* the lit side: a big flat shape from the top left with a hard curved edge */
+    g.fillStyle = css(lit); g.beginPath(); g.arc(SZ * 0.2, SZ * 0.18, SZ * 0.72, 0, TAU); g.fill();
+    /* ink hatching in the shade, bottom right */
+    g.strokeStyle = css(mix(base, [6, 4, 12], 0.7), 0.55); g.lineWidth = 1.4; g.lineCap = "round";
+    for (i = Math.round(SZ * 1.42); i < SZ * 2; i += 7) { g.beginPath(); g.moveTo(i - SZ, SZ); g.lineTo(SZ, i - SZ); g.stroke(); }   /* x + y = i: diagonals in the far corner */
     g.restore();
-    /* rim: light on the top left, shadow on the bottom right */
-    gr = g.createLinearGradient(5, 5, SZ - 5, SZ - 5); gr.addColorStop(0, css(mix(P[2], [255, 255, 255], 0.35))); gr.addColorStop(0.5, css(P[1])); gr.addColorStop(1, css(mix(P[0], [0, 0, 0], 0.45)));
-    outline(g, 5); g.lineWidth = 5; g.strokeStyle = gr; g.stroke();
-    outline(g, 10); g.lineWidth = 1.5; g.strokeStyle = "rgba(255,255,255,0.16)"; g.stroke();
+    /* a flat coloured band inside the rim, then the ink rim itself, drawn twice a hair apart like a pen line */
+    outline(g, 9.5); g.lineWidth = 4; g.strokeStyle = css(mix(P[2], base, 0.2)); g.stroke();
+    outline(g, 12); g.lineWidth = 1.6; g.strokeStyle = "rgba(23,18,31,0.85)"; g.stroke();
+    g.strokeStyle = "#17121f"; g.lineJoin = "round";
+    outline(g, 6.5); g.lineWidth = 3; g.stroke();
+  }
+  /* a little paper grain over the whole thing, so it reads as printed or painted, not rendered */
+  function grain(g, id) {
+    var img = g.getImageData(0, 0, SZ, SZ), d = img.data, R2 = rng(hsh(id + "grain")), i, n;
+    for (i = 0; i < d.length; i += 4) {
+      if (d[i + 3] < 255) continue;          /* not on the soft edge */
+      n = (R2() - 0.5) * 16;
+      d[i] = Math.max(0, Math.min(255, d[i] + n)); d[i + 1] = Math.max(0, Math.min(255, d[i + 1] + n)); d[i + 2] = Math.max(0, Math.min(255, d[i + 2] + n));
+    }
+    g.putImageData(img, 0, 0);
   }
   /* behind the emblem: what the move does */
   function backdrop0(g, sp, R) {
@@ -383,6 +407,7 @@
       stampMotif(g, sp, 64, 62, 64, rot, 1, 1, 1);
     }
     pips(g, sp.grand);
+    grain(g, id);
     return c;
   }
   function get(id) {
@@ -392,5 +417,82 @@
     cache[id] = c;
     return c;
   }
-  D.sigIcons = { get: get, SIZE: SZ, clear: function () { cache = {}; mcache = {}; } };
+  /* ---------- 17z33: the passives (and the stat upgrades on level-up cards), drawn the same way ----------
+   * A badge like the moves', with a picture in flat cel tones: base, a shaded crescent on the far side, a lit
+   * crescent on the near side, and a thick ink line round each part. */
+  var STAT_ART = {
+    damage:   { pal: ["#4a1008", "#c8401e", "#ff8a3a", "#ffe0a0"], glow: "#ff9a4a", shape: "shield" },
+    cooldown: { pal: ["#0a2440", "#2a74c0", "#6acfff", "#e4f8ff"], glow: "#7ad8ff", shape: "circle" },
+    maxHp:    { pal: ["#480a18", "#c42a48", "#ff7a8c", "#ffe2ea"], glow: "#ff8aa0", shape: "circle" },
+    speed:    { pal: ["#0a3618", "#2a964a", "#7ae07a", "#e2ffe2"], glow: "#8af08a", shape: "diamond" },
+    magnet:   { pal: ["#2a1030", "#7a3aa8", "#c08aff", "#f4eaff"], glow: "#c89aff", shape: "hex" },
+    regen:    { pal: ["#0a3422", "#249a5c", "#7ce0a0", "#e8fff0"], glow: "#8af0b0", shape: "square" }
+  };
+  var INKC = "#17121f";
+  /* fill a shape (fn adds its outline to the current path) in three flat tones, then ink it */
+  function cel(g, fn, base, shade, lite, ink) {
+    g.save();
+    g.beginPath(); fn(g); g.fillStyle = base; g.fill(); g.clip();
+    g.beginPath(); g.rect(-20, -20, SZ + 40, SZ + 40); g.save(); g.translate(-5, -5); fn(g); g.restore(); g.fillStyle = shade; g.fill("evenodd");
+    g.beginPath(); g.rect(-20, -20, SZ + 40, SZ + 40); g.save(); g.translate(4, 4); fn(g); g.restore(); g.fillStyle = lite; g.fill("evenodd");
+    g.restore();
+    g.beginPath(); fn(g); g.lineJoin = "round"; g.lineWidth = ink || 4.5; g.strokeStyle = INKC; g.stroke();
+  }
+  function tone(c, k) { return css(mix(hex(c), k > 0 ? [255, 255, 250] : [12, 8, 20], Math.abs(k))); }
+  function statPic(g, name, P) {
+    var i;
+    function poly(pts) { return function (q) { pts.forEach(function (p, n) { q[n ? "lineTo" : "moveTo"](p[0], p[1]); }); q.closePath(); }; }
+    function at(x, y, r, f) { return function (q) { q.save(); q.translate(x, y); q.rotate(r || 0); f(q); q.restore(); }; }
+    g.lineCap = "round";
+    if (name === "damage") {
+      /* a sword, point up and to the right */
+      var steel = "#dfe6f0";
+      cel(g, at(62, 66, Math.PI / 4, poly([[-8, 8], [-8, -36], [0, -50], [8, -36], [8, 8]])), steel, tone(steel, -0.35), "#ffffff");
+      cel(g, at(62, 66, Math.PI / 4, function (q) { q.rect(-5, 18, 10, 20); }), "#6a3a1a", "#3a1e0c", "#9a5a2a");
+      cel(g, at(62, 66, Math.PI / 4, function (q) { q.rect(-22, 8, 44, 10); }), P[2], tone(P[2], -0.4), tone(P[2], 0.4));
+      cel(g, at(62, 66, Math.PI / 4, function (q) { q.arc(0, 44, 7, 0, TAU); }), P[2], tone(P[2], -0.4), tone(P[2], 0.4));
+      g.strokeStyle = "rgba(23,18,31,0.6)"; g.lineWidth = 1.5; g.beginPath(); g.moveTo(62 + 0, 66); g.lineTo(62 + 30, 66 - 30); g.stroke();   /* the fuller */
+    } else if (name === "cooldown") {
+      /* a stopwatch, with speed lines: moves come sooner */
+      for (i = 0; i < 3; i++) { g.strokeStyle = INKC; g.lineWidth = 4; g.beginPath(); g.moveTo(14 + i * 4, 52 + i * 14); g.lineTo(30 + i * 2, 52 + i * 14); g.stroke(); }
+      cel(g, function (q) { q.rect(57, 22, 14, 12); }, "#c8ced8", "#7a808c", "#ffffff");
+      cel(g, function (q) { q.arc(66, 70, 34, 0, TAU); }, P[1], tone(P[1], -0.45), tone(P[1], 0.35));
+      cel(g, function (q) { q.arc(66, 70, 24, 0, TAU); }, "#fbf6e8", "#d8cfb8", "#ffffff", 3);
+      g.strokeStyle = INKC; g.lineWidth = 4; g.beginPath(); g.moveTo(66, 70); g.lineTo(66, 52); g.moveTo(66, 70); g.lineTo(80, 78); g.stroke();
+      g.fillStyle = "#e0402a"; g.beginPath(); g.arc(66, 70, 4, 0, TAU); g.fill();
+    } else if (name === "maxHp") {
+      var heart = function (q) { q.moveTo(64, 104); q.bezierCurveTo(14, 74, 18, 26, 48, 30); q.quadraticCurveTo(60, 32, 64, 46); q.quadraticCurveTo(68, 32, 80, 30); q.bezierCurveTo(110, 26, 114, 74, 64, 104); q.closePath(); };
+      cel(g, heart, P[1], tone(P[1], -0.45), tone(P[1], 0.35), 5);
+      cel(g, poly([[58, 50], [70, 50], [70, 60], [80, 60], [80, 72], [70, 72], [70, 82], [58, 82], [58, 72], [48, 72], [48, 60], [58, 60]]), "#ffffff", "#e8dce4", "#ffffff", 3.5);
+    } else if (name === "speed") {
+      for (i = 0; i < 2; i++) cel(g, poly([[26 + i * 30, 36], [50 + i * 30, 36], [80 + i * 30, 64], [50 + i * 30, 92], [26 + i * 30, 92], [56 + i * 30, 64]]), P[2], tone(P[2], -0.45), tone(P[2], 0.4));
+      g.strokeStyle = INKC; g.lineWidth = 3.5; for (i = 0; i < 3; i++) { g.beginPath(); g.moveTo(12, 50 + i * 14); g.lineTo(24, 50 + i * 14); g.stroke(); }
+    } else if (name === "magnet") {
+      var U = function (q) { q.moveTo(30, 36); q.lineTo(30, 70); q.arc(64, 70, 34, Math.PI, 0, true); q.lineTo(98, 36); q.lineTo(76, 36); q.lineTo(76, 70); q.arc(64, 70, 12, 0, Math.PI, false); q.lineTo(52, 36); q.closePath(); };
+      cel(g, U, "#d8382a", "#8a1a14", "#ff7a5a", 5);
+      cel(g, function (q) { q.rect(30, 26, 22, 14); q.rect(76, 26, 22, 14); }, "#dfe6f0", "#8a92a0", "#ffffff");
+      /* little sparks being pulled in */
+      g.fillStyle = P[3]; g.strokeStyle = INKC; g.lineWidth = 2;
+      [[40, 14], [64, 18], [88, 14]].forEach(function (s0) { g.beginPath(); g.moveTo(s0[0], s0[1] - 5); g.lineTo(s0[0] + 2, s0[1]); g.lineTo(s0[0], s0[1] + 5); g.lineTo(s0[0] - 2, s0[1]); g.closePath(); g.fill(); g.stroke(); });
+    } else if (name === "regen") {
+      cel(g, poly([[52, 26], [76, 26], [76, 52], [102, 52], [102, 76], [76, 76], [76, 102], [52, 102], [52, 76], [26, 76], [26, 52], [52, 52]]), P[2], tone(P[2], -0.45), tone(P[2], 0.45), 5);
+      /* a small leaf: it heals over time */
+      cel(g, function (q) { q.moveTo(88, 98); q.quadraticCurveTo(104, 84, 112, 96); q.quadraticCurveTo(102, 112, 88, 98); q.closePath(); }, "#9ae060", "#4a9a30", "#d0ff9a", 3);
+    }
+  }
+  var scache = {};
+  function stat(name) {
+    if (scache[name] !== undefined) return scache[name];
+    var A = STAT_ART[name], c = null, g;
+    if (A) {
+      try {
+        c = document.createElement("canvas"); c.width = c.height = SZ; g = c.getContext("2d");
+        shape = A.shape; badge(g, { pal: A.pal, glow: A.glow, dark: false });
+        statPic(g, name, A.pal); grain(g, "stat" + name);
+      } catch (e) { c = null; }
+    }
+    scache[name] = c;
+    return c;
+  }
+  D.sigIcons = { get: get, stat: stat, STAT_ART: STAT_ART, SIZE: SZ, clear: function () { cache = {}; mcache = {}; scache = {}; } };
 })(typeof window !== "undefined" ? window : this);

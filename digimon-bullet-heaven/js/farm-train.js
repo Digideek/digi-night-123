@@ -18,15 +18,27 @@
   function $(id) { return document.getElementById(id); }
   function MG() { return D.minigames; }
   var STAT = { offense: ["Offense", "#ff8a5a"], intelligence: ["Intelligence", "#6ab8ff"], agility: ["Agility", "#7ce07a"], bond: ["Bond", "#ff9ad0"] };
-  /* 17z33: what each training stat does: free bonus points in the Status window (ro-stats.js farmBonus), the
-   * track's Agility also the partner's run speed (data.js SPEEDS), and they steer which digivolutions are
-   * open (js/evo-stat-gates.js caps each route type; js/rarity.js gives some Uncommon routes a bond of 70). */
-  var DOES = {
-    offense: "Every 10 Offense gives +1 STR and +1 DEX (harder physical hits, better aim). It also steers digivolution: over 40 closes wisdom routes (wizards, machines, plants), over 48 speed routes (birds, insects, sea); angel routes want it kept even with the others.",
-    intelligence: "Every 10 Intelligence gives +1 INT and +1 LUK (stronger specials, faster casting, more crits). It also steers digivolution: over 48 closes strength routes (dragons, dinosaurs, warriors).",
-    agility: "Every 10 Agility gives +1 AGI (attack speed, dodging), and every point makes your partner run 0.5% faster (up to +60%). Over 80 closes strength routes.",
-    bond: "Every 10 Bond gives +1 VIT (more health, less damage taken), and it makes your partner happier. Some Uncommon digivolutions need a bond of 70."
+  /* 17z33 (Isaac): what each station does, a little at a time (data.js TRAIN_FX, mission-sim _stats). Shown with
+   * what your training is worth right now. Each also steers which digivolutions open (js/evo-stat-gates.js). */
+  var DOES_T = {
+    offense: ["Each point makes physical moves hit a little harder (+0.2%, up to +15%), and every 10 give +1 STR and +1 DEX.", "phys", "physical hits"],
+    intelligence: ["Each point makes special moves hit a little harder (+0.2%, up to +15%), and every 10 give +1 INT and +1 LUK.", "spec", "special hits"],
+    agility: ["Each point makes your partner run a little faster (+0.2%, up to +15%), and every 10 give +1 AGI.", "speed", "run speed"],
+    bond: ["Playing adds a little max health (up to +10%) and luck (up to +3% crits), happiness drops slower (up to 25%), and every 10 Bond give +1 VIT.", "hp", "max health"]
   };
+  var DOES_GATE = {
+    offense: " It also steers digivolution: over 40 closes wisdom routes (wizards, machines, plants), over 48 speed routes (birds, insects, sea); angel routes want it kept even with the others.",
+    intelligence: " It also steers digivolution: over 48 closes strength routes (dragons, dinosaurs, warriors).",
+    agility: " Over 80 closes strength routes.",
+    bond: " Some Uncommon digivolutions need a bond of 70."
+  };
+  function doesText(stat) {
+    var d = DOES_T[stat], p = me(), tr = p && p.stats && p.stats.train, now = "";
+    if (!d) return "";
+    if (tr) now = " Now: +" + (Math.round((tr[d[1]] || 0) * 1000) / 10) + "% " + d[2] + (stat === "bond" ? ", +" + (Math.round((tr.crit || 0) * 10) / 10) + "% crits" : "") + ".";
+    return d[0] + now + (DOES_GATE[stat] || "");
+  }
+  var DOES = { get offense() { return doesText("offense"); }, get intelligence() { return doesText("intelligence"); }, get agility() { return doesText("agility"); }, get bond() { return doesText("bond"); } };
 
   var GCOL = { perfect: "#ffd23a", great: "#7cf0c0", good: "#9ac8ff", miss: "#c0b8a0" };
   var SHAPE_COL = ["#ff7a5a", "#6ab8ff", "#7ce07a", "#ffd23a"];
