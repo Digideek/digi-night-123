@@ -2,6 +2,8 @@
 
 ## What changed
 
+**XP drops are shards of data now.** The green jewels are gone. Experience drops as small, lopsided, white-blue crystal splinters, about two-thirds the size of the old gem. There are six different shapes, so a pile never looks stamped out. Each has a pale lit face, a blue side, a deep blue underside, a white edge where the light catches, and a glitchy cut or two across it. On the field they sway a little, glow white-blue, glint now and then, and tiny square bits of data drift up off them and fade.
+
 **Digivolving plays a full animation.** When your partner digivolves, the game stops for a short anime-style scene (about 5 seconds). The world fades into a dark field of falling code. Your partner stands in a spotlight as "AGUMON digivolve to…" comes up and rings of code rise around it. It turns to light, its outline flickers between its old body and its new one faster and faster, and then there's a white flash. The new Digimon appears in full colour with light rays behind it, its name slams in ("WARGREYMON!") with its stage underneath, and sparks of data fly out. Warp, armor, DNA and dark digivolutions name themselves on screen. Click, tap, Space or Enter skips to the reveal, and a second press goes straight back to the game. With reduced effects on there's no flicker and no flash: the two outlines cross-fade instead. Hatching keeps its quick card.
 While it plays you can't attack or be attacked: your moves don't fire, nothing can hurt your partner or you, and you stay put. Playing alone, the whole game waits. Online, the others play on around you while you're safe. When it ends you get a moment's grace before the fight is back on.
 
