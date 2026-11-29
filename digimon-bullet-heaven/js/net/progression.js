@@ -26,7 +26,7 @@
     "field.feed": 1,
     "farm.item": 1, "farm.trainStart": 1, "farm.trainInput": 1, "farm.return": 1,
     "brawl.begin": 1, "brawl.bet": 1, "brawl.ready": 1, "brawl.conclude": 1,
-    "brawl.dismiss": 1, "lifecycle.ack": 1, "shiny.guard": 1, "bag.discard": 1, "bag.use": 1, "siege.repair": 1, "siege.build": 1
+    "brawl.dismiss": 1, "lifecycle.ack": 1, "shiny.guard": 1, "bag.discard": 1, "bag.use": 1, "siege.repair": 1, "siege.build": 1, "down.giveup": 1
   };
 
   var FORGED = {
@@ -348,6 +348,18 @@
     else if (p.pvpFlag && !p.pvpOffAt) p.pvpOffAt = sim.time + (P.flagOff || 10);
     this.emit({ type: "pvp.flag", id: p.id, on: !!p.pvpFlag, offAt: p.pvpOffAt || 0 });
     return { ok: true, on: !!p.pvpFlag, offAt: p.pvpOffAt || 0 };
+  };
+
+  /* 17z33 (Isaac): down on a timer in Open World with friends, you can stop waiting for a revive and start over
+   * as a fresh egg near the start right away (the same as the timer running out). Only while the timer runs. */
+  Progression.prototype._handlers["down.giveup"] = function (intent) {
+    var sim = this.sim(), p = this.player(intent.id);
+    if (!sim || !p) return { ok: false, reason: "no-player" };
+    if (!p.downed || p.downLeft == null || !sim._respawn) return { ok: false, reason: "not-down" };
+    p.downLeft = null;
+    if (!sim._respawn(p)) return { ok: false, reason: "no-egg" };
+    this.emit({ type: "down.giveup", id: p.id });
+    return { ok: true };
   };
 
   /* the level-up window was closed early: the breather ends with it */
@@ -886,7 +898,10 @@
     var bought = p.shopBought[item.id] || 0;
     /* 17z33: only what Jijimon has this visit, and only so many of it */
     var skey = data.shopKey ? data.shopKey(sim) : "none";
-    if (data.shopStock && data.shopStock(skey, p.id).indexOf(item.id) < 0) return { ok: false, reason: "Not in stock this visit" };
+    /* 17z33: your side's War Standard is always there for a Soldier or above (warplay-sim.js) */
+    var sideGear = item.id === "warStandard";
+    if (sideGear && !(p.side && !p.free && sim._warRank && sim._warRank(p) >= 1)) return { ok: false, reason: "Reach Soldier rank on a side first" };
+    if (!sideGear && data.shopStock && data.shopStock(skey, p.id).indexOf(item.id) < 0) return { ok: false, reason: "Not in stock this visit" };
     if (!p.shopVisit || p.shopVisit.key !== skey) p.shopVisit = { key: skey, n: {} };
     if (item.perVisit && (p.shopVisit.n[item.id] || 0) >= item.perVisit) return { ok: false, reason: "Sold out this visit" };
     var price = data.shopPrice ? data.shopPrice(item.id, bought) : (item.price || 0);
@@ -1190,9 +1205,26 @@
   Progression.prototype._handlers["bag.use"] = function (intent) {
     var p = this.player(intent.id), sim = this.sim(), item = String(intent.item || ""), C = this.data.CAPTURE || {}, best = null, bestR = -1, k, need, r, i, n, a, c, e, made = 0;
     if (!p || !sim) return { ok: false, reason: "no-run" };
-    if (["gateKey", "lure", "map"].indexOf(item) < 0) return { ok: false, reason: "Can't use that here" };
+    if (["gateKey", "lure", "map", "warStandard"].indexOf(item) < 0) return { ok: false, reason: "Can't use that here" };
     if (!(p.bag && p.bag[item] > 0)) return { ok: false, reason: "None left" };
     if (sim.farm && sim.farm.active) return { ok: false, reason: "Use it out in the world" };
+    if (item === "warStandard") {
+      /* 17z33: plant your side's standard: some of its Digimon come and fight beside you for a while */
+      var WS = (this.data.WARPLAY && this.data.WARPLAY.standard) || { allies: 2, sec: 90 }, ty;
+      if (!p.side || p.free) return { ok: false, reason: "You need a side to raise its standard" };
+      for (i = 0; i < WS.allies; i++) {
+        ty = sim._warType ? sim._warType(p.side, sim._warWave, p.x, p.y) : null;
+        if (!ty) continue;
+        a = (Math.PI * 2 * i) / WS.allies + (sim.rng ? sim.rng() : Math.random());
+        c = sim._snap ? sim._snap(p.x + Math.cos(a) * 160, p.y + Math.sin(a) * 120, 12, 200) : { x: p.x + Math.cos(a) * 160, y: p.y + Math.sin(a) * 120 };
+        e = sim.spawnEnemy ? sim.spawnEnemy(ty, { x: c.x, y: c.y, keepType: true, quiet: true }) : null;
+        if (!e) continue;
+        e.fac = p.side; e.rally = p.id; e.rallyOff = i * 1.3; e.stdUntil = sim.time + WS.sec;
+        made++;
+      }
+      if (!made) return { ok: false, reason: "Nobody answered the call" };
+      best = p.side;
+    }
     if (item === "lure") {
       for (k in (p.killsBy || {})) {
         if (!p.killsBy[k] || !(this.data.ENEMIES && this.data.ENEMIES[k]) || this.data.ENEMIES[k].boss) continue;

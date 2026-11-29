@@ -63,6 +63,7 @@
       { id: "lure", name: "Lure", desc: "Use it from the bag (I): a pack of the kind you're closest to catching comes running.", base: 55, fixed: true, perVisit: 1, kind: "consumable", use: "world", icon: "lure", category: "battle", pickOf: "lure" },
       { id: "map", name: "Treasure Map", desc: "Use it from the bag (I): the three nearest unbroken black spires show on your minimap for two minutes.", base: 35, fixed: true, perVisit: 1, kind: "consumable", use: "world", icon: "map", category: "battle", pickOf: "map" },
       { id: "eraser", name: "Care Reset", desc: "Clears one care mistake from this run. Use it from the bag at the farm.", base: 40, fixed: true, perVisit: 1, kind: "consumable", use: "farm", icon: "eraser", category: "care", pickOf: "eraser" },
+      { id: "warStandard", name: "War Standard", desc: "Your side's standard. Raise it from the bag (I) out in the world and two of your side's Digimon come to fight beside you for 90 seconds. For Soldiers and above.", base: 70, fixed: true, perVisit: 1, kind: "consumable", use: "world", icon: "warStandard", category: "battle", side: true },
       { id: "crest", name: "Crest of Courage", desc: "Enables a warp digivolution even without a boss.", base: 160, fixed: true, perVisit: 1, kind: "key", item: "crest", icon: "crest", category: "evo", pickOf: "crest" }
     ]
   };

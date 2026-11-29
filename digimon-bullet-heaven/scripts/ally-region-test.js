@@ -71,6 +71,7 @@ function fresh() {
   ok(r.ok && p.form === "paildramon", "ExVeemon + ally Stingmon: Paildramon, no teammate needed");
   ok(p.passives.length === 1 && p.passives[0] === "nature", "the ally's passive stays with the partner");
   ok(sim.ally && sim.ally.form === "gabumon" && sim.ally.passive === "ice", "the reserve Digimon steps up, with its own passive");
+  p.fullness = 100; p.happiness = 100; p._statsKey = null;   /* 17z33: fed and happy, so no care penalty muddies the cooldown */
   const st = sim._stats(p);
   ok(Math.abs(st.allyMaxHp - 1.12) < 1e-9 && st.cooldownMul < 1, "both passives are working (kept Nature, Gabumon's Ice)");
   sim.ally = null; p._statsKey = null;

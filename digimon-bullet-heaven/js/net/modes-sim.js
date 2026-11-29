@@ -82,7 +82,7 @@
      *   open   alone: nothing here (the run ends); with friends: down, with a timer (DOWN_TIMER)
      *   other  nothing here (one life) */
     MissionSim.prototype._fall = function (p) {
-      var m = this._mode(), T = this.data.DOWN_TIMER || { first: 15, more: 20 }, i, q, humans = 0, anyUp = false;
+      var m = this._mode(), T = this.data.DOWN_TIMER || { first: 45, more: 20 }, i, q, humans = 0, anyUp = false;
       if (m === "story") return this._respawn(p);
       if (m !== "open") return false;
       for (i = 0; i < this.players.length; i++) if (this.players[i].hasTamer !== false) humans++;
@@ -101,10 +101,23 @@
       for (i = 0; i < this.players.length; i++) {
         p = this.players[i];
         if (p.downLeft == null) continue;
-        if (!p.downed) { p.downLeft = null; continue; }           /* picked up by a friend */
+        if (!p.downed) { p.downLeft = null; p.beingRevived = false; continue; }           /* picked up by a friend */
+        /* 17z33 (Isaac): while a friend is holding the revive on you, your timer stands still */
+        p.beingRevived = this._revivingNow(p);
+        if (p.beingRevived) continue;
         p.downLeft -= dt;
         if (p.downLeft <= 0) { p.downLeft = null; this._respawn(p); this.emit({ type: "down.timeout", id: p.id }); }
       }
+    };
+
+    /* is anyone holding the revive on this downed tamer right now? (each tamer keeps its own hold, mission-sim.js _tickRevive) */
+    MissionSim.prototype._revivingNow = function (p) {
+      var i, q, h;
+      for (i = 0; i < this.players.length; i++) {
+        q = this.players[i]; h = q && q !== p ? q.reviveHold : null;
+        if (h && h.kind === "team" && h.targetId === p.id && (h.t || 0) > 0) return true;
+      }
+      return false;
     };
 
     /* fallen in Open World: back near the start with a fresh egg of the same line */
@@ -130,9 +143,10 @@
       /* the spot near the start furthest from any nemesis or anything far above its level (playtest, Nov 20:
        * a nemesis waiting at the start beat a freshly hatched Baby again and again) */
       var near = R.near || [250, 520], k, bestS = null, bestD = -1, cand, dmin, j, en;
+      var home = this._spawnHome ? this._spawnHome(p) : { x: 0, y: 0 };   /* 17z33: not inside a rival player's side's land (warend-sim.js) */
       for (k = 0; k < 8; k++) {
         a = this.rng() * Math.PI * 2; r = near[0] + this.rng() * (near[1] - near[0]);
-        cand = this._snap(Math.cos(a) * r, Math.sin(a) * r, 12, 300);
+        cand = this._snap(home.x + Math.cos(a) * r, home.y + Math.sin(a) * r, 12, 300);
         dmin = 1e12;
         for (j = 0; j < this.enemies.length; j++) {          /* any wild Digimon counts; a nemesis or a much stronger one as if twice as close */
           en = this.enemies[j]; if (en.dead || en.rally) continue;

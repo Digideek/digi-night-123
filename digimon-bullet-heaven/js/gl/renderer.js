@@ -9,6 +9,13 @@
 
   var D = (global.DBH = global.DBH || {});
   var MAX_QUADS = 2048;
+  /* 17z33 (perf): the graphics card's copy of the vertices is a long strip each batch is added to the end of,
+   * started fresh when full. Writing every batch over the start of it made the driver wait (or quietly copy)
+   * for the last draw still reading it, ~350 times a frame */
+  var RING_QUADS = 16384;
+  /* 17z33 (perf): every word on screen was its own texture, so each label, number and bar between them was its
+   * own draw. Words now share one page, with a white patch in its corner that plain shapes draw from too */
+  var ATLAS_W = 2048, ATLAS_H = 2048, ATLAS_PAD = 2;
   var FLOATS_PER_VERT = 8; /* x y u v r g b a */
   var VERTS_PER_QUAD = 6;
 
@@ -60,7 +67,22 @@
     return sh;
   }
 
+  /* 17z33 (perf): the same few hundred colour strings are parsed thousands of times a second; keep what each
+   * one comes to (r, g, b and its own alpha) and only multiply in the alpha asked for */
+  var colorCache = {}, colorCacheN = 0;
   function parseColor(style, alpha) {
+    var a0 = alpha == null ? 1 : alpha, hit;
+    if (typeof style === "string") {
+      hit = colorCache[style];
+      if (hit) return [hit[0], hit[1], hit[2], hit[3] * a0];
+      hit = parseColor0(style, 1);
+      if (colorCacheN > 4000) { colorCache = {}; colorCacheN = 0; }
+      colorCache[style] = hit; colorCacheN++;
+      return [hit[0], hit[1], hit[2], hit[3] * a0];
+    }
+    return parseColor0(style, alpha);
+  }
+  function parseColor0(style, alpha) {
     var r = 1, g = 1, b = 1, a = alpha == null ? 1 : alpha;
     if (!style) return [r, g, b, a];
     if (typeof style !== "string") {
@@ -166,7 +188,9 @@
     };
     this._buf = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, this._buf);
-    gl.bufferData(gl.ARRAY_BUFFER, this._data.byteLength, gl.DYNAMIC_DRAW);
+    this._ringBytes = RING_QUADS * VERTS_PER_QUAD * FLOATS_PER_VERT * 4;
+    gl.bufferData(gl.ARRAY_BUFFER, this._ringBytes, gl.DYNAMIC_DRAW);
+    this._ro = 0;
     this._white = this._makeSolid();
     this._none = this._makeClear();
     this._circle = this._makeCircle(false);
@@ -176,6 +200,7 @@
     this._setBlend(false);
     gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
     gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+    this._atlasUp();
     var self = this;
     canvas.addEventListener("webglcontextlost", function (ev) {
       ev.preventDefault();
@@ -184,6 +209,7 @@
       self._texMap = typeof WeakMap !== "undefined" ? new WeakMap() : null;
       self._textures = [];
       self._white = self._circle = self._ring = self._none = null;
+      self._aRec = null;               /* the page itself is kept: it goes back up whole once restored */
       self._curTex = null;
     }, false);
     canvas.addEventListener("webglcontextrestored", function () {
@@ -208,6 +234,59 @@
     g.fillStyle = "#fff";
     g.fillRect(0, 0, 2, 2);
     return this.upload(c, { nearest: true, wrap: "clamp" });
+  };
+
+  /* the shared page for words (and the white patch): made once and kept, so a lost graphics card gets it back
+   * whole. Any failure just leaves words on their own textures, as before */
+  Renderer.prototype._atlasUp = function () {
+    var A = this._atlas;
+    this._aRec = null;
+    try {
+      if (!A) {
+        var mx = this.gl.getParameter(this.gl.MAX_TEXTURE_SIZE) || 0;
+        if (mx < ATLAS_W || typeof document === "undefined") return;
+        var c = document.createElement("canvas");
+        c.width = ATLAS_W; c.height = ATLAS_H;
+        var g = c.getContext("2d");
+        if (!g) return;
+        A = this._atlas = { canvas: c, g: g, W: ATLAS_W, H: ATLAS_H, x: 0, y: 0, rowH: 0, resets: 0 };
+        this._atlasClear();
+      }
+      var rec = this.upload(A.canvas, { nearest: false, wrap: "clamp" });
+      if (rec && rec !== this._white && rec !== this._none) {
+        this._aRec = rec;
+        this._wu = 2 / A.W; this._wv = 2 / A.H;      /* the middle of the 4x4 white patch */
+      }
+    } catch (e) { this._aRec = null; }
+  };
+  Renderer.prototype._atlasClear = function () {
+    var A = this._atlas;
+    A.g.clearRect(0, 0, A.W, A.H);
+    A.g.fillStyle = "#fff";
+    A.g.fillRect(0, 0, 4, 4);
+    A.x = 4 + ATLAS_PAD; A.y = 0; A.rowH = 4;
+  };
+  /* a spot on the page for a word's little canvas, copied up to the card; null when it doesn't fit */
+  Renderer.prototype._atlasPut = function (c) {
+    var A = this._atlas, w = c.width, h = c.height;
+    if (!A || !this._aRec || w + ATLAS_PAD > A.W || h > 256) return null;
+    if (A.x + w + ATLAS_PAD > A.W) { A.x = 0; A.y += A.rowH + ATLAS_PAD; A.rowH = 0; }
+    if (A.y + h + ATLAS_PAD > A.H) return false;              /* full: the caller starts the page over */
+    var x = A.x, y = A.y;
+    A.g.drawImage(c, x, y);
+    this.subUpload(this._aRec, [{ x: x, y: y, c: c }]);
+    A.x += w + ATLAS_PAD;
+    if (h > A.rowH) A.rowH = h;
+    return { u0: x / A.W, v0: y / A.H, u1: (x + w) / A.W, v1: (y + h) / A.H };
+  };
+  Renderer.prototype._atlasReset = function () {
+    var A = this._atlas;
+    if (!A) return;
+    this.flush();
+    this._atlasClear();
+    A.resets++;
+    this.stats.textResets = A.resets;
+    if (this._aRec) this._aRec = this.upload(A.canvas, { dirty: true, nearest: false, wrap: "clamp" });
   };
 
   /* fully transparent: what a failed upload draws as (Nov 21: it used to be solid white) */
@@ -270,7 +349,9 @@
        * is already loaded (17z33: it asked after every big upload, a stall per ground chunk) */
       if ((src.width || 0) * (src.height || 0) > 4096) {
         var tNow = (typeof performance !== "undefined" && performance.now) ? performance.now() : Date.now();
-        if ((this.stats.live || 0) > 600 || tNow - (this._errAt || 0) > 1000) {
+        /* 17z33 (perf): a busy scene keeps 600+ textures loaded, and then it asked ~12 times a second;
+         * every 0.4 s still catches running out of memory within a frame or two */
+        if (tNow - (this._errAt || 0) > ((this.stats.live || 0) > 600 ? 400 : 1000)) {
           this._errAt = tNow;
           if (gl.getError() === gl.OUT_OF_MEMORY) failed = true;
         }
@@ -335,6 +416,7 @@
     gl.clear(gl.COLOR_BUFFER_BIT);
     this._q = 0;
     this._curTex = null;
+    this._fs = false;                 /* 17z33 (perf): the fixed GL state is set once a frame, at the first flush */
     this.stats.quads = 0;
     this.stats.flushes = 0;
     if (this.ctx && this.ctx._reset) this.ctx._reset();
@@ -348,27 +430,39 @@
   Renderer.prototype.flush = function () {
     if (!this.gl || this._q <= 0) return;
     var gl = this.gl;
-    var n = this._q * VERTS_PER_QUAD;
-    gl.useProgram(this._prog);
+    var n = this._q * VERTS_PER_QUAD, uv, vw = this.viewW, vh = this.viewH, sx = this.shakeX || 0, sy = this.shakeY || 0, zm = this.zoom || 1, rt = this.rot || 0;
+    /* 17z33 (perf): program, buffer, vertex layout and texture unit only once a frame (nothing else uses this
+     * context), and the camera only when it has moved; it all used to be set again for every batch */
+    if (!this._fs) {
+      gl.useProgram(this._prog);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this._buf);
+      gl.enableVertexAttribArray(0);
+      gl.enableVertexAttribArray(1);
+      gl.enableVertexAttribArray(2);
+      var stride = FLOATS_PER_VERT * 4;
+      gl.vertexAttribPointer(0, 2, gl.FLOAT, false, stride, 0);
+      gl.vertexAttribPointer(1, 2, gl.FLOAT, false, stride, 8);
+      gl.vertexAttribPointer(2, 4, gl.FLOAT, false, stride, 16);
+      gl.activeTexture(gl.TEXTURE0);
+      gl.uniform1i(this._u.tex, 0);
+      this._fs = true; this._uv = null;
+    }
+    uv = this._uv;
+    if (!uv || uv[0] !== vw || uv[1] !== vh || uv[2] !== sx || uv[3] !== sy || uv[4] !== zm || uv[5] !== rt) {
+      gl.uniform2f(this._u.view, vw, vh);
+      gl.uniform2f(this._u.center, vw / 2, vh / 2);
+      gl.uniform2f(this._u.shake, sx, sy);
+      gl.uniform1f(this._u.zoom, zm);
+      gl.uniform1f(this._u.rot, rt);
+      this._uv = [vw, vh, sx, sy, zm, rt];
+    }
     gl.bindBuffer(gl.ARRAY_BUFFER, this._buf);
-    gl.bufferSubData(gl.ARRAY_BUFFER, 0, this._data.subarray(0, n * FLOATS_PER_VERT));
-    gl.enableVertexAttribArray(0);
-    gl.enableVertexAttribArray(1);
-    gl.enableVertexAttribArray(2);
-    var stride = FLOATS_PER_VERT * 4;
-    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, stride, 0);
-    gl.vertexAttribPointer(1, 2, gl.FLOAT, false, stride, 8);
-    gl.vertexAttribPointer(2, 4, gl.FLOAT, false, stride, 16);
-    gl.uniform2f(this._u.view, this.viewW, this.viewH);
-    gl.uniform2f(this._u.center, this.viewW / 2, this.viewH / 2);
-    gl.uniform2f(this._u.shake, this.shakeX || 0, this.shakeY || 0);
-    gl.uniform1f(this._u.zoom, this.zoom || 1);
-    gl.uniform1f(this._u.rot, this.rot || 0);
-    gl.activeTexture(gl.TEXTURE0);
+    if (this._ro + this._q > RING_QUADS) { gl.bufferData(gl.ARRAY_BUFFER, this._ringBytes, gl.DYNAMIC_DRAW); this._ro = 0; }   /* a fresh strip */
+    gl.bufferSubData(gl.ARRAY_BUFFER, this._ro * VERTS_PER_QUAD * FLOATS_PER_VERT * 4, this._data.subarray(0, n * FLOATS_PER_VERT));
     gl.bindTexture(gl.TEXTURE_2D, (this._curTex && this._curTex.tex) || (this._white && this._white.tex));
-    gl.uniform1i(this._u.tex, 0);
     if (this._wantAdd !== this._additive) this._setBlend(this._wantAdd);
-    gl.drawArrays(gl.TRIANGLES, 0, n);
+    gl.drawArrays(gl.TRIANGLES, this._ro * VERTS_PER_QUAD, n);
+    this._ro += this._q;
     this.stats.flushes += 1;
     this.stats.quads += this._q;
     this._q = 0;
@@ -386,18 +480,17 @@
 
   /* Quad in CSS pixels. uv 0-1. color rgba 0-1. */
   Renderer.prototype.quad = function (x0, y0, x1, y1, x2, y2, x3, y3, u0, v0, u1, v1, u2, v2, u3, v3, r, g, b, a, rec, additive) {
+    /* a plain shape: drawn from the word page's white patch, so it joins the words' batch */
+    if ((!rec || rec === this._white) && this._aRec) { rec = this._aRec; u0 = u1 = u2 = u3 = this._wu; v0 = v1 = v2 = v3 = this._wv; }
     this._bind(rec, additive);
+    /* 17z33 (perf): written straight in (it made a little function for every quad) */
     var d = this._data, i = this._q * VERTS_PER_QUAD * FLOATS_PER_VERT;
-    function vert(x, y, u, v) {
-      d[i++] = x; d[i++] = y; d[i++] = u; d[i++] = v;
-      d[i++] = r; d[i++] = g; d[i++] = b; d[i++] = a;
-    }
-    vert(x0, y0, u0, v0);
-    vert(x1, y1, u1, v1);
-    vert(x2, y2, u2, v2);
-    vert(x0, y0, u0, v0);
-    vert(x2, y2, u2, v2);
-    vert(x3, y3, u3, v3);
+    d[i] = x0; d[i + 1] = y0; d[i + 2] = u0; d[i + 3] = v0; d[i + 4] = r; d[i + 5] = g; d[i + 6] = b; d[i + 7] = a;
+    d[i + 8] = x1; d[i + 9] = y1; d[i + 10] = u1; d[i + 11] = v1; d[i + 12] = r; d[i + 13] = g; d[i + 14] = b; d[i + 15] = a;
+    d[i + 16] = x2; d[i + 17] = y2; d[i + 18] = u2; d[i + 19] = v2; d[i + 20] = r; d[i + 21] = g; d[i + 22] = b; d[i + 23] = a;
+    d[i + 24] = x0; d[i + 25] = y0; d[i + 26] = u0; d[i + 27] = v0; d[i + 28] = r; d[i + 29] = g; d[i + 30] = b; d[i + 31] = a;
+    d[i + 32] = x2; d[i + 33] = y2; d[i + 34] = u2; d[i + 35] = v2; d[i + 36] = r; d[i + 37] = g; d[i + 38] = b; d[i + 39] = a;
+    d[i + 40] = x3; d[i + 41] = y3; d[i + 42] = u3; d[i + 43] = v3; d[i + 44] = r; d[i + 45] = g; d[i + 46] = b; d[i + 47] = a;
     this._q += 1;
   };
 
@@ -894,11 +987,13 @@
   GL2D.prototype.setLineDash = function (d) { this._dash = d ? d.slice() : []; };
   GL2D.prototype.getLineDash = function () { return this._dash.slice(); };
 
-  var textCache = {}, textCacheN = 0;
+  var textCache = {}, textCacheN = 0, textOrder = [];
   GL2D.prototype._textCanvas = function (text, stroke) {
     var key = (stroke ? "s:" : "f:") + this.font + "|" + this.textAlign + "|" + (stroke ? this.strokeStyle : this.fillStyle) + "|" + text;
-    if (textCache[key]) return textCache[key];
+    var R = this._r, hit = textCache[key];
+    if (hit && (!hit.uv || hit.page === R._aRec)) return hit;
     var c = document.createElement("canvas");
+    c._txt = 1;
     var g = c.getContext("2d");
     g.font = this.font;
     var w = Math.ceil(g.measureText(text).width) + 8;
@@ -922,14 +1017,35 @@
       g.fillText(text, x, y);
     }
     var rec = { canvas: c, x: x, y: y, w: w, h: h, px: px };
-    if (textCacheN > 256) {
-      /* the old words go, and their copies on the graphics card with them (Nov 21) */
-      for (var tk in textCache) if (textCache[tk] && textCache[tk].canvas) this._r.release(textCache[tk].canvas);
-      textCache = {}; textCacheN = 0;
+    var uv = R._atlasPut ? R._atlasPut(c) : null;
+    if (uv === false) {
+      /* the page is full: start it over, and every word with it (they are painted again as they are next drawn) */
+      dropAllText(R);
+      R._atlasReset();
+      uv = R._atlasPut(c);
     }
-    textCache[key] = rec; textCacheN++;
+    if (uv) {
+      rec.uv = uv; rec.page = R._aRec; rec.cw = c.width; rec.ch = c.height; rec.canvas = null;   /* the little canvas isn't needed now */
+      textCache[key] = rec; textCacheN++;
+      return rec;
+    }
+    if (textOrder.length > 900) {
+      /* the oldest words go, and their copies on the graphics card with them (Nov 21). 17z33 (perf): it used to
+       * drop all of them at 256, so the labels and numbers on screen every frame were made and uploaded again
+       * every few seconds; now only the oldest third goes */
+      var drop = textOrder.splice(0, 300), di, dr;
+      for (di = 0; di < drop.length; di++) { dr = textCache[drop[di]]; if (dr && dr.canvas) this._r.release(dr.canvas); delete textCache[drop[di]]; }
+      textCacheN -= drop.length;
+    }
+    textCache[key] = rec; textCacheN++; textOrder.push(key);
     return rec;
   };
+
+  function dropAllText(R) {
+    var k, dr;
+    for (k in textCache) { dr = textCache[k]; if (dr && dr.canvas) R.release(dr.canvas); }
+    textCache = {}; textCacheN = 0; textOrder = [];
+  }
 
   GL2D.prototype._drawText = function (text, x, y, stroke) {
     if (text == null) return;
@@ -941,16 +1057,31 @@
     var offY = -rec.y;
     if (this.textBaseline === "top") offY = 0;
     else if (this.textBaseline === "middle") offY = -rec.h / 2;
+    if (rec.uv) {
+      if (rec.page !== this._r._aRec) return;
+      this._fillBox(x + offX, y + offY, rec.cw, rec.ch, [1, 1, 1, this.globalAlpha], rec.page, rec.uv.u0, rec.uv.v0, rec.uv.u1, rec.uv.v1);
+      return;
+    }
     var tex = this._r.upload(rec.canvas, { nearest: false, wrap: "clamp" });
     this._fillBox(x + offX, y + offY, rec.canvas.width, rec.canvas.height, [1, 1, 1, this.globalAlpha], tex);
   };
 
   GL2D.prototype.fillText = function (text, x, y) { this._drawText(text, x, y, false); };
   GL2D.prototype.strokeText = function (text, x, y) { this._drawText(text, x, y, true); };
+  /* 17z33 (perf): it made a new canvas and context for every measurement (dozens a frame: every sign, label,
+   * tag). One context, and the widths it has already worked out */
+  var measureCtx = null, measureCache = {}, measureN = 0;
   GL2D.prototype.measureText = function (text) {
-    var c = document.createElement("canvas").getContext("2d");
-    c.font = this.font;
-    return c.measureText(text == null ? "" : String(text));
+    text = text == null ? "" : String(text);
+    var key = this.font + "|" + text, hit = measureCache[key], m;
+    if (hit) return hit;
+    if (!measureCtx) measureCtx = document.createElement("canvas").getContext("2d");
+    measureCtx.font = this.font;
+    m = measureCtx.measureText(text);
+    hit = { width: m.width, actualBoundingBoxAscent: m.actualBoundingBoxAscent, actualBoundingBoxDescent: m.actualBoundingBoxDescent, actualBoundingBoxLeft: m.actualBoundingBoxLeft, actualBoundingBoxRight: m.actualBoundingBoxRight };
+    if (measureN > 3000) { measureCache = {}; measureN = 0; }
+    measureCache[key] = hit; measureN++;
+    return hit;
   };
 
   /* Camera helpers (CSS pixels). */

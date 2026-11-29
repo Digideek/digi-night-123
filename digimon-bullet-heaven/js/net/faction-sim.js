@@ -42,6 +42,9 @@
     MissionSim.prototype._trustOf = function (p, fac) { return (p && p.trust && fac && p.trust[fac]) || 0; };
     MissionSim.prototype._trusts = function (p, fac) {
       var F = this._facCfg();
+      /* 17z33 (Isaac: "when you pick a group to side with, they're passive and you can't hit them"): your own
+       * side is at peace with you from the moment you join it, whatever its trust */
+      if (p && fac && p.side === fac && !p.free) return true;
       return !!(F && fac && p && this._trustOf(p, fac) >= F.trusted);
     };
     MissionSim.prototype._allied = function (p, fac) { return !!(p && p.allied && fac && p.allied[fac]); };
@@ -49,7 +52,10 @@
     MissionSim.prototype._spares = function (ownerId, e) {
       if (ownerId == null || !e) return false;
       var p = this.player(ownerId);
-      if (!p || p.focusId === e._id) return false;
+      if (!p) return false;
+      if (e.stdUntil && e.rally != null) return true;               /* 17z33: a War Standard's helpers fight for you: nobody's target */
+      if (p.side && !p.free && this._factionOf(e) === p.side) return true;   /* 17z33: your own side can't be hit at all, clicked or not */
+      if (p.focusId === e._id) return false;
       return this._trusts(p, this._factionOf(e));
     };
 
@@ -147,6 +153,8 @@
         e = this.enemies[j];
         if (!e.rally || e.dead) continue;
         p = this.player(e.rally);
+        /* 17z33: a War Standard's allies stay for their time, allied or not (warplay-sim.js / progression.js) */
+        if (e.stdUntil) { if (this.time > e.stdUntil || !p) { e.rally = null; e.stdUntil = 0; e.dead = true; this.emit({ type: "fx", k: "rally", x: Math.round(e.x), y: Math.round(e.y), fac: this._factionOf(e) }); } continue; }
         if (!p || !this._allied(p, this._factionOf(e)) || dist2(e.x, e.y, p.x, p.y) > F.rallyLeave * F.rallyLeave) e.rally = null;
       }
       /* call new ones: the nearest of the allied biomes' Digimon, up to the cap */
@@ -155,7 +163,7 @@
         if (!p.hasTamer || !p.allied) continue;
         n = 0;
         for (j = 0; j < this.enemies.length; j++) if (this.enemies[j].rally === p.id && !this.enemies[j].dead) n++;
-        while (n < F.rallyCap) {
+        while (n < F.rallyCap + (this._warRally ? this._warRally(p) : 0)) {   /* 17z33: Sergeant and Warlord rally one more each */
           best = null; bd = F.rallyReach * F.rallyReach;
           for (j = 0; j < this.enemies.length; j++) {
             cand = this.enemies[j];

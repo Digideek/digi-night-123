@@ -74,7 +74,9 @@
   /* ---------- Biomes (js/biomes.js): three slow noise fields pick one per tile ---------- */
   var BIOME_F = 0.0075;           /* lower = bigger biomes (about 130 tiles across at this setting; 0.014 before Nov 20) */
   var B = null;                   /* the biome being painted right now */
-  var matCache = {}, matCount = 0, bioCache = {}, bioCount = 0;
+  /* 17z33 (perf): Maps, not objects: the keys are numbers, and an object turned every one into a string on
+   * every lookup (collision asks millions of times a minute) */
+  var matCache = new Map(), matCount = 0, bioCache = new Map(), bioCount = 0;
   function tkey(tx, ty) { return (tx + 1048576) * 2097152 + (ty + 1048576); }
   function spread(n) { n = (n - 0.5) * 2 + 0.5; return n < 0 ? 0 : (n > 1 ? 1 : n); }
   function defs() { return (D.biomes && D.biomes.DEFS) || null; }
@@ -82,7 +84,7 @@
   function nativeId(tx, ty) {
     var BI = D.biomes;
     if (!BI) return "plains";
-    var k = tkey(tx, ty), v = bioCache[k];
+    var k = tkey(tx, ty), v = bioCache.get(k);
     if (v) return v;
     /* a little jitter makes the borders ragged instead of ruled: mostly a smooth wobble (with the
      * bigger biomes a per-tile scatter alone left a wide band of checkered tiles), a pinch per tile */
@@ -91,8 +93,8 @@
     var m = spread(fbm(tx * BIOME_F - 31.9, ty * BIOME_F + 23.1, seed + 600)) - j;
     var w = spread(fbm(tx * BIOME_F * 0.8 + 57.2, ty * BIOME_F * 0.8 + 91.4, seed + 700)) + j;
     v = BI.pick(t, m, w, distT(tx, ty) + j * 80);
-    if (bioCount > 120000) { bioCache = {}; bioCount = 0; }
-    bioCache[k] = v; bioCount++;
+    if (bioCount > 200000) { bioCache.clear(); bioCount = 0; }
+    bioCache.set(k, v); bioCount++;
     return v;
   }
   function nativeDef(tx, ty) { var d = defs(); return d ? d[nativeId(tx, ty)] : null; }
@@ -108,11 +110,11 @@
    * lava or to ice), and which Digimon live there. The shape of the land
    * (cliffs, water, lairs) is the native biome's and stays put. Every run
    * starts again from the native map (reset). */
-  var TERR = 8, terr = {}, terrN = 0, terrVer = 0, ownCache = {}, ownCount = 0;
+  var TERR = 8, terr = {}, terrN = 0, terrVer = 0, ownCache = new Map(), ownCount = 0;
   function cellNative(cx, cy) { return nativeId(cx * TERR + (TERR >> 1), cy * TERR + (TERR >> 1)); }
   function cellOwner(cx, cy) { return terr[cx + "," + cy] || cellNative(cx, cy); }
   function biomeId(tx, ty) {
-    var k = tkey(tx, ty), v = ownCache[k], jx, jy;
+    var k = tkey(tx, ty), v = ownCache.get(k), jx, jy;
     if (v) return v;
     if (!terrN) v = nativeId(tx, ty);
     else {
@@ -122,8 +124,8 @@
       jy = (valueNoise(tx * 0.13, ty * 0.13 - 5.3, seed + 871) - 0.5) * 7 + (valueNoise(tx * 0.45 + 4.4, ty * 0.45, seed + 873) - 0.5) * 3;
       v = terr[Math.floor((tx + jx) / TERR) + "," + Math.floor((ty + jy) / TERR)] || nativeId(tx, ty);
     }
-    if (ownCount > 120000) { ownCache = {}; ownCount = 0; }
-    ownCache[k] = v; ownCount++;
+    if (ownCount > 200000) { ownCache.clear(); ownCount = 0; }
+    ownCache.set(k, v); ownCount++;
     return v;
   }
   function biomeDef(tx, ty) { var d = defs(); return d ? d[biomeId(tx, ty)] : null; }
@@ -168,8 +170,8 @@
     var tx, ty, k, x0 = cx * TERR - TERR_PAD, x1 = (cx + 1) * TERR + TERR_PAD, y0 = cy * TERR - TERR_PAD, y1 = (cy + 1) * TERR + TERR_PAD;
     for (ty = y0; ty < y1; ty++) for (tx = x0; tx < x1; tx++) {
       k = tkey(tx, ty);
-      if (ownCache[k] !== undefined) { delete ownCache[k]; ownCount--; }
-      if (propCache[k] !== undefined) { delete propCache[k]; propCount--; }
+      if (ownCache.delete(k)) ownCount--;
+      if (propCache.delete(k)) propCount--;
     }
   }
   /* the cells that have changed hands, as one short string ("cx,cy,biome;..."), and back */
@@ -297,14 +299,14 @@
 
   function materialAt(tx, ty) {
     /* remembered per tile: collision asks for the same tiles many times a tick */
-    var k = tkey(tx, ty), c = matCache[k];
+    var k = tkey(tx, ty), c = matCache.get(k);
     if (c !== undefined) return c;
     var m = rawMaterial(tx, ty);
     /* Drop 1-tile cliffs and puddles so ledges read as plateaus, not brown stamps. */
     if (m === MAT.CLIFF && neighborCount(tx, ty, MAT.CLIFF) < 2) m = MAT.GRASS;
     else if (m === MAT.WATER && neighborCount(tx, ty, MAT.WATER) < 2) m = MAT.GRASS;
-    if (matCount > 120000) { matCache = {}; matCount = 0; }
-    matCache[k] = m; matCount++;
+    if (matCount > 200000) { matCache.clear(); matCount = 0; }
+    matCache.set(k, m); matCount++;
     return m;
   }
 
@@ -1346,15 +1348,15 @@
   /* Props that stand in the way: half-width and depth of the foot each one blocks, in pixels. */
   var SOLID = { pillar: [13, 13], pillar_broken: [13, 12], wall: [21, 13], boulder: [18, 15], spire: [11, 12], cache: [11, 9] };
   var USABLE = { spire: 1, cache: 1 };
-  var propCache = {}, propCount = 0, used = {};
+  var propCache = new Map(), propCount = 0, used = {};   /* 17z33 (perf): a Map (number keys), like the caches above */
   function propAt(tx, ty) {
-    var k = tkey(tx, ty), v = propCache[k], keep, mat;
+    var k = tkey(tx, ty), v = propCache.get(k), keep, mat;
     if (v !== undefined) return v;
     keep = B; mat = materialAt(tx, ty); B = biomeDef(tx, ty);
     v = propKindAt(tx, ty, mat, distT(tx, ty)) || null;
     B = keep;
-    if (propCount++ > 40000) { propCache = {}; propCount = 0; }
-    propCache[k] = v;
+    if (propCount++ > 80000) { propCache.clear(); propCount = 0; }
+    propCache.set(k, v);
     return v;
   }
   function solidProp(x, y, tx, ty) {
@@ -1793,9 +1795,9 @@
     seed = (s == null ? 1 : (s | 0)) || 1;
     dropAllChunks();
     tileCache = {};
-    matCache = {}; matCount = 0; bioCache = {}; bioCount = 0; lairCache = {};
-    propCache = {}; propCount = 0; used = {}; burnt = {}; clock = 0;
-    terr = {}; terrN = 0; terrVer++; ownCache = {}; ownCount = 0; mapLog = [];
+    matCache = new Map(); matCount = 0; bioCache = new Map(); bioCount = 0; lairCache = {};
+    propCache = new Map(); propCount = 0; used = {}; burnt = {}; clock = 0;
+    terr = {}; terrN = 0; terrVer++; ownCache = new Map(); ownCount = 0; mapLog = [];
     iced = {}; icedN = 0; iceNext = 1e15; iceVer++; iceQ = -1; iceLevel = 0; thrCache = {}; thrCount = 0; felled = {}; soak = 0;
     ready = true;
   }

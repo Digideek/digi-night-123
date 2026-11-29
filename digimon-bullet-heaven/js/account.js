@@ -61,16 +61,42 @@
     save = collect(); text = sorted(save);
     if (text === lastSent || text === "{}") return;
     if (leaving && global.navigator && navigator.sendBeacon) {
-      /* the tab is going: a beacon outlives it. The count moves on when the page next loads. */
-      try { navigator.sendBeacon("api/account/save", new Blob([JSON.stringify({ token: A.token, rev: A.rev, save: save })], { type: "application/json" })); A.rev += 1; A.unsure = true; writeA(); lastSent = text; } catch (e) {}
+      /* the tab is going: a beacon outlives it. The count moves on when the page next loads.
+       * 17z33 (Isaac: "this account was saved from another device" after a round, nobody else on it): browsers
+       * refuse a beacon over ~64 KB, and a well-played save is bigger. The count used to move on anyway, so the
+       * next save from this tab looked out of date and saving stopped. Only count a beacon the browser took. */
+      try {
+        if (navigator.sendBeacon("api/account/save", new Blob([JSON.stringify({ token: A.token, rev: A.rev, save: save })], { type: "application/json" }))) {
+          A.rev += 1; A.unsure = true; A.unsureText = text; writeA(); lastSent = text;
+        }
+      } catch (e) {}
       return;
     }
     busy = true;
     post("save", { token: A.token, rev: A.rev, save: save }).then(function (j) {
       busy = false;
       if (j.ok) { A.rev = j.rev; A.unsure = false; writeA(); lastSent = text; note(""); }
-      else if (j.status === 409) { stale = true; note("This account was saved from another device. <button type='button' id='acct-reload'>Reload</button> to load it; nothing more is saved from this tab."); }
+      else if (j.status === 409) recheck(text);
       else if (j.status === 401) { stale = true; note("You have been signed out. <button type='button' id='acct-reload'>Reload</button> to sign in again."); A = null; writeA(); }
+    }, function () { busy = false; });
+  }
+  /* the server says another save got in first. If that save is one of ours (a parting save from this tab that
+   * did land, or one that crossed with a regular save), take its count and carry on; only a save that really
+   * came from somewhere else stops this tab (17z33) */
+  function recheck(tried) {
+    busy = true;
+    post("load", { token: A.token }).then(function (l) {
+      busy = false;
+      var theirs = l && l.ok && l.save ? sorted(l.save) : null;
+      if (theirs && (theirs === tried || theirs === lastSent || theirs === A.unsureText || theirs === sorted(collect()))) {
+        A.rev = l.rev; A.unsure = false; A.unsureText = null; writeA();
+        if (theirs !== tried) lastSent = theirs;
+        sync(false);
+        return;
+      }
+      if (l && l.status === 401) { stale = true; note("You have been signed out. <button type='button' id='acct-reload'>Reload</button> to sign in again."); A = null; writeA(); return; }
+      stale = true;
+      note("This account was saved from another device. <button type='button' id='acct-reload'>Reload</button> to load it; nothing more is saved from this tab.");
     }, function () { busy = false; });
   }
   function note(html) {
@@ -135,7 +161,8 @@
     on = true;
     lastSent = A.rev > 0 && !resend ? sorted(collect()) : null;
     global.setInterval(function () { sync(false); }, EVERY);
-    document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") sync(true); });
+    /* 17z33: switching tabs doesn't close the page, so that's a normal save (checked, no size cap); a beacon is only for closing */
+    document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") sync(false); });
     global.addEventListener("pagehide", function () { sync(true); });
     sync(false);
   }

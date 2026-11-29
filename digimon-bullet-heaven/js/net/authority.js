@@ -294,7 +294,8 @@
       snap.rival = ms.rival;
       snap.weather = ms.weather;
       /* the living world (Nov 20): rain in the low spots, who holds the land, the fronts, the nests */
-      snap.soak = ms.soak; snap.terr = ms.terr; snap.fronts = ms.fronts; snap.nests = ms.nests; snap.nems = ms.nems;                 /* the sky the simulation is under (it was left out, so the screen never showed it) */
+      snap.soak = ms.soak; snap.terr = ms.terr; snap.fronts = ms.fronts; snap.nests = ms.nests; snap.nems = ms.nems;
+      snap.lordsDown = ms.lordsDown; snap.warEnd = ms.warEnd;          /* 17z33: beaten lords (war map); who rules, the Last Stand */                 /* the sky the simulation is under (it was left out, so the screen never showed it) */
       snap.lifecycle = ms.lifecycle;
       snap.localPause = this.localPause;
       snap.runOver = ms.runOver;

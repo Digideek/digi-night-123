@@ -46,7 +46,9 @@ ok(w.p.happiness < jA, "starving makes it unhappy (" + (jA - w.p.happiness).toFi
 const fnStats = Object.keys(mission.MissionSim.prototype).find(k => /stat/i.test(k) && mission.MissionSim.prototype[k].toString().indexOf("monSpeedMul = ") >= 0);
 const sStarve = w.sim[fnStats](w.p); const spS = sStarve.monSpeedMul, dmS = sStarve.damageMul;
 w.p.fullness = 60; w.sim._updateCare(w.p, 0.1); const sFed = w.sim[fnStats](w.p);
-ok(Math.abs(spS / sFed.monSpeedMul - C.starveSpeed) < 1e-6 && Math.abs(dmS / sFed.damageMul - C.starveDamage) < 1e-6, "and slower (x" + C.starveSpeed + ") and weaker (x" + C.starveDamage + ")");
+/* 17z33 (Isaac): graded by how empty the belly is (data.js carePenalty), never health */
+const cpS = D.carePenalty(5, w.p.happiness), cpF = D.carePenalty(60, w.p.happiness);
+ok(spS < sFed.monSpeedMul && dmS < sFed.damageMul && Math.abs(spS / sFed.monSpeedMul - cpS.speed / cpF.speed) < 1e-6 && Math.abs(dmS / sFed.damageMul - cpS.damage / cpF.damage) < 1e-6, "and slower (x" + (cpS.speed / cpF.speed).toFixed(2) + ") and weaker (x" + (cpS.damage / cpF.damage).toFixed(2) + ")");
 ok(!w.p.starving && !w.p.hungry, "fed again, it's back to normal");
 /* resting */
 w = mk(); w.p.fullness = 80; w.p.happiness = 40; w.p.monMoving = false; w.p.moving = false;

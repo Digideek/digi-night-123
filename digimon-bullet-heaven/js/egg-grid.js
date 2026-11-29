@@ -73,44 +73,64 @@
   /* ---------- drawing ---------- */
   /* draw a Digimon (or egg) on a scratch canvas, then fit what was drawn into a box: big Champions
    * and tiny babies come out the same size; a silhouette is the same drawing filled in dark */
-  var scratch = null;
-  function fit(c, x, y, w, h, drawFn, sil, maxK) {
-    if (!scratch) { scratch = document.createElement("canvas"); scratch.width = 260; scratch.height = 260; }
-    var g = scratch.getContext("2d"), d, i, x0 = 260, y0 = 260, x1 = -1, y1 = -1, px, py, k;
+  /* 17z33 (Isaac: "the eggs page is really laggy"): reading pixels back off a canvas stalls the graphics card,
+   * and the grid used to do it ~170 times a second (the picked egg every frame, every card every 0.7 s).
+   * Now the scratch canvas lives in memory (willReadFrequently), each drawing is measured once and the box
+   * is kept (`memo`), animated frames reuse that box with a little room to bob, and a card that has drawn
+   * properly is never repainted unless it is animating. */
+  var scratch = null, sg = null, PAD = 10;
+  /* is the real art there yet? Until then the sprite code draws a grey stand-in, which mustn't be measured or kept */
+  function artReady(id) { var s = S(); try { return !!s && (!s.atlasRec || !s.atlasRec(id) || s.speciesReady(id)); } catch (e) { return true; } }
+  function eggArtReady() { var s = S(); try { return !!s && (!s.eggReady || s.eggReady()); } catch (e) { return true; } }
+  function fit(c, x, y, w, h, drawFn, sil, maxK, memo, key, ready) {
+    if (ready === false) { memo = null; }
+    if (!scratch) { scratch = document.createElement("canvas"); scratch.width = 260; scratch.height = 260; sg = scratch.getContext("2d", { willReadFrequently: true }); }
+    var g = sg, d, i, x0 = 260, y0 = 260, x1 = -1, y1 = -1, px, py, k, bx = memo && key ? memo[key] : null, sx, sy, sw, sh;
     g.setTransform(1, 0, 0, 1, 0, 0); g.globalCompositeOperation = "source-over"; g.clearRect(0, 0, 260, 260); g.imageSmoothingEnabled = false;
     g.save(); g.translate(130, 236); try { drawFn(g); } catch (e) {} g.restore();
-    d = g.getImageData(0, 0, 260, 260).data;
-    for (i = 3; i < d.length; i += 4) if (d[i] > 40) { px = ((i - 3) >> 2) % 260; py = ((i - 3) >> 2) / 260 | 0; if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py; }
-    if (x1 < 0) return;
+    if (!bx) {
+      d = g.getImageData(0, 0, 260, 260).data;
+      for (i = 3; i < d.length; i += 4) if (d[i] > 40) { px = ((i - 3) >> 2) % 260; py = ((i - 3) >> 2) / 260 | 0; if (px < x0) x0 = px; if (px > x1) x1 = px; if (py < y0) y0 = py; if (py > y1) y1 = py; }
+      if (x1 < 0) return false;   /* nothing drawn yet: its sprite sheet is still loading */
+      k = Math.min(w / (x1 - x0 + 1), h / (y1 - y0 + 1), maxK || 3);
+      k = k >= 1 ? Math.floor(k * 2) / 2 : k;
+      bx = { x0: x0, y0: y0, x1: x1, y1: y1, k: k };
+      if (memo && key) memo[key] = bx;
+    }
     if (sil) { g.globalCompositeOperation = "source-atop"; g.fillStyle = sil; g.fillRect(0, 0, 260, 260); g.globalCompositeOperation = "source-over"; }
-    k = Math.min(w / (x1 - x0 + 1), h / (y1 - y0 + 1), maxK || 3);
-    k = k >= 1 ? Math.floor(k * 2) / 2 : k;
+    k = bx.k;
+    /* a little room round the measured box so an animated frame (bobbing, flapping) isn't cut off */
+    sx = Math.max(0, bx.x0 - PAD); sy = Math.max(0, bx.y0 - PAD); sw = Math.min(260, bx.x1 + 1 + PAD) - sx; sh = Math.min(260, bx.y1 + 1) - sy;
     c.save(); c.imageSmoothingEnabled = false;
-    c.drawImage(scratch, x0, y0, x1 - x0 + 1, y1 - y0 + 1, Math.round(x + (w - (x1 - x0 + 1) * k) / 2), Math.round(y + h - (y1 - y0 + 1) * k), Math.round((x1 - x0 + 1) * k), Math.round((y1 - y0 + 1) * k));
+    c.drawImage(scratch, sx, sy, sw, sh,
+      Math.round(x + (w - (bx.x1 - bx.x0 + 1) * k) / 2 - (bx.x0 - sx) * k), Math.round(y + h - (bx.y1 - bx.y0 + 1) * k - (bx.y0 - sy) * k),
+      Math.round(sw * k), Math.round(sh * k));
     c.restore();
+    return ready !== false;
   }
   function drawCard(cv, e, t, live) {
-    var c = cv.getContext("2d"), W = cv.width, H = cv.height, s = S(), info = e.info, L = info.L, tt = live ? t : 0;
+    var c = cv.getContext("2d"), W = cv.width, H = cv.height, s = S(), info = e.info, L = info.L, tt = live ? t : 0, ok = true, memo = e.box || (e.box = {});
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H); c.imageSmoothingEnabled = false;
     c.fillStyle = e.locked ? "rgba(40,60,100,0.18)" : "rgba(255,210,58,0.12)"; c.beginPath(); c.ellipse(W / 2, H - 12, W * 0.42, 9, 0, 0, 7); c.fill();
-    if (!s) return;
-    if (e.hatchery) { fit(c, W * 0.2, 6, W * 0.6, H - 16, function (g) { s.drawPartner(g, e.form, 0, 0, 1, 1, tt, false, false, false); }, null, 3); return; }
+    if (!s) return false;
+    if (e.hatchery) return fit(c, W * 0.2, 6, W * 0.6, H - 16, function (g) { s.drawPartner(g, e.form, 0, 0, 1, 1, tt, false, false, false); }, null, 3, memo, "p", artReady(e.form));
     /* the egg on the left, the baby it hatches into on the right */
-    fit(c, 14, 10, W * 0.42, H - 20, function (g) { s.drawEgg(g, e.frame, 0, 0, tt, false, false, e.random ? Math.floor(t / 0.55) * 3 : undefined); }, e.locked ? "#2b3960" : null, 3);
-    if (e.random) { if (D.px && D.px.drawText) D.px.drawText(c, "?", W * 0.66, H * 0.22, 6, "#ffd23a"); return; }
-    if (L && L.baby) fit(c, W * 0.54, 22, W * 0.4, H - 34, function (g) { s.drawPartner(g, L.baby, 0, 0, -1, 1, tt, false, false, false); }, e.locked ? "#2b3960" : null, 2.5);
+    ok = fit(c, 14, 10, W * 0.42, H - 20, function (g) { s.drawEgg(g, e.frame, 0, 0, tt, false, false, e.random ? Math.floor(t / 0.55) * 3 : undefined); }, e.locked ? "#2b3960" : null, 3, memo, "egg", eggArtReady());
+    if (e.random) { if (D.px && D.px.drawText) D.px.drawText(c, "?", W * 0.66, H * 0.22, 6, "#ffd23a"); return ok; }
+    if (L && L.baby) ok = fit(c, W * 0.54, 22, W * 0.4, H - 34, function (g) { s.drawPartner(g, L.baby, 0, 0, -1, 1, tt, false, false, false); }, e.locked ? "#2b3960" : null, 2.5, memo, "baby", artReady(L.baby)) && ok;
     if (e.locked && D.px && D.px.drawText) D.px.drawText(c, "?", W * 0.44, 8, 4, "#6f84aa");
+    return ok;
   }
   var chips = [];
   function paintChip(cv, id, seen) {
     var s = S(), c = cv.getContext("2d");
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); c.imageSmoothingEnabled = false;
-    fit(c, 3, 2, 50, 48, function (g) { s.drawPartner(g, id, 0, 0, 1, 1, 0, false, false, false); }, seen ? null : "#1a2840", 2);
+    return fit(c, 3, 2, 50, 48, function (g) { s.drawPartner(g, id, 0, 0, 1, 1, 0, false, false, false); }, seen ? null : "#1a2840", 2, null, null, artReady(id));
   }
   function chipCanvas(id, seen) {
     var cv = document.createElement("canvas");
     cv.width = 56; cv.height = 52; cv.className = "eg-chip-cv";
-    load(id); paintChip(cv, id, seen); chips.push({ cv: cv, id: id, seen: seen });
+    load(id); chips.push({ cv: cv, id: id, seen: seen, done: paintChip(cv, id, seen) });
     return cv;
   }
   /* a Digimon's sprite sheet loads the first time it's drawn; a silhouette alone doesn't ask for it */
@@ -210,8 +230,9 @@
       });
       el.addEventListener("pointerdown", function (ev) { el.__touched = ev.pointerType === "touch"; });
       grid.appendChild(el);
-      cards.push({ e: e, el: el, cv: cv });
-      drawCard(cv, e, 0, false);
+      e.box = null;   /* measure afresh each time the grid opens (a sprite sheet may have finished loading since) */
+      cards.push({ e: e, el: el, cv: cv, done: false, live: false });
+      cards[cards.length - 1].done = drawCard(cv, e, 0, false);
     });
     ov.querySelector(".eg-count").textContent = open + " of " + (D.EGGS || []).length + " eggs opened. Open more in the Hatchery.";
   }
@@ -227,13 +248,14 @@
   }
   function loop(now) {
     if (!ov || ov.hidden) { raf = 0; return; }
-    var t = now / 1000, i, c;
+    var t = now / 1000, i, c, anim, sweep = now - lastAll > 700;
     for (i = 0; i < cards.length; i++) {
       c = cards[i];
-      if (c.e.id === hoverId || c.e.id === armedId || c.el.classList.contains("is-on")) drawCard(c.cv, c.e, t, true);
-      else if (now - lastAll > 700) drawCard(c.cv, c.e, 0, false);   /* sprite sheets still loading: draw again now and then */
+      anim = c.e.id === hoverId || c.e.id === armedId || c.el.classList.contains("is-on");
+      if (anim) { drawCard(c.cv, c.e, t, true); c.live = true; }
+      else if (c.live || (sweep && !c.done)) { c.done = drawCard(c.cv, c.e, 0, false); c.live = false; }   /* settle back to the still pose, or retry one still loading */
     }
-    if (now - lastAll > 700) { lastAll = now; if (pop && !pop.hidden) chips.forEach(function (ch) { paintChip(ch.cv, ch.id, ch.seen); }); }
+    if (sweep) { lastAll = now; if (pop && !pop.hidden) chips.forEach(function (ch) { if (!ch.done) ch.done = paintChip(ch.cv, ch.id, ch.seen); }); }
     raf = requestAnimationFrame(loop);
   }
   function open(o) {

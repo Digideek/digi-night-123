@@ -9,7 +9,7 @@
   var camX = 0, camY = 0, shake = 0;
   var enemies = [];
   var patches = [];            /* fire, puddles, ice and goo on the ground (data.js STATUS) */
-  var fronts = [], terrSeen = "", warToastT = -99;
+  var fronts = [], terrSeen = "", warToastT = -99, lordsDown = [], battles = [];   /* 17z33: beaten lords (war map), border battles' banners */
   var nemList = null;          /* nemeses: [id, x, y, tier, title, form, level] */
   var nestList = [];           /* the nests near us (nest-sim.js): [x, y, biome, count, cap, kind] */   /* biome wars (war-sim.js): contested cells, the territory last applied */
   var bullets = [];
@@ -765,7 +765,8 @@
     }
     shake = 0;
     prints = []; printLast = {}; livingFx = { landed: {}, iceT: -9, warnT: -99, warned: false };
-    fronts = []; terrSeen = ""; warToastT = -99; nestList = []; pvpSeen = {};
+    fronts = []; terrSeen = ""; warToastT = -99; lordsDown = []; battles = []; nestList = []; pvpSeen = {};
+    if (D.dayClock) D.dayClock.domNight = null;                       /* a new map: nobody rules yet */
     pendingLevels = 0;
     lastT = 0;
     setState("playing");
@@ -938,6 +939,7 @@
       run.atkBoost = p.atkBoost;
       run.focusId = p.focusId != null ? p.focusId : null;
       run.trust = p.trust || null; run.allied = p.allied || null; run.myId = p.id;   /* faction trust (faction-sim.js) */
+      run.war = p.war || null;                                                           /* 17z33: war rank and orders (warplay-sim.js) */
       run.pvpFlag = !!p.pvpFlag; run.pvpOffAt = p.pvpOffAt || 0;                    /* the PvP flag (pvp-sim.js) */
       if (p.md) run.md = p.md;                                                        /* respawns, bounty, bests (modes-sim.js) */
       if (p.weapons) run.weapons = p.weapons;
@@ -980,6 +982,7 @@
       if (p.downed != null) run.downed = !!p.downed;
       run.choosing = !!(p.choosing || p.ch);          /* inside the skill-pick shield */
       run.downLeft = p.downLeft != null ? p.downLeft : (p.dl != null ? p.dl : null);   /* Open World with friends: until it starts over as an egg */
+      run.beingRevived = !!p.rvd;                     /* 17z33: a friend is holding the revive on you; your timer is paused */
       run.evoOffer = p.evoOffer || null;
       run.burst = p.burst || 0; run.burstLeft = p.burstLeft || 0; run.burstForm = p.burstForm || null; run.burstStyle = p.burstStyle || null; run.shiny = !!p.shiny; run.shinyBoost = p.shinyBoost || 0; run.passives = p.passives || [];
       run.tamerLevel = p.tamerLevel || 1; run.tamerXp = p.tamerXp || 0; run.tamerXpNext = p.tamerXpNext || 1;
@@ -996,7 +999,7 @@
         mfacing: list[i].mfacing, monMoving: list[i].monMoving, hp: list[i].hp, maxHp: list[i].maxHp,
         tamerHp: list[i].tamerHp, tamerMaxHp: list[i].tamerMaxHp, tamerInvuln: list[i].tamerInvuln, monInvuln: list[i].monInvuln,
         faint: list[i].faint, downed: list[i].downed, choosing: !!(list[i].choosing || list[i].ch), downLeft: list[i].downLeft != null ? list[i].downLeft : (list[i].dl != null ? list[i].dl : null), level: list[i].level, hatchLeft: list[i].hatchLeft, burstForm: list[i].burstForm || null, burstStyle: list[i].burstStyle || null, shiny: !!list[i].shiny,
-        trust: list[i].trust || null, pvpFlag: !!list[i].pvpFlag, bounty: (list[i].md && list[i].md.bo) || 0, hungry: !!list[i].hungry, starving: !!list[i].starving
+        trust: list[i].trust || null, pvpFlag: !!list[i].pvpFlag, bounty: (list[i].md && list[i].md.bo) || 0, hungry: !!list[i].hungry, starving: !!list[i].starving, beingRevived: !!list[i].rvd, side: list[i].side || null
       });
     }
     pvpWatch();
@@ -1024,6 +1027,12 @@
     /* who holds the land (the host decides; a guest's world follows) */
     if (snap.terr != null && snap.terr !== terrSeen && D.world && D.world.applyTerritory) { terrSeen = snap.terr; if (followsHost()) D.world.applyTerritory(snap.terr); }
     fronts = snap.fronts || fronts;
+    if (snap.lordsDown) lordsDown = snap.lordsDown;
+    /* 17z33: who rules the land, and the Last Stand (warend-sim.js); the ruler's nights reach every screen */
+    if (snap.warEnd !== undefined) {
+      run.dom = snap.warEnd ? snap.warEnd.dom : null; run.fin = snap.warEnd ? snap.warEnd.fin : null;
+      if (D.dayClock && D.net && D.net.mission && D.net.mission.MissionSim.domNight) D.dayClock.domNight = D.net.mission.MissionSim.domNight(D, run.dom);
+    }
     nestList = snap.nests || nestList;
     nemList = snap.nems || null;                                                    /* every nemesis alive (nemesis-sim.js) */
     if (D.sprites && D.sprites.preloadSpecies) {
@@ -1067,7 +1076,7 @@
         skillsUi.sig = ""; continue;
       }
       if (e.type === "skill.equip") { skillsUi.sig = ""; continue; }
-      if (e.type === "war.flip" || e.type === "war.skirmish" || e.type === "war.lord") { warEvent(e); continue; }
+      if (e.type === "war.flip" || e.type === "war.skirmish" || e.type === "war.lord" || e.type === "war.rank" || e.type === "war.quest" || e.type === "war.dom" || e.type === "war.finale") { warEvent(e); continue; }
       if (e.type === "trust") { trustEvent(e); continue; }
       if (e.type === "side.auto" || e.type === "side.pick") { if (run && e.id === run.myId && D.turf) D.turf.fromSim(e); continue; }
       if (e.type && e.type.indexOf("wev.") === 0) { if (D.worldEvents) D.worldEvents.onEvent(e, run); continue; }
@@ -1281,7 +1290,7 @@
       } else if (e.type === "brawl.due") {
         /* UI follows snapshot pendingBrawl / phase */
       } else if (e.type === "downed") {
-        addFloat(run.x, run.y - 36, "Hold to revive", "#7cf0c0");
+        addFloat(run.x, run.y - 36, holdReviveTxt(), "#7cf0c0");
       }
     }
   }
@@ -1556,7 +1565,7 @@
       run.tamerHp = 0;
       if (D.partyRules && !D.partyRules.isPartyMode(partyCtx()) && (run.partyReviveCharge || 0) > 0) {
         run.downed = true;
-        addFloat(run.x, run.y - 36, "Hold to revive", "#7cf0c0");
+        addFloat(run.x, run.y - 36, holdReviveTxt(), "#7cf0c0");
       } else {
         endRun();
       }
@@ -3338,8 +3347,10 @@
     /* 17z33: the shelf, then what he has this visit */
     var stock = D.shopStock ? D.shopStock(shopVisitKey(), missionLocalId) : D.SHOP.catalog.map(function (c) { return c.id; });
     var always = D.SHOP.always || [];
+    /* 17z33: your side's gear, for a Soldier or above (warplay-sim.js ranks) */
+    if (run.war && run.war.r >= 1 && stock.indexOf("warStandard") < 0) stock = stock.concat(["warStandard"]);
     stock.map(function (id) { return D.shopItem(id); }).filter(Boolean).forEach(function (item) {
-      var secName = always.indexOf(item.id) >= 0 ? "Always on the shelf" : "This visit only";
+      var secName = item.side ? "Your side's gear" : (always.indexOf(item.id) >= 0 ? "Always on the shelf" : "This visit only");
       if (secName !== lastSec) {
         lastSec = secName;
         var sec = document.createElement("div");
@@ -3512,7 +3523,7 @@
       return true;
     }
     /* 17z33: the tools from Jijimon's stall */
-    if (id === "gateKey" || id === "lure" || id === "map") return useTool(id);
+    if (id === "gateKey" || id === "lure" || id === "map" || id === "warStandard") return useTool(id);
     if (id === "medicine") return useMedicine();
     if (id === "eraser") return useEraser();
     if (id === "vitamin") return useVitamin();
@@ -3541,6 +3552,10 @@
       showNoticeToast("Treasure Map: the " + spots.length + " nearest black spire" + (spots.length === 1 ? "" : "s") + " are marked gold on your minimap for two minutes.", "is-season"); noticeToastTimer = 4.5; sfx("level");
     } else if (id === "lure") {
       showNoticeToast("Lure: a pack of " + (res.count || "") + " " + (D.SPECIES[res.kind] ? D.SPECIES[res.kind].name : res.kind) + " is on its way!", "is-season"); noticeToastTimer = 4; sfx("ui");
+    } else if (id === "warStandard") {
+      burst(run.x, run.y - 24, warColor(res.kind), 30, 240); sfx("level");
+      battles.push({ side: res.kind, x: run.x + 26, y: run.y + 6, t: run.time, life: (D.WARPLAY && D.WARPLAY.standard.sec) || 90 });
+      showNoticeToast(biomeName(res.kind) + "'s standard is raised! " + (res.count || 2) + " of its Digimon fight beside you for " + ((D.WARPLAY && D.WARPLAY.standard.sec) || 90) + " seconds.", "is-season is-war is-good"); noticeToastTimer = 4.5;
     }
     renderBagRow(); updateHud();
     return true;
@@ -3549,7 +3564,7 @@
     var row = el.bagRow;
     if (!row || !run) return;
     if (el.carryRow) el.carryRow.hidden = true;
-    var ids = (state === "farm") ? ["medicine", "eraser", "vitamin", "joyToy", "atkBoost"] : ["gateKey", "lure", "map", "meat", "fish", "berry", "_veg", "_seed"].concat(D.RARE_FOODS || []);
+    var ids = (state === "farm") ? ["medicine", "eraser", "vitamin", "joyToy", "atkBoost"] : ["gateKey", "lure", "map", "warStandard", "meat", "fish", "berry", "_veg", "_seed"].concat(D.RARE_FOODS || []);
     var iconFor = { meat: "meatPack", fish: "fishPack", berry: "berryPack", vitamin: "joy" };   /* vitamin: no picture of its own */
     var i, id, n, html = "", sig = "";
     for (i = 0; i < ids.length; i++) {
@@ -3575,7 +3590,7 @@
         ? (D.farmArt && D.farmArt.itemIcon(id === "_veg" ? "carrot" : "seed_carrot"))
         : (D.sprites.getIcon && D.sprites.getIcon(iconFor[id] || id));
       if (iconFor[id] || id === "_veg") chips[i].title = "Saved for the farm";
-      if (id === "gateKey" || id === "lure" || id === "map") chips[i].title = (D.shopItem(id) || {}).name + ": click to use";
+      if (id === "gateKey" || id === "lure" || id === "map" || id === "warStandard") chips[i].title = (D.shopItem(id) || {}).name + ": click to use";
       if (D.FOOD && D.FOOD[id] && D.FOOD[id].rare) { chips[i].title = D.FOOD[id].name + ": " + D.FOOD[id].desc + ". Feed it at the farm."; chips[i].classList.add("is-rare"); }
       if (id === "_seed") chips[i].title = "Seeds — plant them at the farm";
       if (ico) {
@@ -5687,18 +5702,33 @@
     if (!spec.el) {
       spec.el = document.createElement("div"); spec.el.id = "spec-bar";
       ($("app") || document.body).appendChild(spec.el);
-      spec.el.addEventListener("click", function (ev) { var b = ev.target.closest("[data-spec]"); if (b) { specStep(+b.getAttribute("data-spec")); ev.preventDefault(); } });
+      spec.el.addEventListener("click", function (ev) {
+        var b = ev.target.closest("[data-spec]"), g = ev.target.closest("[data-giveup]");
+        if (b) { specStep(+b.getAttribute("data-spec")); ev.preventDefault(); return; }
+        /* 17z33 (Isaac): stop waiting and respawn as a fresh egg now. Two clicks, so a stray one doesn't throw a partner away */
+        if (g && run && run.downed && run.downLeft != null && missionAuth) {
+          ev.preventDefault();
+          if (!spec.armed || spec.armed < performance.now()) { spec.armed = performance.now() + 3000; spec.sig = ""; sfx("ui"); paintSpectate(specList()); return; }
+          spec.armed = 0; spec.sig = "";
+          missionAuth.act({ type: "down.giveup", id: missionLocalId });
+          sfx("ui");
+        }
+      });
     }
     spec.el.hidden = false;
     for (i = 0; i < l.length; i++) if (String(l[i].id) === spec.id) o = l[i];
-    sig = (spec.id || "me") + "|" + l.length + "|" + (run.downLeft != null ? Math.ceil(run.downLeft) : "") + "|" + (o ? Math.round(10 * (o.hp || 0) / (o.maxHp || 1)) + "," + (o.form || "") + "," + (o.level || 1) : "");
+    if (spec.armed && spec.armed < performance.now()) spec.armed = 0;
+    sig = (spec.id || "me") + "|" + l.length + "|" + (run.downLeft != null ? Math.ceil(run.downLeft) : "") + "|" + (spec.armed ? 1 : 0) + "|" + (run.beingRevived ? 1 : 0) + "|" + (o ? Math.round(10 * (o.hp || 0) / (o.maxHp || 1)) + "," + (o.form || "") + "," + (o.level || 1) : "");
     if (sig === spec.sig) return;
     spec.sig = sig;
     html = "<button type='button' class='spec-arrow' data-spec='-1' aria-label='Previous'>&#9664;</button><div class='spec-mid'><small>" + (who ? "WATCHING" : "YOUR SPOT") + "</small><b>" +
       (who ? escTxt(who) : "You're down here") + "</b><span>" +
       (o ? escTxt((D.SPECIES[o.form] && D.SPECIES[o.form].name) || o.form || "") + " · Lv " + (o.level || 1) + " · " + Math.round(100 * (o.hp || 0) / (o.maxHp || 1)) + "% health" : (l.length ? "A teammate has to come here and hold to revive you" : "Nobody else is up")) +
-      (run.downLeft != null ? "</span><span class='spec-timer" + (run.downLeft <= 5 ? " is-low" : "") + "'>Back as a fresh egg in " + Math.ceil(run.downLeft) + " s, unless a friend revives you first" : "") +
-      "</span><em>" + (l.length + 1) + " to watch · left / right to switch</em></div><button type='button' class='spec-arrow' data-spec='1' aria-label='Next'>&#9654;</button>";
+      (run.downLeft != null ? (run.beingRevived ? "</span><span class='spec-timer is-paused'>A friend is reviving you: timer paused at " + Math.ceil(run.downLeft) + " s" :
+        "</span><span class='spec-timer" + (run.downLeft <= 5 ? " is-low" : "") + "'>Back as a fresh egg in " + Math.ceil(run.downLeft) + " s, unless a friend revives you first") : "") +
+      "</span><em>" + (l.length + 1) + " to watch · left / right to switch</em>" +
+      (run.downLeft != null ? "<button type='button' class='spec-giveup" + (spec.armed ? " is-armed" : "") + "' data-giveup='1'>" + (spec.armed ? "Click again: respawn as a fresh egg" : "Don't wait: respawn now") + "</button>" : "") +
+      "</div><button type='button' class='spec-arrow' data-spec='1' aria-label='Next'>&#9654;</button>";
     spec.el.innerHTML = html;
   }
 
@@ -6263,29 +6293,23 @@
   function warEvent(e) {
     if (!run) return;
     var near, d;
+    /* 17z33 (Isaac): what you're told about the war is only what touches your side (war-ui.js);
+     * the bursts and banners on the ground are for anyone who's there to see them */
+    if (D.warUi && D.warUi.onEvent) D.warUi.onEvent(e);
     if (e.type === "war.flip") {
       /* a guest's world learns it from the snapshot's territory too; this keeps it prompt */
       if (followsHost() && D.world && D.world.setOwner) D.world.setOwner(e.cx, e.cy, e.to);
       d = Math.sqrt((e.x - run.x) * (e.x - run.x) + (e.y - run.y) * (e.y - run.y));
       near = d < 1400;
       if (near) burst(e.x, e.y, warColor(e.to), 10, 160);
-      if (near && run.time - warToastT > 30) {
-        warToastT = run.time;
-        showNoticeToast(biomeName(e.to) + " is pushing into " + biomeName(e.from), "is-season is-war");
-      }
       return;
     }
     if (e.type === "war.skirmish") {
       addFloat(e.x, e.y - 20, biomeName(e.a) + " vs " + biomeName(e.b), "#ffd27a");
-      if (D.minimap && D.minimap.mark) {
-        var mk = "war-" + e.x + "," + e.y;
-        D.minimap.mark(mk, { x: e.x, y: e.y, color: "#ffb040" });
-        setTimeout(function () { if (D.minimap) D.minimap.unmark(mk); }, 40000);
-      }
+      if (e.ax != null) { battles.push({ side: e.a, x: e.ax, y: e.ay, t: run.time }, { side: e.b, x: e.bx, y: e.by, t: run.time }); if (battles.length > 24) battles.splice(0, battles.length - 24); }
       return;
     }
     if (e.type === "war.lord") {
-      showNoticeToast(biomeName(e.side) + "'s lord has fallen. Its borders are caving in", "is-season is-war");
       burst(e.x, e.y, warColor(e.side), 24, 260);
     }
   }
@@ -6504,8 +6528,14 @@
       ctx.restore();
     }
   }
+  /* 17z33 (Isaac): every revive prompt names the button: "Hold E to revive Deke", "Hold Y ..." on a controller,
+   * and on a touch screen the on-screen revive button */
+  function holdReviveTxt(who) {
+    var g = D.input && D.input.glyph ? D.input.glyph("interact") : "E";
+    return (g ? "Hold " + g + " to revive" : "Hold the revive button to revive") + (who ? " " + who : "");
+  }
   function drawDownTimers() {
-    var i, o, x, y, left, full, T = D.DOWN_TIMER || { first: 15, more: 20 }, frac, lab, w;
+    var i, o, x, y, left, full, T = D.DOWN_TIMER || { first: 45, more: 20 }, frac, lab, w;
     for (i = 0; i < (run.others || []).length; i++) {
       o = run.others[i];
       if (!o.downed || o.downLeft == null) continue;
@@ -6513,12 +6543,12 @@
       x = Math.round(o.mx); y = Math.round(o.my - 58);
       ctx.save();
       ctx.lineWidth = 5; ctx.strokeStyle = "rgba(8,10,24,0.85)"; ctx.beginPath(); ctx.arc(x, y, 17, 0, Math.PI * 2); ctx.stroke();
-      ctx.lineWidth = 4; ctx.strokeStyle = left <= 5 ? "#ff6a5a" : "#7cf0c0"; ctx.beginPath(); ctx.arc(x, y, 17, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac); ctx.stroke();
+      ctx.lineWidth = 4; ctx.strokeStyle = o.beingRevived ? "#ffe08a" : (left <= 5 ? "#ff6a5a" : "#7cf0c0"); ctx.beginPath(); ctx.arc(x, y, 17, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * frac); ctx.stroke();
       ctx.fillStyle = "rgba(8,10,24,0.8)"; ctx.beginPath(); ctx.arc(x, y, 14, 0, Math.PI * 2); ctx.fill();
       ctx.font = "bold 15px Trebuchet MS, sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
       ctx.fillStyle = left <= 5 ? "#ffb0a8" : "#ffffff"; ctx.fillText(String(Math.ceil(left)), x, y + 1);
       ctx.textBaseline = "alphabetic"; ctx.font = "bold 12px Trebuchet MS, sans-serif";
-      lab = (D.input && D.input.prompt ? D.input.prompt("interact", "Hold") : "Hold E") + " here to revive";
+      lab = o.beingRevived ? "Reviving... timer paused" : holdReviveTxt();
       w = ctx.measureText(lab).width + 12;
       ctx.fillStyle = "rgba(8,10,24,0.8)"; ctx.fillRect(Math.round(x - w / 2), y + 22, Math.round(w), 17);
       ctx.fillStyle = "#b8ffe0"; ctx.fillText(lab, x, y + 35);
@@ -6539,6 +6569,17 @@
       ctx.lineWidth = 3; ctx.strokeStyle = "rgba(8,10,24,0.85)"; ctx.strokeText(t.label, Math.round(t.x), ly + 12);
       ctx.fillStyle = t.col; ctx.fillText(t.label, Math.round(t.x), ly + 12);
     }
+    ctx.restore();
+  }
+  /* 17z33: a war captain (warplay-sim.js): its side's standard on its back, and its rank over its head */
+  function drawCaptain(en) {
+    var side = en.war || en.fac, col = warColor(side), sh = D.stageHeight ? D.stageHeight(en.type) : (en.radius || 12) * 2.6, f = en.facing < 0 ? 1 : -1;
+    ctx.save();
+    drawStandard(en.x + f * (en.radius || 12) * 0.7, en.y - sh * 0.25, col, run.time, en._id || 0, en.capt === 2);
+    var lord = en.capt === 2, txt = biomeName(side) + (lord ? " Warlord" : " Captain"), y = Math.round(en.y - sh * 0.78 - 14);
+    ctx.font = "bold " + (lord ? 15 : 11) + "px Trebuchet MS, sans-serif"; ctx.textAlign = "center"; ctx.lineWidth = 4;
+    ctx.strokeStyle = "rgba(8,8,16,0.92)"; ctx.fillStyle = col;
+    ctx.strokeText("\u2691 " + txt, en.x, y); ctx.fillText("\u2691 " + txt, en.x, y);
     ctx.restore();
   }
   /* ---------- nemeses (nemesis-sim.js) ---------- */
@@ -6716,7 +6757,10 @@
   }
 
   /* ---------- Faction trust (Nov 20, faction-sim.js) ---------- */
-  function trustsFac(fac) { return !!(run && run.trust && D.FACTIONS && (run.trust[fac] || 0) >= D.FACTIONS.trusted); }
+  function trustsFac(fac) {
+    if (run && fac && run.turf && run.turf.side === fac && !run.turf.free) return true;   /* 17z33: your side is at peace with you from the start */
+    return !!(run && run.trust && D.FACTIONS && (run.trust[fac] || 0) >= D.FACTIONS.trusted);
+  }
   /* ---- what the biomes say (Nov 21): tiny speech bubbles, one at a time ---- */
   var SAY = {
     warm: ["Thanks, friend!", "You're alright!", "Keep it up!", "Nice one!"],
@@ -6879,6 +6923,72 @@
    * across, in its colour, brighter and denser as it gains ground, with sparks on it. It used to be
    * a soft glow twice the size of every contested cell; a few dozen of those piled up into a fog
    * that washed out the screen whenever the biomes fought near you. */
+  /* 17z33 (Isaac: the war should be visible on the ground): a standard planted for each side where a border
+   * battle forms up, for as long as the battle lasts. A pole, a swallow-tailed flag in the biome's colour
+   * with its rune, rippling. */
+  function drawStandard(x, y, col, t, seed, big) {
+    /* chunky pixels like the sprites: u px a block. A pole with a gold cap, a swallow-tailed flag 6 blocks
+     * long rippling in the wind, a white rune, and a shadow at its foot */
+    var u = big ? 4 : 3, poleH = (big ? 15 : 12) * u, fx = Math.round(x), top = Math.round(y - poleH), j, r, wave, rows, tail, dk = "rgba(0,0,0,0.3)";
+    ctx.globalAlpha = 0.4; ctx.fillStyle = "#000000"; ctx.fillRect(fx - 3 * u, Math.round(y) - u, 7 * u, 2 * u);
+    ctx.globalAlpha = 1; ctx.fillStyle = "#1a120a"; ctx.fillRect(fx - 1, top - 1, u + 2, poleH + 2);
+    ctx.fillStyle = "#6a4a2a"; ctx.fillRect(fx, top, u, poleH);
+    ctx.fillStyle = "#ffd23a"; ctx.fillRect(fx - u, top - u, 3 * u, u);
+    for (j = 0; j < 6; j++) {
+      wave = Math.round(Math.sin(t * 4.5 + seed + j * 0.7) * (j / 5) * u * 0.9);
+      tail = j >= 4 ? 1 : 0;                                     /* the swallow-tail notch at the end */
+      rows = 4;
+      for (r = 0; r < rows; r++) {
+        if (tail && (r === 1 || r === 2) && j === 5) continue;
+        ctx.fillStyle = "#1a120a"; ctx.fillRect(fx + u + j * u - 1, top + u + r * u + wave - 1, u + 2, u + 2);
+      }
+      for (r = 0; r < rows; r++) {
+        if (tail && (r === 1 || r === 2) && j === 5) continue;
+        ctx.fillStyle = r === rows - 1 ? dk : col; ctx.fillRect(fx + u + j * u, top + u + r * u + wave, u, u);
+        if (r === rows - 1) { ctx.fillStyle = col; ctx.globalAlpha = 0.75; ctx.fillRect(fx + u + j * u, top + u + r * u + wave, u, u); ctx.globalAlpha = 1; }
+      }
+    }
+    wave = Math.round(Math.sin(t * 4.5 + seed + 1.4) * 0.3 * u);
+    ctx.fillStyle = "#ffffff"; ctx.fillRect(fx + 3 * u, top + 2 * u + wave, u, u); ctx.fillRect(fx + 2 * u, top + 2 * u + wave, u, Math.max(1, u - 1));
+  }
+  function drawWarGround() {
+    if (!run || !D.world || !D.world.TERR) return;
+    var T = (D.sprites && D.sprites.TILE) || 48, span = D.world.TERR * T, cs = camSpan(), i, f, x, y, k, NB = [[1, 0], [-1, 0], [0, 1], [0, -1]], ex, ey, t = run.time, j, horiz, def, b, a, age;
+    ctx.save();
+    /* trampled, churned ground along each contested edge: dark scuffs both sides of the line */
+    for (i = 0; fronts && i < fronts.length; i++) {
+      f = fronts[i]; x = (f[0] + 0.5) * span; y = (f[1] + 0.5) * span;
+      if (Math.abs(x - camX) > cs.w / 2 + span || Math.abs(y - camY) > cs.h / 2 + span) continue;
+      a = f[3] / 100; def = D.world.cellOwner(f[0], f[1]);
+      for (k = 0; k < 4; k++) {
+        if (D.world.cellOwner(f[0] + NB[k][0], f[1] + NB[k][1]) !== f[2]) continue;
+        ex = x + NB[k][0] * span * 0.5; ey = y + NB[k][1] * span * 0.5; horiz = NB[k][1] !== 0;
+        /* churned earth: dark blotches and hoof-and-claw scuffs in a band either side of the line */
+        for (j = 0; j < 22; j++) {
+          var al = (ph(j * 3 + f[0], f[1] * 7 + k) - 0.5) * span * 0.95, off = (ph(f[0] + j, k * 11 + f[1]) - 0.5) * 110, bw = 12 + Math.round(ph(j, k) * 16), bh = 6 + Math.round(ph(k, j) * 6);
+          ctx.globalAlpha = 0.22 + 0.22 * a; ctx.fillStyle = j % 3 ? "#2a1c12" : "#4a3420";
+          ctx.fillRect(Math.round((horiz ? ex + al : ex + off) - bw / 2), Math.round((horiz ? ey + off : ey + al) - bh / 2), bw, bh);
+        }
+        /* the two sides' standards facing off across the line, once the push is real */
+        if (a >= 0.3) {
+          for (j = 0; j < 2; j++) {
+            var sl = (j ? 0.25 : -0.25) + (ph(f[0] + j, f[1] + k) - 0.5) * 0.15;
+            var mx2 = horiz ? ex + sl * span : ex, my2 = horiz ? ey : ey + sl * span;
+            drawStandard(mx2 + NB[k][0] * 52, my2 + NB[k][1] * 44 + 20, warColor(f[2]), t, f[0] + k + j, false);
+            drawStandard(mx2 - NB[k][0] * 52, my2 - NB[k][1] * 44 + 20, warColor(def), t, f[1] + k * 3 + j, false);
+          }
+        }
+      }
+    }
+    /* each side's standard where a battle formed up, for the length of the fight */
+    for (i = battles.length - 1; i >= 0; i--) {
+      b = battles[i]; age = t - b.t;
+      if (age > (b.life || 50) || age < -1) { battles.splice(i, 1); continue; }
+      if (Math.abs(b.x - camX) > cs.w / 2 + 80 || Math.abs(b.y - camY) > cs.h / 2 + 80) continue;
+      drawStandard(b.x, b.y, warColor(b.side), t, i * 1.7, true);
+    }
+    ctx.restore();
+  }
   function drawFronts() {
     if (!fronts || !fronts.length || !D.world || !D.world.TERR) return;
     var T = (D.sprites && D.sprites.TILE) || 48, span = D.world.TERR * T, cs = camSpan(), i, f, x, y, k, a, c, NB = [[1, 0], [-1, 0], [0, 1], [0, -1]], ex, ey, t = run.time, j, n, step, along, px, py, horiz, on;
@@ -7247,7 +7357,7 @@
       drawWaterFx();
       drawPuddles();
       drawNests();
-      drawFronts();
+      drawWarGround(); drawFronts();
       drawThinIce();
       drawPrints();
       drawScorch();
@@ -7270,8 +7380,15 @@
     }
   }
 
+  var gameHidden = false;
   function draw() {
     if (!ctx) return;
+    /* 17z33 (Isaac: setup screen at 7 fps): on the menus the title scene covers the whole screen, but the
+     * game canvas under it was still painting a full-screen sky and vignette every frame, which a laptop
+     * graphics chip pays for twice. Skip it and hide the canvas until the menus are gone. */
+    var covered = !!(D.titleScene && D.titleScene.covering && D.titleScene.covering());
+    if (covered !== gameHidden && canvas) { gameHidden = covered; canvas.style.visibility = covered ? "hidden" : ""; }
+    if (covered) return;
     var glr = D.gl && D.gl.renderer;
     var sx = 0, sy = 0;
     if (run && shake > 0 && !reducedFx) {
@@ -7576,6 +7693,7 @@
           if (bubble && bubble.id === en._id) bubble.en = en;     /* drawn in the late pass, over everything */
           if (en.alv > 1) drawAllyLevel(en);
           if (en.nem) drawNemesis(en);
+          if (en.capt) drawCaptain(en);
           /* dust where feet land: every step for bosses, now and then for the pack */
           if (D.attackFx && D.sprites.footfall && !(D.ENEMIES[en.type] && D.ENEMIES[en.type].fly) && (bigMul > 1 || en._id % 3 === 0) &&
               D.sprites.footfall(en.type, run.time, frameStep, en._id)) D.attackFx.dust(en.x, en.y + 2, bigMul > 1);
@@ -7905,6 +8023,7 @@
       var netRev = online() && online().reviveUi && online().reviveUi();
       if (netRev) { eligible = true; text = netRev.text; progress = netRev.progress; }
     }
+    if (/^Hold to revive/.test(text)) text = holdReviveTxt(text.replace(/^Hold to revive\s*/, ""));
     if (D.input && D.input.setReviveHoldEligible) D.input.setReviveHoldEligible(eligible);
     if (prompt) {
       prompt.hidden = !eligible;
@@ -8172,18 +8291,24 @@
     MINI.matCount += 1;
     return v;
   }
+  /* 17z33 (perf): the patch is built MINI_PAD tiles bigger all round and kept until you've walked that far
+   * (it was rebuilt, ~2,800 tile lookups, every time you crossed one tile). Returns the canvas; MINI.tCx/tCy
+   * is the tile at its centre */
+  var MINI_PAD = 10, miniHex = {};
+  function hex3(h) { var v = miniHex[h]; if (!v) v = miniHex[h] = [parseInt(h.substr(1, 2), 16), parseInt(h.substr(3, 2), 16), parseInt(h.substr(5, 2), 16)]; return v; }
   function miniTerrain(ctrTx, ctrTy, halfTiles, season) {
-    var key = ctrTx + "," + ctrTy;
     var tv = D.world.territoryVersion ? D.world.territoryVersion() : 0;
-    if (MINI.terrain && MINI.tCenter === key && MINI.tSeason === season && MINI.tTerr === tv) return MINI.terrain;
-    MINI.tTerr = tv;
+    if (MINI.terrain && MINI.tSeason === season && MINI.tTerr === tv && MINI.tHalf === halfTiles &&
+        Math.abs(ctrTx - MINI.tCx) <= MINI_PAD && Math.abs(ctrTy - MINI.tCy) <= MINI_PAD) return MINI.terrain;
+    MINI.tTerr = tv; MINI.tHalf = halfTiles; MINI.tCx = ctrTx; MINI.tCy = ctrTy;
+    halfTiles += MINI_PAD;
     var size = halfTiles * 2 + 1;
     var c = MINI.terrain || document.createElement("canvas");
     if (c.width !== size) { c.width = size; c.height = size; }
     var g = c.getContext("2d");
     var img = g.createImageData(size, size);
     var pal = MINI_GROUND[season] || MINI_GROUND.spring;
-    var rgb = pal.map(function (h) { return [parseInt(h.substr(1, 2), 16), parseInt(h.substr(3, 2), 16), parseInt(h.substr(5, 2), 16)]; });
+    var rgb = pal.map(hex3);
     var x, y, m, col, i, bid, bcol, BD = D.biomes && D.biomes.DEFS;
     for (y = 0; y < size; y++) {
       for (x = 0; x < size; x++) {
@@ -8193,7 +8318,7 @@
         bid = D.world.biomeIdAt ? D.world.biomeIdAt(ctrTx - halfTiles + x, ctrTy - halfTiles + y) : "plains";
         if (bid !== "plains" && BD && BD[bid] && !(BD[bid].seasonal && season === "winter")) {
           bcol = BD[bid].mini[m] || BD[bid].mini[0];
-          col = [parseInt(bcol.substr(1, 2), 16), parseInt(bcol.substr(3, 2), 16), parseInt(bcol.substr(5, 2), 16)];
+          col = hex3(bcol);
         }
         i = (y * size + x) * 4;
         img.data[i] = col[0]; img.data[i + 1] = col[1]; img.data[i + 2] = col[2]; img.data[i + 3] = 255;
@@ -8201,7 +8326,6 @@
     }
     g.putImageData(img, 0, 0);
     MINI.terrain = c;
-    MINI.tCenter = key;
     MINI.tSeason = season;
     return c;
   }
@@ -8223,9 +8347,9 @@
     var halfTiles = Math.ceil(R / TILE) + 1;
     var ctrTx = Math.floor(ox / TILE), ctrTy = Math.floor(oy / TILE);
     var terr = miniTerrain(ctrTx, ctrTy, halfTiles, season);
-    var tpx = TILE * k;
-    var tx0 = cxm + ((ctrTx - halfTiles) * TILE - ox) * k;
-    var ty0 = cym + ((ctrTy - halfTiles) * TILE - oy) * k;
+    var tpx = TILE * k, th = halfTiles + MINI_PAD;
+    var tx0 = cxm + ((MINI.tCx - th) * TILE - ox) * k;
+    var ty0 = cym + ((MINI.tCy - th) * TILE - oy) * k;
     g.globalAlpha = 0.9;
     g.drawImage(terr, Math.round(tx0), Math.round(ty0), Math.round(terr.width * tpx), Math.round(terr.height * tpx));
     g.globalAlpha = 1;
@@ -8493,14 +8617,23 @@
     }
     var tier = D.happinessTier(run.happiness);
     var bonus = [];
+    if (missionAuth && D.carePenalty) {
+      /* 17z33: the world logic applies only the hunger / misery penalty (data.js carePenalty), so show exactly that */
+      var cp = isEggForm(run.form) ? null : D.carePenalty(run.fullness, run.happiness);
+      if (cp && cp.speed < 0.995) bonus.push("SPD " + Math.round((cp.speed - 1) * 100) + "%");
+      if (cp && cp.rate < 0.995) bonus.push("ATK SPD " + Math.round((cp.rate - 1) * 100) + "%");
+      if (cp && cp.damage < 0.995) bonus.push("DMG " + Math.round((cp.damage - 1) * 100) + "%");
+      if (cp && cp.hunger > 0) bonus.push(run.fullness <= (D.CARE.starveAt || 10) ? "(starving)" : "(hungry)");
+    } else {
     if (tier.fireRate > 1) bonus.push("ATK SPD +" + Math.round((tier.fireRate - 1) * 100) + "%");
     if (tier.extraShots) bonus.push("+" + tier.extraShots + " shot");
     if (tier.damage > 1) bonus.push("DMG +" + Math.round((tier.damage - 1) * 100) + "%");
     if (tier.fireRate < 1) bonus.push("ATK SPD " + Math.round((tier.fireRate - 1) * 100) + "%");
     if (tier.damage < 1) bonus.push("DMG " + Math.round((tier.damage - 1) * 100) + "%");
+    }
     var ngl = neglectState();
     /* Hungry/Starving must not appear on the combat HUD — hunger has no battle penalty. */
-    var tags = ngl.tags.filter(function (tag) { return tag !== "Starving" && tag !== "Hungry"; });
+    var tags = ngl.tags.filter(function (tag) { return tag !== "Starving" && tag !== "Hungry" && tag !== tier.name; });
     if (run.desperation && run.faint <= 0) tags.push("Desperation");
     if (run.atkBoost > 0) tags.push("Power +" + Math.round(run.atkBoost) + "s");
     el.moodStrip.dataset.tier = tier.id;
@@ -9317,6 +9450,11 @@
     if (D.worldEvents) D.worldEvents.tick(dt);
     if (D.modesUi) D.modesUi.tick(dt);
     if (D.inventoryUi) D.inventoryUi.tick();
+    if (D.warUi) D.warUi.tick(dt);
+    /* 17z33: the farm's yard, painted ahead of time: only once the run has settled (not on top of its
+     * start-up loading), 2 ms on a frame with time to spare; a machine that never has one still gets it done,
+     * 1 ms a frame, so walking in never paints the whole yard at once */
+    if (state === "playing" && D.farm && D.farm.prewarm && run && (run.time || 0) > 8 && (dt < 0.02 || run.time > 25)) D.farm.prewarm(dt < 0.02 ? 2 : 1);
     if (D.farmTrain) D.farmTrain.tick();
     if (D.chat) D.chat.tick(dt);
     if (state === "playing" && run) forecastTick();
@@ -9941,6 +10079,9 @@
     if ($("btn-bank-release-no")) $("btn-bank-release-no").addEventListener("click", function () { bankConfirming = false; renderBank(); });
     if ($("btn-shop-close")) $("btn-shop-close").addEventListener("click", function () { closeShop(); });
     if ($("btn-capture")) $("btn-capture").addEventListener("click", function () { if (state === "playing") tryCapture(); });
+    /* 17z33: the war map, from the pause menu (it opens over the game, which carries on) or the side meter */
+    if ($("btn-warmap")) $("btn-warmap").addEventListener("click", function () { if (state === "paused" && $("btn-resume")) $("btn-resume").click(); if (D.warUi) D.warUi.toggle(true); });
+    if ($("hud-side")) { $("hud-side").style.cursor = "pointer"; $("hud-side").addEventListener("click", function () { if (D.warUi) D.warUi.toggle(); }); }
     if ($("btn-tamer-start")) {
       $("btn-tamer-start").addEventListener("click", function () { confirmTamerAndStart(); });
     }
@@ -10112,6 +10253,8 @@
     isDebug: function () { return debug; }
   };
   D.getRun = function () { return run; };
+  /* 17z33: the war map and war alerts (war-ui.js) read the fronts and beaten lords the host sends */
+  D.warHud = { battles: function () { return battles; }, fronts: function () { return fronts; }, lordsDown: function () { return lordsDown; }, toast: function (t, c) { showNoticeToast(t, c); }, name: biomeName, color: warColor };
   if (D.hitFx) D.hitFx.attach({ particle: addParticle, reduced: function () { return reducedFx; } });
   /* for the profile card */
   D.setTamer = function (id) { if (isKnownTamer(id)) selectedTamer = id; };

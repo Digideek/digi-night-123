@@ -1,5 +1,5 @@
 /* node scripts/down-timer-test.js : Survival, Open World (17z33, Isaac). Alone, one death ends the run. With friends
- * you go down on a timer (15 s, then 20 s longer each time); a friend who reaches you revives you where you fell, Digimon
+ * you go down on a timer (45 s, then 20 s longer each time; you can opt out and respawn at once); a friend who reaches you revives you where you fell, Digimon
  * and all; if the timer runs out you start over as a fresh egg; everyone down ends the run. Story still respawns at once. */
 const path = require("path"), root = path.join(__dirname, "..");
 global.window = global;
@@ -56,6 +56,29 @@ ok(Math.abs(a.downLeft - T.first) < 1e-9, "each tamer counts their own falls (a'
 b.hatchLeft = 0; b.form = "agumon";
 w.fall(b);
 ok(w.sim.runOver, "both down at once: the run is over");
+
+/* 17z33 (Isaac): while a friend holds the revive on you, your timer stands still */
+w = world("open", ["a", "b"]);
+w.fall(w.P[1]); w.step(sec(1));
+const l0 = w.P[1].downLeft;
+w.step(sec(2), "a");
+ok(w.P[1].downed && Math.abs(w.P[1].downLeft - l0) < 0.05 && w.P[1].beingRevived, "a friend holding E on you: the timer is paused (" + w.P[1].downLeft.toFixed(1) + " s, still)");
+w.step(sec(2));
+ok(w.P[1].downed && w.P[1].downLeft < l0 - 1.5 && !w.P[1].beingRevived, "they let go before it finished: the timer runs again (" + w.P[1].downLeft.toFixed(1) + " s)");
+const snapHas = JSON.stringify(w.sim.snapshot ? w.sim.snapshot() : {}).indexOf('"rvd"') >= 0;
+ok(snapHas, "the paused state goes out in the snapshot, so the downed player sees it");
+
+/* opting out: respawn as a fresh egg now instead of waiting */
+ok(T.first === 45, "the first revive window is 45 s");
+w = world("open", ["a", "b"]);
+w.fall(w.P[1]); w.step(sec(1));
+let r = w.A.act({ type: "down.giveup", id: "b" });
+ok(r && r.ok && !w.P[1].downed && w.P[1].downLeft == null && w.P[1].respawns === 1 && w.P[1].level === 1 && !w.sim.runOver, "a downed tamer opts out: straight back as a fresh egg near the start, run goes on");
+r = w.A.act({ type: "down.giveup", id: "a" });
+ok(r && !r.ok && !w.P[0].downed && w.P[0].respawns == null, "a tamer who isn't down can't use it");
+w = world("survival", ["a", "b"]); w.fall(w.P[1]);
+r = w.A.act({ type: "down.giveup", id: "b" });
+ok(r && !r.ok && w.P[1].downed, "One Life (no timer): no opting out, it waits for a friend");
 
 /* Story still respawns at once; One Life online still has no timer */
 w = world("story", ["a", "b"]); w.fall(w.P[1]);

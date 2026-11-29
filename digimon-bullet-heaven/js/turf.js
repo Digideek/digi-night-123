@@ -115,7 +115,7 @@
     if (D.simAct) D.simAct({ type: "side.pick", side: side });       /* the simulation keeps trust to this one biome */
     adopt(t, side, c);
     if (D.profile && D.profile.award && !t.pledged) { t.pledged = true; D.profile.award("side"); }
-    toast("You're with " + bname(side) + "! It holds " + Math.round(t.start * 100) + "% of the land round the start. Get it to " + Math.round(TURF.win * 100) + "%: hunt its enemies at the front and take down rival lords. Only your side will befriend you.");
+    toast("You're with " + bname(side) + "! It holds " + Math.round(t.start * 100) + "% of the land round the start. Get it to " + Math.round(TURF.win * 100) + "%: hunt its enemies at the front and take down rival lords. Its Digimon leave you alone now, and your attacks pass through them.");
     paintMeter(true);
     sound("ui");
   }
@@ -132,7 +132,7 @@
       adopt(t, e.side, census());
       t.asked = true; hideCard();
       if (D.profile && D.profile.award && !t.pledged) { t.pledged = true; D.profile.award("side"); }
-      toast("You won " + bname(e.side) + " over! It trusts you now, so it's your side. The other biomes that were warming to you went back to neutral. Pause > Your side to switch.");
+      toast("You won " + bname(e.side) + " over! It's your side now: its Digimon leave you alone, and your attacks pass through them. The other biomes that were warming to you went back to neutral. Pause > Your side to switch.");
       paintMeter(true);
     }
   }

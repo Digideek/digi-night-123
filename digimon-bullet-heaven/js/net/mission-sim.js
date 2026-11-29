@@ -666,7 +666,7 @@
     var SPD = this.data.SPEEDS || {}, trackSpd = Math.min(SPD.trackMax || 0.6, ((p.trainStats && p.trainStats.agility) || 0) * (SPD.trackPer || 0.005));
     var boots = Math.min((SPD.boots && SPD.boots.max) || 5, (p.shopBought && p.shopBought.sprintBoots) || 0);
     key += "k" + Math.round(trackSpd * 1000) + "b" + boots;
-    key += "v" + PV.key + "B" + BP + (VB ? "g" + VB.key : "") + (p.starving ? "h" : "") + (p.shiny ? "S" + (p.shinyBoost || 0) : "");
+    key += "v" + PV.key + "B" + BP + (VB ? "g" + VB.key : "") + (this.data.carePenalty && !this._isEgg(p.form) ? "c" + this.data.carePenalty(p.fullness, p.happiness).key : "") + (p.shiny ? "S" + (p.shinyBoost || 0) : "");
     if (p._statsKey === key && p.stats) return p.stats;
     s = { speedMul: 1, magnetMul: 1, maxHpMul: 1, damageMul: 1, cooldownMul: 1, monSpeedMul: 1 };
     for (id in lv) if (defs[id] && defs[id].apply) for (i = 0; i < lv[id]; i++) defs[id].apply(s, i + 1);
@@ -683,7 +683,9 @@
     s.damageMul *= LB.dmg * BP; s.magnetMul *= LB.magnet * GR.magnet;
     s.monSpeedMul *= LB.speed;
     if (p.shiny && p.shinyBoost) { var sb = 1 + p.shinyBoost; s.damageMul *= sb; s.monSpeedMul *= sb; s.cooldownMul /= sb; }   /* 17z33: a shiny is a little stronger in everything */
-    if (p.starving) { var CR = this._care(); s.monSpeedMul *= CR.starveSpeed || 0.8; s.damageMul *= CR.starveDamage || 0.85; }   /* 17z33: starving */
+    /* 17z33 (Isaac): hunger and misery slow the partner and weaken its attacks a little at a time, down to a floor
+     * (data.js carePenalty). They never cost health, so nobody starves or sulks to death. An egg isn't affected. */
+    if (this.data.carePenalty && !this._isEgg(p.form)) { var CP = this.data.carePenalty(p.fullness, p.happiness); s.monSpeedMul *= CP.speed; s.damageMul *= CP.damage; s.cooldownMul /= CP.rate; s.care = CP; }
     /* 17z33: three speeds. Attack speed is AGI (ro-stats.js); the partner's run speed grows with the running
      * track's Agility training; the tamer's own speed is Sprint Boots. The partner always keeps ahead of the
      * tamer (_movePartner). */
@@ -2049,6 +2051,8 @@
     if (e.st && e.st.curse && this.data.STATUS) dmg *= this.data.STATUS.dark.taken;
     if (stEl) { stKnock = this._applyElement(e, stEl, dmg, owner); this._maybePatch(e.x, e.y, stEl, dmg, owner, wid); }
     if (e.vsBoss && atk && atk.id != null && this._vsBossHit) this._vsBossHit(e, this.player(atk.id), Math.min(dmg, Math.max(0, e.hp)));   /* Versus: who hurt the mini boss */
+    if (this._warDmgMul && owner) dmg *= this._warDmgMul(owner, e);   /* 17z33: a war Captain hits its side's enemies harder */
+    if (e.finale && this._finaleHit) this._finaleHit(e, owner);        /* who fought the Last Stand's Warlord */
     e.hp -= dmg;
     e.flash = 0.1;
     this._knockback(e, kbX, kbY, (knock || 0) * stKnock, this._knockStageMul(owner));
@@ -2062,7 +2066,7 @@
   };
 
   MissionSim.prototype._killEnemy = function (e, owner) {
-    if (this._warLossOf) this._warLossOf(e);                          /* its biome feels the loss at the front */
+    if (this._warLossOf) this._warLossOf(e, owner);                   /* its biome feels the loss at the front */
     if (this._nestLoss) this._nestLoss(e);                            /* and its nest is one fewer */
     if (e.wev && this._wevDown) this._wevDown(e, owner);               /* a world event's boss is down (event-sim.js) */
     /* the rival's kills are its own: its XP, nothing dropped for you */
@@ -2120,6 +2124,8 @@
       this._spawnOrb("bits", e.x, e.y + 10, LD.bits || 60);
       this.emit({ type: "lord.down", id: p ? p.id : null, enemyType: e.type, biome: e.lairBiome, x: e.x, y: e.y });
     }
+    if (p && this._warKill && !(owner && owner.wild)) this._warKill(p, e);      /* 17z33: war merit, your land's pay, orders (warplay-sim.js) */
+    if (e.lord && this._warLordDown) this._warLordDown(e);
     if (e.spireGroup && this._spireKill) this._spireKill(e);           /* all a spire let out beaten: a chest (spire-sim.js) */
     if (e.spire) {
       /* the thing from the spire pays a little extra */
@@ -2809,6 +2815,7 @@
   };
 
   MissionSim.prototype._updateEnemies = function (dt) {
+    this._ffBudget = 2;
     var i, e, def, wave, spd, n, dmg, p, ci, cm, closest, ax, ay, tDist, mDist;
     wave = this._wave(this.time);
     var frozen = this.enemyFreeze > 0;
@@ -2946,15 +2953,34 @@
       else if (e.foeT > 0 && this._wildFoe) bite = this._wildFoe(e, dt);
       else if (e.war && this._warAct) { bite = this._warAct(e, closest, dt); if (e.dead) continue; }
       else if (e.siege && this._siegeAct) bite = this._siegeAct(e, closest, dt, ax, ay);   /* Night Siege: the eggs, unless you're near */
-      if (bite) { milling = false; idle = !!bite.idle; ax = bite.x; ay = bite.y; tKey = null; }
+      if (bite) {
+        milling = false; idle = !!bite.idle; ax = bite.x; ay = bite.y;
+        /* 17z33 (Isaac: nemeses and infected Digimon piled up against water): a hunter that picks its own
+         * target used to walk at it in a straight line with no path-finding. It now shares a path map with
+         * whoever else is after the same spot (a few tiles' grid, so a crowd shares one) */
+        var bT = this._tileSize() || 48;
+        tKey = "bt" + Math.floor(ax / (bT * 3)) + "," + Math.floor(ay / (bT * 3));
+      }
       /* Enemies obey the terrain like the tamer does: they walk around
        * cliffs (flow field when the straight line is blocked). */
       n = idle ? { x: 0, y: 0 } : (milling ? norm(ax - e.x, ay - e.y) : this._steer(e, ax, ay, tKey, dt));
+      /* 17z33: pressed against water or a cliff for a while and getting nowhere: back off and walk somewhere
+       * open for a few seconds instead of piling up on the shore */
+      if (e.unT > 0 && !idle) {
+        e.unT -= dt;
+        if (!this._stepClear(e, e.unDir)) e.unDir = this._openDir(e, null);
+        if (e.unDir) n = e.unDir;
+      }
       /* A freshly hit enemy is shoved back and briefly stops advancing. */
       if (e.kbStun > 0) e.kbStun -= dt;
       else if (!idle) {
         var mv = this._slide(e.x, e.y, n.x * spd * dt, n.y * spd * dt, this._navRad(e), this._crossOf(e.type)), ex0 = e.x, ey0 = e.y;
         e.x = mv.x; e.y = mv.y;
+        if (!milling && !(e.unT > 0) && spd > 1) {
+          var moved = Math.sqrt((e.x - ex0) * (e.x - ex0) + (e.y - ey0) * (e.y - ey0));
+          e.stk = moved < spd * dt * 0.25 ? (e.stk || 0) + dt : Math.max(0, (e.stk || 0) - dt * 2);
+          if (e.stk > 2) { e.stk = 0; e.unT = 2.5 + this.rng() * 2; e.unDir = this._openDir(e, n); e.skSide = -(e.skSide || 1); }
+        }
         if (e.siege && this._siegeBlock) this._siegeBlock(e, ex0, ey0);      /* a standing fence stops it (siege-sim.js) */
       }
       if (e.kvx || e.kvy) {
@@ -3079,7 +3105,16 @@
     var f = nav.fields[key];
     if (f && f.tx === tx && f.ty === ty && this.time - f.at < 1.5) return f;
     if (f && this.time - f.at < 0.3) return f;
-    if (!f) f = nav.fields[key] = { d: new Int16Array(W * W), q: new Int32Array(W * W) };
+    /* 17z33: only a few path maps are worked out a tick (a crowd of hunters all needing one at once made a
+     * 40 ms hitch on the host); the rest keep the map they had, or follow the shore, until next tick */
+    if (this._ffBudget != null) { if (this._ffBudget <= 0) return f && f.R ? f : null; this._ffBudget--; }
+    if (!f) {
+      /* 17z33: hunters now ask for path maps too; keep the most recently used few dozen, drop the oldest */
+      var fk, oldK = null, oldAt = 1e18, nF = 0;
+      for (fk in nav.fields) { nF++; if (nav.fields[fk].at < oldAt) { oldAt = nav.fields[fk].at; oldK = fk; } }
+      if (nF >= 48 && oldK) delete nav.fields[oldK];
+      f = nav.fields[key] = { d: new Int16Array(W * W), q: new Int32Array(W * W) };
+    }
     f.tx = tx; f.ty = ty; f.at = this.time; f.R = R; f.W = W;
     var d = f.d, q = f.q, head = 0, tail = 0, i, c, cx, cy, nx, ny, k, nd;
     for (i = 0; i < d.length; i++) d[i] = -1;
@@ -3126,16 +3161,24 @@
   MissionSim.prototype._steer = function (e, ax, ay, key, dt) {
     var direct = norm(ax - e.x, ay - e.y), cross = this._crossOf(e.type);
     if (!key || !this._navReady()) return direct;
+    /* 17z33: a crowd that starts hunting together spreads its first look at the ground over a few ticks */
+    if (e.navT == null) { e.navT = ((e._id || 0) % 8) * 0.035; e.navKey = key; e.navDirect = true; return this._skirt(e, direct); }
     e.navT = (e.navT || 0) - dt;
     if (e.navT <= 0 || e.navKey !== key) {
       e.navT = 0.22 + ((e._id || 0) % 7) * 0.02;
       e.navKey = key;
-      e.navDirect = this._lineClear(e.x, e.y, ax, ay, this._navRad(e), cross);
+      /* 17z33: a target past the path map's reach is only checked for the next few tiles (that's all the
+       * straight line decides there), not the whole way: far hunters checked up to 60 points each */
+      var lT = this._navT || 48, ldx = ax - e.x, ldy = ay - e.y, lL = Math.sqrt(ldx * ldx + ldy * ldy), lMax = lT * 20;
+      e.navDirect = lL > lMax ? this._lineClear(e.x, e.y, e.x + ldx / lL * lT * 6, e.y + ldy / lL * lT * 6, this._navRad(e), cross) && this._stepClear(e, { x: ldx / lL, y: ldy / lL })
+        : this._lineClear(e.x, e.y, ax, ay, this._navRad(e), cross);
     }
     if (e.navDirect) return direct;
-    var T = this._navT, f = this._flowField(key, ax, ay, cross), W = f.W, R = f.R;
+    var T = this._navT, f = this._flowField(key, ax, ay, cross);
+    if (!f) return this._skirt(e, direct);
+    var W = f.W, R = f.R;
     var cx = Math.floor(e.x / T) - f.tx + R, cy = Math.floor(e.y / T) - f.ty + R;
-    if (cx < 0 || cy < 0 || cx >= W || cy >= W) return direct;
+    if (cx < 0 || cy < 0 || cx >= W || cy >= W) return this._skirt(e, direct);   /* too far for the map: head that way, round the shore */
     var here = f.d[cy * W + cx], k, nx, ny, v, best = here < 0 ? 32767 : here, bx = 0, by = 0, found = false;
     var DX = [1, -1, 0, 0, 1, 1, -1, -1], DY = [0, 0, 1, -1, 1, -1, 1, -1];
     for (k = 0; k < 8; k++) {
@@ -3146,10 +3189,42 @@
       if (k >= 4 && (f.d[cy * W + nx] < 0 || f.d[ny * W + cx] < 0)) continue;
       if (v < best) { best = v; bx = DX[k]; by = DY[k]; found = true; }
     }
-    if (!found) return direct;
+    if (!found) return this._skirt(e, direct);   /* no way round from here (17z33): follow the shore instead of pushing into it */
     /* aim for the centre of the next tile on the way */
     var gx = (f.tx - R + cx + bx + 0.5) * T, gy = (f.ty - R + cy + by + 0.5) * T;
     return norm(gx - e.x, gy - e.y);
+  };
+
+  /* 17z33: is a short step this way open ground for this Digimon? */
+  MissionSim.prototype._stepClear = function (e, dir) {
+    if (!dir || (!dir.x && !dir.y)) return false;
+    var w = this.data && this.data.world, T = this._navT || this._tileSize() || 48, r = this._navRad(e), a = T * 0.55 + r;
+    if (!w || !w.isRaised) return true;
+    return !w.isRaised(e.x + dir.x * a, e.y + dir.y * a, r, this._crossOf(e.type));
+  };
+  /* Blocked straight ahead: turn along the shore (always the same way for a while, so it follows the edge
+   * round instead of dithering), the smallest turn that is open. Open ahead: straight on. */
+  MissionSim.prototype._skirt = function (e, dir) {
+    if (this._stepClear(e, dir)) return dir;
+    var side = e.skSide || (e.skSide = ((e._id || 0) & 1) ? 1 : -1), k, a, c, sn, d, turns = [0.5, 0.9, 1.3, 1.7, 2.1, 2.6];
+    for (k = 0; k < turns.length; k++) {
+      a = turns[k] * side; c = Math.cos(a); sn = Math.sin(a);
+      d = { x: dir.x * c - dir.y * sn, y: dir.x * sn + dir.y * c };
+      if (this._stepClear(e, d)) return d;
+    }
+    e.skSide = -side;
+    return dir;
+  };
+  /* an open direction to back off in, turned away from where it was trying to go */
+  MissionSim.prototype._openDir = function (e, away) {
+    var k, a, d, best = null, bs = -9, s0 = this.rng() * Math.PI * 2, sc;
+    for (k = 0; k < 12; k++) {
+      a = s0 + k * Math.PI / 6; d = { x: Math.cos(a), y: Math.sin(a) };
+      if (!this._stepClear(e, d)) continue;
+      sc = away ? -(d.x * away.x + d.y * away.y) : 0;
+      if (sc > bs) { bs = sc; best = d; }
+    }
+    return best;
   };
 
   /* Enemies take up space: they shove each other apart instead of
@@ -3739,6 +3814,8 @@
     this._updatePatches(dt);
     this._updatePuddles(dt);
     if (this._updateFactions) this._updateFactions(dt);
+    if (this._updateWarplay) this._updateWarplay(dt);                  /* 17z33: ranks and orders (warplay-sim.js) */
+    if (this._updateWarEnd) this._updateWarEnd(dt);                    /* 17z33: the ruler's world, the Last Stand (warend-sim.js) */
     this._updateStorm(dt);
     this._updateRival(dt);
     this._updateLava(dt);
@@ -3779,9 +3856,9 @@
         tamerHp: p.tamerHp, tamerMaxHp: p.tamerMaxHp, tamerInvuln: p.tamerInvuln,
         mx: p.mx, my: p.my, mfacing: p.mfacing, monMoving: p.monMoving,
         hp: p.hp, maxHp: p.maxHp, monInvuln: p.monInvuln, faint: p.faint,
-        fullness: p.fullness, happiness: p.happiness,
+        fullness: p.fullness, happiness: p.happiness, rvd: p.beingRevived ? 1 : 0,
         bits: p.bits, xp: p.xp, xpNext: p.xpNext, level: p.level, kills: p.kills,
-        aim: p.aim, ack: p.seqAck, desperation: p.desperation, atkBoost: p.atkBoost, hungry: !!p.hungry, starving: !!p.starving, resting: !!p.resting, focusId: p.focusId || null, strike: p.strike ? [Math.round(p.strike.x), Math.round(p.strike.y)] : null, trust: p.trust || null, allied: p.allied || null, atFarm: !!p.atFarm, pvpFlag: !!p.pvpFlag, pvpOffAt: p.pvpOffAt || 0,
+        aim: p.aim, ack: p.seqAck, desperation: p.desperation, atkBoost: p.atkBoost, hungry: !!p.hungry, starving: !!p.starving, resting: !!p.resting, focusId: p.focusId || null, strike: p.strike ? [Math.round(p.strike.x), Math.round(p.strike.y)] : null, trust: p.trust || null, allied: p.allied || null, war: this._warOut ? this._warOut(p) : null, side: p.side && !p.free ? p.side : null, atFarm: !!p.atFarm, pvpFlag: !!p.pvpFlag, pvpOffAt: p.pvpOffAt || 0,
         md: { pk: p.peakLevel || 0, rs: p.respawns || 0, bo: p.bounty || 0, st: p.pvpStreak || 0, mg: p.megaAt || 0, pw: p.pvpWins || 0, lo: p.lordsBeaten || 0 },
         weapons: p.weapons, wc: wcOf(p), choosing: p.choosing > 0 ? 1 : 0, mag: p.stats && p.stats.magnetMul ? Math.round(p.stats.magnetMul * 100) / 100 : 1, downLeft: p.downLeft != null ? Math.max(0, Math.round(p.downLeft * 10) / 10) : null, equip: p.equip || null, equipN: p.equipN || 0, bag: p.bag, items: p.items, shopBought: p.shopBought, garden: p.garden || [],
         captureKills: p.captureKills, killsBy: p.killsBy || null, trainStats: p.trainStats, trainVisits: p.trainVisits,
@@ -3815,7 +3892,7 @@
     for (i = 0; i < this.enemies.length; i++) {
       e = this.enemies[i];
       if (e.dead) continue;
-      outE.push({ _id: e._id, type: e.type, x: e.x, y: e.y, hp: e.hp, maxHp: e.maxHp, facing: e.facing, flash: e.flash, radius: e.radius, dead: false, boss: e.boss, mega: e.mega, lord: !!e.lord, rival: !!e.rival, virus: !!e.virus, dmgMul: e.dmgMul, st: stBits(e), zz: e.zz ? 1 : 0, war: e.war || null, fac: this._factionOf ? this._factionOf(e) : null, rally: e.rally || null, alv: e.alv || 0, lv: e.lv || 1, nem: e.nem || 0, nemTitle: e.nemTitle || null, nemScale: e.nemScale || 1, raider: e.raider ? 1 : 0, giant: e.giant || 0 });
+      outE.push({ _id: e._id, type: e.type, x: e.x, y: e.y, hp: e.hp, maxHp: e.maxHp, facing: e.facing, flash: e.flash, radius: e.radius, dead: false, boss: e.boss, mega: e.mega, lord: !!e.lord, rival: !!e.rival, virus: !!e.virus, dmgMul: e.dmgMul, st: stBits(e), zz: e.zz ? 1 : 0, war: e.war || null, fac: this._factionOf ? this._factionOf(e) : null, rally: e.rally || null, alv: e.alv || 0, lv: e.lv || 1, nem: e.nem || 0, nemTitle: e.nemTitle || null, nemScale: e.nemScale || 1, raider: e.raider ? 1 : 0, giant: e.giant || 0, capt: e.capt || 0 });
     }
     for (i = 0; i < this.orbs.length; i++) {
       o = this.orbs[i];
@@ -3872,6 +3949,8 @@
       fronts: this._frontList ? this._frontList() : null,
       nests: this._nestList ? this._nestList() : null,
       nems: this._nemList ? this._nemList() : null,
+      warEnd: this._warEndOut ? this._warEndOut() : null,               /* 17z33: who rules, the Last Stand */
+      lordsDown: (function (L) { var o = [], k; for (k in L || {}) if (L[k] === "dead") o.push(k); return o; })(this.lairs),   /* 17z33: for the war map */
       weather: weatherApi() ? weatherApi().snapshot(this) : (this.weather || null)
     };
   };
@@ -3894,6 +3973,10 @@
   else if (root.DBH && root.DBH.installNests) root.DBH.installNests(MissionSim, { dist2: dist2, norm: norm });
   if (isNode) require("./war-sim.js")(MissionSim, { dist2: dist2, norm: norm });
   else if (root.DBH && root.DBH.installWar) root.DBH.installWar(MissionSim, { dist2: dist2, norm: norm });
+  if (isNode) require("./warplay-sim.js")(MissionSim, { dist2: dist2, norm: norm });
+  else if (root.DBH && root.DBH.installWarplay) root.DBH.installWarplay(MissionSim, { dist2: dist2, norm: norm });
+  if (isNode) require("./warend-sim.js")(MissionSim, { dist2: dist2, norm: norm });
+  else if (root.DBH && root.DBH.installWarEnd) root.DBH.installWarEnd(MissionSim, { dist2: dist2, norm: norm });
   if (isNode) require("./nemesis-sim.js")(MissionSim, { dist2: dist2, norm: norm });
   else if (root.DBH && root.DBH.installNemesis) root.DBH.installNemesis(MissionSim, { dist2: dist2, norm: norm });
   if (isNode) require("./modes-sim.js")(MissionSim, { dist2: dist2, norm: norm });

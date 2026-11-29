@@ -23,14 +23,14 @@ p.fullness = 5; tick(10);
 ok(p.starving && spd() < full * 0.85 && dmg() < fullDmg, "starving: slower (" + (spd() / full).toFixed(2) + "x) and weaker");
 p.bag = { meat: 5 };
 A.act({ type: "farm.enter", id: "local" });
-const r = A.act({ type: "farm.feed", id: "local", food: "meat" });
+const r = A.act({ type: "farm.feed", id: "local", food: "meat" }); A.act({ type: "farm.feed", id: "local", food: "meat" });   /* 17z33: two meals, past the hungry line (a hungry partner is a little slower too now) */
 ok(r && r.ok && !p.starving && Math.abs(spd() - full) < 1e-9 && Math.abs(dmg() - fullDmg) < 1e-9, "fed at the farm: full speed and strength again at once, still at the farm");
 A.act({ type: "farm.return", id: "local" }); tick(30);
 ok(!p.starving && Math.abs(spd() - full) < 1e-9, "and still full speed back in the world");
 /* starving can set in at the farm as well, and lifts again when fed */
 A.act({ type: "farm.enter", id: "local" }); p.fullness = 10.0005; A.act({ type: "farm.tick", id: "local", dt: 0.5 });
 ok(p.starving, "the belly still runs down at the farm, and starving counts there too");
-A.act({ type: "farm.feed", id: "local", food: "meat" });
+A.act({ type: "farm.feed", id: "local", food: "meat" }); A.act({ type: "farm.feed", id: "local", food: "meat" });
 ok(!p.starving && Math.abs(spd() - full) < 1e-9, "fed again: back to speed");
 console.log(failed ? failed + " FAILED" : "hunger-test: all passed");
 process.exit(failed ? 1 : 0);

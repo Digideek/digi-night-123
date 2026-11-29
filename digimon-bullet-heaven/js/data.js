@@ -39,6 +39,11 @@
      * no wild Digimon within restQuiet px); it drops when it starves, faints (faintJoy), is hit hard.
      * A full partner (fullRefuse) won't eat more. */
     hungryAt: 35, starveAt: 10, starveSpeed: 0.8, starveDamage: 0.85, starveJoyPerSec: 0.8,
+    /* 17z33 (Isaac): hunger and misery never hurt or kill; they wear the partner down a little at a time
+     * instead, and bottom out. Hunger starts below hungryAt and is at its worst at an empty belly (hungerFloor);
+     * misery starts below miseryAt happiness and is at its worst at 0 (miseryFloor). See carePenalty(). */
+    hungerFloor: { speed: 0.8, damage: 0.85, rate: 0.92 },
+    miseryAt: 40, miseryFloor: { speed: 0.9, damage: 0.9, rate: 0.88 },
     restJoyPerSec: 0.9, restJoyCap: 85, restQuiet: 320, restAfter: 2.5,
     bossJoy: 8, levelJoy: 3, faintJoy: -12, favJoy: 12, fullRefuse: 96,
     /* 17z33: a meal fills a set share of the belly: its favourite a third, ordinary food a quarter, food it
@@ -445,6 +450,64 @@
     skirmishFirst: 40, skirmishEvery: [28, 46], skirmishNear: [380, 1100], squad: [3, 5], scatter: 70, maxUnits: 16,
     seek: 520, aggro: 150, holdFor: 25, fightMul: 0.45,   /* soldiers hit each other softer than they hit you, so a fight lasts long enough to watch */
     color: { plains: "#8ad84a", forest: "#2fb05a", desert: "#f0c860", snow: "#bfe8ff", swamp: "#a8e83a", volcano: "#ff6a2a", circuit: "#3ae0ff", glitch: "#d070ff" }
+  };
+
+  /* The war, played (17z33, Isaac: the biome war should be integrated and important; warplay-sim.js).
+   *   ranks     war merit for your side, earned in the run (it starts over if you change sides)
+   *   perk      what each rank adds: Bits and XP for kills on your side's land, extra rallied allies, bonus
+   *             quest pay, damage against your side's enemies, front kills that count double for the war
+   *   merit     per kill of an enemy-side Digimon near your side's land (x its stage weight), a captain, a lord,
+   *             a quest done, each cell your side takes near you
+   *   landBits  extra Bits for any sided tamer's kills on their side's land
+   *   captain   every border battle's squads are led by a captain: tougher, bigger, a standard on its back;
+   *             beating one breaks that side at that front (warWeight losses) and pays
+   *   quests    orders from your side, one at a time, offered every so often while you have a side */
+  var WARPLAY = {
+    ranks: [
+      { id: "recruit", name: "Recruit", at: 0, perk: "" },
+      { id: "soldier", name: "Soldier", at: 50, perk: "+15% Bits for kills on your side's land, and Jijimon sells you your side's War Standard" },
+      { id: "sergeant", name: "Sergeant", at: 150, perk: "One more ally rallies to you, and orders pay 25% more" },
+      { id: "captain", name: "Captain", at: 350, perk: "+10% damage against your side's enemies" },
+      { id: "general", name: "General", at: 700, perk: "Your kills at the front count double in the war" },
+      { id: "warlord", name: "Warlord", at: 1200, perk: "+15% XP for kills on your side's land, and one more ally rallies to you" }
+    ],
+    merit: { kill: 1, captain: 20, lord: 70, flip: 3, flipNear: 1.6 },
+    landBits: 0.1, soldierBits: 0.15, sergeantQuest: 0.25, captainDmg: 0.1, generalWar: 2, warlordXp: 0.15,
+    captain: { hpMul: 3.2, dmgMul: 1.3, size: 1.22, xpMul: 3, bits: 24, warWeight: 5 },
+    quests: {
+      firstAt: 40, gap: [40, 70], near: 2600,
+      kinds: {
+        breakFront: { kills: 6, radius: 700, sec: 240, bits: 40, merit: 22, trust: 6 },
+        hold: { secs: 40, radius: 360, sec: 180, bits: 45, merit: 26, trust: 8, slow: 0.25 },
+        captain: { sec: 200, bits: 50, merit: 30, trust: 8 },
+        lord: { sec: 600, reach: 7000, bits: 130, merit: 90, trust: 20, chance: 0.25 }
+      },
+      bitsPerYear: 0.5
+    },
+    standard: { allies: 2, sec: 90 }
+  };
+
+  /* The war, and what it changes (17z33; warend-sim.js). The biome holding the most of the land that decides
+   * the war (the disc round the start, turf.js) leads; holding `rule` of it (and `lead` more than the next) it
+   * rules, and at `full` it rules outright. A ruling biome bends the world its way (fx: weather odds, how long
+   * the nights run, its own strength in its season), half as much below `full`.
+   * At `finale` of the land, the biggest biome left makes a LAST STAND: its Warlord and an army come out at
+   * the border nearest the start, and everyone is told. Beat the Warlord within `sec` and that biome caves in
+   * (a huge loss there for `collapseSec`); fail and it surges back (`surge` strength for `surgeSec`). Everyone
+   * who fought it shares the pay, whatever their side. Once a run per leader. */
+  var WAREND = {
+    every: 5, rule: 0.35, lead: 0.08, full: 0.5,
+    fx: {
+      snow: { text: "Winter grips the land: nights run long and Freezeland's soldiers grow stronger in the cold", night: { winter: 0.12, fall: 0.05 }, weather: { storm: 1.3 }, strength: { winter: 1.25 } },
+      volcano: { text: "The land smoulders: summers are fierce, and lightning storms (and grass fires) come more often", night: { summer: -0.06 }, weather: { storm: 1.8, rain: 0.6 }, strength: { summer: 1.2 } },
+      desert: { text: "Drought: rain hardly comes, and the sun beats down", weather: { rain: 0.35, storm: 0.6, clear: 1.6 }, strength: { summer: 1.2 } },
+      swamp: { text: "The rains set in: wet weather comes far more often", weather: { rain: 2.2, storm: 1.3 }, strength: { fall: 1.2 } },
+      forest: { text: "The wild grows back: spring rains come often", weather: { rain: 1.6 }, strength: { spring: 1.2 } },
+      plains: { text: "Calm skies: clear, settled weather", weather: { clear: 1.8, storm: 0.6 }, strength: { spring: 1.15 } },
+      circuit: { text: "The air crackles: lightning storms come often", weather: { storm: 2.2 }, strength: {} },
+      glitch: { text: "Darkness spreads: nights run long all year, and eclipses come often", night: { spring: 0.08, summer: 0.08, fall: 0.08, winter: 0.08 }, weather: { eclipse: 2.5, meteorShower: 1.4 }, strength: {} }
+    },
+    finale: { at: 0.7, sec: 300, warn: 25, squads: 2, squad: 4, hpMul: 2, hpPerPlayer: 0.6, dmgMul: 1.4, size: 1.45, collapse: 40, collapseSec: 180, surge: 1.5, surgeSec: 240, bits: 150, merit: 60, reach: 2600, orbs: 10 }
   };
 
   /* Living populations (Nov 20; nest-sim.js, world.js nestsNear). Replaces the waves.
@@ -1593,7 +1656,8 @@
    * starts: first `first` seconds, `more` longer each time after. A friend who reaches your partner before it runs
    * out revives you where you fell, Digimon and all; if it runs out, you start over near the start as a fresh egg
    * (modes-sim.js _respawn). Everyone down at once: the run is over. */
-  var DOWN_TIMER = { first: 15, more: 20 };
+  /* 17z33 (Isaac): 45 s to reach a downed friend (was 15), still 20 s more each later fall; the downed player can opt out and respawn as an egg at once */
+  var DOWN_TIMER = { first: 45, more: 20 };
 
   /* Mission weather (the list of skies and their numbers) lives in js/weather.js. */
 
@@ -1753,6 +1817,19 @@
     return Math.max(1, Math.round((XP.base * Math.pow(level, XP.power) + 8 * level) * (early || 1)));
   }
 
+  /* 17z33 (Isaac): how much hunger and misery are holding the partner back right now. Grows step by step
+   * (5% of the way at a time) as the belly empties below hungryAt or happiness falls below miseryAt, and
+   * stops at the floor: an empty belly and zero happiness can't get any worse. Never costs health.
+   * speed / damage / rate are multipliers (rate: attacks per second). */
+  function carePenalty(fullness, happiness) {
+    var C = CARE, HF = C.hungerFloor || {}, MF = C.miseryFloor || {}, hAt = C.hungryAt || 35, mAt = C.miseryAt || 40;
+    var h = Math.max(0, Math.min(1, (hAt - (fullness || 0)) / hAt)), m = Math.max(0, Math.min(1, (mAt - (happiness || 0)) / mAt));
+    h = Math.round(h * 20) / 20; m = Math.round(m * 20) / 20;
+    function at(floor, k, t) { return 1 - (1 - (floor[k] != null ? floor[k] : 1)) * t; }
+    return { hunger: h, misery: m, key: Math.round(h * 20) + "." + Math.round(m * 20),
+      speed: at(HF, "speed", h) * at(MF, "speed", m), damage: at(HF, "damage", h) * at(MF, "damage", m), rate: at(HF, "rate", h) * at(MF, "rate", m) };
+  }
+
   function happinessTier(value) {
     var i;
     for (i = 0; i < HAPPINESS_TIERS.length; i++) {
@@ -1832,7 +1909,7 @@
     FACTIONS: FACTIONS,
     PVP: PVP,
     ALLY_GROWTH: ALLY_GROWTH,
-    WAR: WAR,
+    WAR: WAR, WARPLAY: WARPLAY, WAREND: WAREND,
     RIVAL: RIVAL,
     VIRUS: VIRUS,
     WORLD_EVENTS: WORLD_EVENTS,
@@ -1866,7 +1943,7 @@
     PALETTE: PALETTE,
     FX: FX,
     xpForLevel: xpForLevel,
-    happinessTier: happinessTier,
+    happinessTier: happinessTier, carePenalty: carePenalty,
     waveAt: waveAt,
     /* End-of-round survivor brawl. everyLevels: 1 = after every level-up, 3 = every third. */
     /* What digivolving gives on the spot, per digivolution (hatching does

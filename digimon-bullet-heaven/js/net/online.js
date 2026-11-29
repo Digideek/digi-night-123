@@ -450,7 +450,7 @@
     delete H.net[id]; delete H.holds[id];
   }
 
-  var ACTS = { "pvp.flag": 1, levelup: 1, "shop.buy": 1, capture: 1, "brawl.bet": 1, "field.feed": 1, evolve: 1, "evolve.hold": 1, "stat.add": 1, "skill.add": 1, "skill.equip": 1, "dna.ask": 1, "dna.answer": 1, burst: 1, "breather.end": 1, "prop.use": 1, "side.pick": 1, "shiny.guard": 1, "bag.discard": 1, "bag.use": 1, "siege.repair": 1, "siege.build": 1, "chest.open": 1 };
+  var ACTS = { "pvp.flag": 1, levelup: 1, "shop.buy": 1, capture: 1, "brawl.bet": 1, "field.feed": 1, evolve: 1, "evolve.hold": 1, "stat.add": 1, "skill.add": 1, "skill.equip": 1, "dna.ask": 1, "dna.answer": 1, burst: 1, "breather.end": 1, "prop.use": 1, "side.pick": 1, "shiny.guard": 1, "bag.discard": 1, "bag.use": 1, "siege.repair": 1, "siege.build": 1, "chest.open": 1, "down.giveup": 1 };
   /* What a friend's own farm visit is allowed to change on their record. */
   var FARM_KEYS = ["fullness", "happiness", "bag", "items", "shopBought", "bits", "trainStats", "trainVisits", "bondTrain",
     "careMistakes", "foodEaten", "foodCounts", "garden", "bond", "mood", "ignoredSeconds", "starveCycles",
@@ -720,9 +720,9 @@
       P.push({ id: wid(p.id), x: r1(p.x), y: r1(p.y), mx: r1(p.mx), my: r1(p.my), facing: p.facing, tdir: p.tdir, moving: p.moving ? 1 : 0,
         mfacing: p.mfacing, monMoving: p.monMoving ? 1 : 0, tamerHp: r1(p.tamerHp), tamerMaxHp: p.tamerMaxHp, tamerInvuln: r2(p.tamerInvuln),
         hp: r1(p.hp), maxHp: p.maxHp, monInvuln: r2(p.monInvuln), faint: r2(p.faint), downed: p.downed ? 1 : 0, ack: p.ack, form: p.form, burst: p.burst || 0, burstLeft: p.burstLeft || 0, burstForm: p.burstForm || null, burstStyle: p.burstStyle || null, shiny: p.shiny ? 1 : 0,
-        level: p.level, xp: r1(p.xp), xpNext: p.xpNext, bits: p.bits, fullness: r1(p.fullness), happiness: r1(p.happiness), kills: p.kills, trust: p.trust || null, allied: p.allied || null, atFarm: p.atFarm ? 1 : 0, pvpFlag: p.pvpFlag ? 1 : 0, pvpOffAt: p.pvpOffAt || 0, md: p.md || null,
+        level: p.level, xp: r1(p.xp), xpNext: p.xpNext, bits: p.bits, fullness: r1(p.fullness), happiness: r1(p.happiness), kills: p.kills, trust: p.trust || null, allied: p.allied || null, war: p.war || null, side: p.side || null, atFarm: p.atFarm ? 1 : 0, pvpFlag: p.pvpFlag ? 1 : 0, pvpOffAt: p.pvpOffAt || 0, md: p.md || null,
         hatchLeft: p.hatchLeft == null ? null : r1(p.hatchLeft), desperation: p.desperation ? 1 : 0, atkBoost: r1(p.atkBoost), focusId: p.focusId,
-        aim: r2(p.aim), pendingLevels: p.pendingLevels || 0, away: sp && sp.away ? 1 : 0, wc: p.wc || null, ch: p.choosing > 0 ? 1 : 0, dl: p.downLeft != null ? Math.ceil(p.downLeft) : null });
+        aim: r2(p.aim), pendingLevels: p.pendingLevels || 0, away: sp && sp.away ? 1 : 0, wc: p.wc || null, ch: p.choosing > 0 ? 1 : 0, dl: p.downLeft != null ? Math.ceil(p.downLeft) : null, rvd: p.rvd || p.beingRevived ? 1 : 0 });
       /* the rest of a player's record only goes to that player, when it changes */
       if (p.id !== sim.localId && players[p.id] && players[p.id].here) {
         slow = {}; key = {};
@@ -741,7 +741,7 @@
     }
     for (i = 0; i < s.enemies.length; i++) {
       e = s.enemies[i];
-      E.push([e._id, e.type, Math.round(e.x), Math.round(e.y), Math.round(e.hp), Math.round(e.maxHp), e.facing, e.radius, (e.flash > 0 ? 1 : 0) | (e.boss ? 2 : 0) | (e.mega ? 4 : 0) | (e.lord ? 8 : 0) | (e.rival ? 16 : 0) | (e.virus ? 32 : 0) | (e.zz ? 64 : 0) | (e.raider ? 128 : 0), e.dmgMul || 1, e.st || 0, e.war || 0, e.fac || 0, e.rally != null ? wid(e.rally) : 0, e.alv || 0, e.lv || 1, e.nem || 0, e.nem ? (e.nemTitle || "") : 0, e.nem ? (e.nemScale || 1) : 0, e.giant || 0]);
+      E.push([e._id, e.type, Math.round(e.x), Math.round(e.y), Math.round(e.hp), Math.round(e.maxHp), e.facing, e.radius, (e.flash > 0 ? 1 : 0) | (e.boss ? 2 : 0) | (e.mega ? 4 : 0) | (e.lord ? 8 : 0) | (e.rival ? 16 : 0) | (e.virus ? 32 : 0) | (e.zz ? 64 : 0) | (e.raider ? 128 : 0), e.dmgMul || 1, e.st || 0, e.war || 0, e.fac || 0, e.rally != null ? wid(e.rally) : 0, e.alv || 0, e.lv || 1, e.nem || 0, e.nem ? (e.nemTitle || "") : 0, e.nem ? (e.nemScale || 1) : 0, e.giant || 0, e.capt || 0]);
     }
     for (i = 0; i < s.bullets.length; i++) {
       b = s.bullets[i];
@@ -789,7 +789,7 @@
       pt: (s.patches || []).map(function (q) { return [q.id, q.kind, Math.round(q.x), Math.round(q.y), Math.round(q.r), r2(q.t), r2(q.max)]; }),
       fm: H.farm.open ? H.farm.id : 0,
       /* the living world: puddle depth, who holds the land, the fronts, the nests near anyone */
-      sk: s.soak || 0, tr: s.terr || "", fr: s.fronts || null, ns: s.nests || null, nm: s.nems || null };
+      sk: s.soak || 0, tr: s.terr || "", fr: s.fronts || null, ns: s.nests || null, nm: s.nems || null, ld: s.lordsDown || null, we: s.warEnd || null };
     if (O) w.O = O;
     if (any) w.rv = rev;
     if (waiting.length) w.fw = waiting;
@@ -1079,7 +1079,7 @@
     for (i = 0; i < b.E.length; i++) {
       e = b.E[i]; ea = a.Emap[e[0]] || e;
       en.push({ _id: e[0], type: e[1], x: ea[2] + (e[2] - ea[2]) * k, y: ea[3] + (e[3] - ea[3]) * k, hp: e[4], maxHp: e[5], facing: e[6],
-        radius: e[7], flash: (e[8] & 1) ? 0.1 : 0, boss: !!(e[8] & 2), mega: !!(e[8] & 4), lord: !!(e[8] & 8), rival: !!(e[8] & 16), virus: !!(e[8] & 32), zz: (e[8] & 64) ? 1 : 0, raider: (e[8] & 128) ? 1 : 0, dmgMul: e[9], st: e[10] || 0, war: e[11] || null, fac: e[12] || null, rally: e[13] || null, alv: e[14] || 0, lv: e[15] || 1, nem: e[16] || 0, nemTitle: e[17] || null, nemScale: e[18] || 1, giant: e[19] || 0, dead: false });
+        radius: e[7], flash: (e[8] & 1) ? 0.1 : 0, boss: !!(e[8] & 2), mega: !!(e[8] & 4), lord: !!(e[8] & 8), rival: !!(e[8] & 16), virus: !!(e[8] & 32), zz: (e[8] & 64) ? 1 : 0, raider: (e[8] & 128) ? 1 : 0, dmgMul: e[9], st: e[10] || 0, war: e[11] || null, fac: e[12] || null, rally: e[13] || null, alv: e[14] || 0, lv: e[15] || 1, nem: e[16] || 0, nemTitle: e[17] || null, nemScale: e[18] || 1, giant: e[19] || 0, capt: e[20] || 0, dead: false });
     }
     /* bullets carry a velocity, so move them along from the newer frame */
     var bl = [];
@@ -1128,7 +1128,7 @@
       pendingLevels: mine ? (mine.pendingLevels || 0) : 0, levelOffers: mine ? (mine.levelOffers || []) : [],
       merchant: L.mr || null, nest: L.pv || null, catches: L.cs || [], spireChests: L.sc || [], runOver: !!L.ro, phase: "playing", clock: L.ck || null, lifecycle: null,
       startingPartySize: L.ps, partyReviveCharge: L.pc, reviveHold: null, weather: L.wx || null, rival: L.rv || null,
-      soak: L.sk || 0, terr: L.tr || "", fronts: L.fr || null, nests: L.ns || null, nems: L.nm || null
+      soak: L.sk || 0, terr: L.tr || "", fronts: L.fr || null, nests: L.ns || null, nems: L.nm || null, lordsDown: L.ld || null, warEnd: L.we || null
     };
     return out;
   }
@@ -1190,7 +1190,7 @@
       G.overrides.push({ n: G.intentN, f: { attrs: at2, statPoints: left2 } });
       return { ok: true, stat: intent.stat, value: at2[intent.stat], left: left2 };
     }
-    if (intent.type === "breather.end" || intent.type === "prop.use" || intent.type === "pvp.flag" || intent.type === "side.pick" || intent.type === "siege.repair" || intent.type === "siege.build") return { ok: true, pending: true };   /* siege: the host decides; its event tells you */
+    if (intent.type === "breather.end" || intent.type === "prop.use" || intent.type === "pvp.flag" || intent.type === "side.pick" || intent.type === "siege.repair" || intent.type === "siege.build" || intent.type === "down.giveup") return { ok: true, pending: true };   /* siege: the host decides; its event tells you */
     if (intent.type === "burst") return (m.burst || 0) >= 100 ? { ok: true, pending: true } : { ok: false, reason: "charging" };
     if (intent.type === "dna.ask" || intent.type === "dna.answer") return { ok: true, pending: true };   /* the host decides; events follow */
     if (intent.type === "evolve" || intent.type === "evolve.hold") {
@@ -1321,6 +1321,7 @@
     }
     else if (e.type === "faint") fx.float(o.mx, o.my - 28, "Fainted!", "#ffb080");
     else if (e.type === "downed") fx.float(o.mx, o.my - 40, name + "'s partner is down!", "#ff8a7a");
+    else if (e.type === "down.giveup") fx.float(o.mx, o.my - 40, name + " chose to start over as an egg", "#ffe08a");
     else if (e.type === "level") fx.float(o.x, o.y - 70, "Lv " + e.level, pl ? pl.color : "#7cf0c0");
   }
 

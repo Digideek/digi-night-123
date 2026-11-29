@@ -60,7 +60,7 @@
           </div>
           <div class="chip chip-season" id="hud-season" data-season="spring"><b id="hud-season-year">Year 1</b> · <span id="hud-season-name">Spring</span><i id="hud-season-bar"></i></div>
           <div class="trust-box" id="hud-trust" hidden></div>
-          <div class="side-box" id="hud-side" hidden title="Your side in the turf war (Pause > Your side to change)"></div>
+          <div class="side-box" id="hud-side" hidden title="Your side in the turf war. Click (or M) for the war map; Pause > Your side to change"></div>
           <div class="chip chip-bits" id="hud-bits">0 Bits</div>
           <div class="chip" id="hud-timer">00:00</div>
           <button type="button" class="chip chip-farm" id="hud-farm" hidden title="The way to the nearest farm gate. Walk up to it and press E.">Farm gate</button>
@@ -185,7 +185,7 @@
           <p><b>Zoom:</b> the mouse wheel (or a pinch on a phone) zooms in steps, and only stops where the pixel art comes out sharp: 100% and 200% on most screens (on a 150% Windows screen, 133% and 200%; on a phone or Retina screen, 100%, 150% and 200%). One more step out gives a wide view to see more, which is a little soft. Hold Ctrl to zoom at the farm.</p>
           <p><b>Damage numbers:</b> every hit shows its own number. A gold CRIT! is a critical hit, an up arrow means the foe is weak to that move's element and takes extra, a down arrow means it resists, and MISS means it dodged. Your own partner's hurts show no numbers.</p>
           <p><b>The League</b> (log in on the online server): a board for every mode: Survival (Weekly, Ranked, Level, Fastest Mega, longest Survival, Lords, PvP), Story (fastest finish), Night Siege (most nights) and Versus (matches won), with your Duel record beside them. Every entry shows the Digimon it was done with and its Hatchery generation. Back a biome in the faction season, and if it takes the most land that week, its backers are paid.</p>
-          <p><b>The turf wars (the heart of it):</b> the biomes are at war, and every border is a front line that really moves. Early in a run a little Digimon asks which side you're on; pick one (or later, from the pause menu) and help it take over. You can only be friends with one biome at a time: if you haven't picked, every biome you help warms to you, and the first one you win over all the way (to trusted) becomes your side while the rest go back to neutral. Switching sides drops the old one back to neutral too. Hunt its enemies at the front and take down rival biomes' lords: its Digimon come to trust you (they leave you be), then ally with you (they fight at your side). Your side's share of the land shows under the minimap; when it holds most of the land around the start, the war is yours. Or skip all that, head off in any direction and see how long you can survive.</p>
+          <p><b>The turf wars (the heart of it):</b> the biomes are at war, and every border is a front line that really moves. Early in a run a little Digimon asks which side you're on; pick one (or later, from the pause menu) and help it take over. You can only be friends with one biome at a time: if you haven't picked, every biome you help warms to you, and the first one you win over all the way (to trusted) becomes your side while the rest go back to neutral. Switching sides drops the old one back to neutral too. The moment you're on a side, its Digimon leave you alone and your attacks pass straight through them. Hunt its enemies at the front and take down rival biomes' lords: its Digimon come to trust you more and more, until they ally with you (they fight at your side). Your side's share of the land shows under the minimap; when it holds most of the land around the start, the war is yours. Or skip all that, head off in any direction and see how long you can survive.</p>
           <p><b>World events:</b> once in a while (most runs have none, now and then two) something happens that everybody on the map can team up on, whatever side they're on: a virus outbreak with a Patient Zero to hunt down, a Dark Area rift that turns the land round it to Glitch until its Surge Lord falls, or a Mega on the rampage. You get a warning and a marker on the minimap; beat it in time and everyone is paid.</p>
           <p><b>Move</b> with WASD or arrow keys, a left stick / D-pad, or the floating stick on a phone.</p>
           <p><b>Attacks fire on their own.</b> After you pick a tamer and a Digitama, the run starts with an egg. It hatches after 8 seconds, and the enemies arrive right before it does. Then your Digimon fights on its own. Click (or tap) an enemy to send your partner after it. Collect teal XP gems and food; food goes in your bag and you feed your partner at the Digi Farm.</p>
@@ -320,6 +320,7 @@
           <button type="button" class="btn" id="btn-resume">Resume</button>
           <button type="button" class="btn ghost" id="btn-pause-log">Digivolution Log</button>
           <button type="button" class="btn ghost" id="btn-side">Your side</button>
+          <button type="button" class="btn ghost" id="btn-warmap" title="The biome war: who holds the land, the fronts, the lords (M)">War map</button>
           <button type="button" class="btn ghost" id="btn-fx">Effects: Full</button>
           <button type="button" class="btn ghost" id="btn-perf" title="Frame rate and what's using time (F3)">Performance: Off</button>
           <button type="button" class="btn ghost" id="btn-gpu-help" style="display:none">Graphics help</button>
@@ -571,6 +572,8 @@
   <script src="js/net/faction-sim.js"></script>
   <script src="js/net/nest-sim.js"></script>
   <script src="js/net/war-sim.js"></script>
+  <script src="js/net/warplay-sim.js"></script>
+  <script src="js/net/warend-sim.js"></script>
   <script src="js/net/nemesis-sim.js"></script>
   <script src="js/net/modes-sim.js"></script>
   <script src="js/net/event-sim.js"></script>
@@ -612,6 +615,7 @@
   <script src="js/perf-hud.js"></script>
   <script src="js/gpu-help.js"></script>
   <script src="js/turf.js"></script>
+  <script src="js/war-ui.js"></script>
   <script src="js/world-events.js"></script>
   <script src="js/modes-ui.js"></script>
   <script src="js/chat-ui.js"></script>

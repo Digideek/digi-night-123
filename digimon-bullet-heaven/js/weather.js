@@ -198,7 +198,7 @@
     var cur = idOf(store);
     var keys = Object.keys(cat);
     var i, id, rec, w, total = 0, roll;
-    var weights = {};
+    var weights = {}, bias = store && store._wxBias ? store._wxBias() : null;
     for (i = 0; i < keys.length; i++) {
       id = keys[i];
       rec = cat[id];
@@ -206,6 +206,7 @@
       /* some skies only come once a run is under way (no eclipse in Spring) */
       if (rec.minTime && ((store && store.time) || 0) < rec.minTime) w = 0;
       if (id === cur && keys.length > 1) w *= 0.35;
+      if (bias && bias[id] != null) w *= bias[id];             /* 17z33: the ruling biome bends the weather (warend-sim.js) */
       if (cur !== "clear" && id === "clear") w *= (scheduleOf(ctx).afterSpecialClearBias || 1);
       if (w < 0) w = 0;
       weights[id] = w;

@@ -70,13 +70,13 @@
   }
 
   /* ---------- Day and night ----------
-   * One day is `DAY.lengthSec` of battle time (two days a season), on the
+   * One day is `DAY.lengthSec` of battle time (17z33: one whole season, its night as long as the season says), on the
    * same clock the rest of the game already keeps (rarity.js DAY_SECONDS):
    * dawn, morning, midday, dusk, then night for the last quarter. `dark`
    * is 0 by day and 1 in full night, easing over dusk and dawn. After dark
    * the field is faster, notices you from further off and bites more often
    * (DAY.night), all scaled by `dark` so it comes on with the light. */
-  var CLOCK = D.dayClock || (typeof module !== "undefined" && module.exports ? require("./day-clock.js") : { DAY_SECONDS: 243, DUSK_AT: 0.58, NIGHT_AT: 0.76 });
+  var CLOCK = D.dayClock || (typeof module !== "undefined" && module.exports ? require("./day-clock.js") : { DAY_SECONDS: 486, DUSK_AT: 0.58, NIGHT_AT: 0.76 });
   var DAY = {
     lengthSec: CLOCK.DAY_SECONDS,
     duskAt: CLOCK.DUSK_AT, nightAt: CLOCK.NIGHT_AT, dawnEnd: 0.10,
@@ -91,11 +91,22 @@
     var S = D.SIEGE, want = mode === "siege" && S && S.dayLen ? S.dayLen : BASE_DAY;
     if (DAY.lengthSec === want) return false;
     DAY.lengthSec = want; CLOCK.DAY_SECONDS = want;
+    DAY.fixed = CLOCK.fixed = want !== BASE_DAY;      /* 17z33: Night Siege's waves keep their fixed day; the rest follow the seasons */
     return true;
   }
   function smooth(a, b, x) { var t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
   function dayInfo(time) {
-    var c = (Math.max(0, time || 0) / DAY.lengthSec) % 1, dark, dusk, dawn, id;
+    var c = (Math.max(0, time || 0) / DAY.lengthSec) % 1, dark, dusk, dawn, id, sh;
+    /* 17z33 (Isaac): one day a season, its night as long as the season says (day-clock.js shapeOf):
+     * winter's nights outlast its days, summer's days outlast its nights */
+    if (!DAY.fixed && CLOCK.shapeOf) {
+      sh = CLOCK.shapeOf(CLOCK.seasonAt(time));
+      dark = smooth(sh.nightAt - 0.04, sh.nightAt + 0.01, c) * (1 - smooth(sh.liftAt, 1, c));
+      dusk = smooth(sh.duskAt, sh.duskAt + 0.04, c) * (1 - smooth(sh.nightAt - 0.025, sh.nightAt + 0.01, c));
+      dawn = c > sh.liftAt - 0.02 ? smooth(sh.liftAt - 0.02, 0.99, c) : 1 - smooth(0, sh.dawnEnd, c);
+      id = dark > 0.5 ? "night" : (c >= sh.duskAt && c < sh.nightAt ? "dusk" : ((c < sh.dawnEnd || c > sh.liftAt) ? "dawn" : "day"));
+      return { cycle: c, dark: dark, dusk: dusk, dawn: dawn, id: id, label: DAY.labels[id], day: Math.floor(Math.max(0, time || 0) / DAY.lengthSec) + 1, nightShare: sh.share };
+    }
     /* dark comes on through the back half of dusk and lifts just before the day turns over */
     dark = smooth(DAY.nightAt - 0.08, DAY.nightAt + 0.02, c) * (1 - smooth(0.93, 1, c));
     dusk = smooth(DAY.duskAt, DAY.duskAt + 0.08, c) * (1 - smooth(DAY.nightAt - 0.05, DAY.nightAt + 0.02, c));

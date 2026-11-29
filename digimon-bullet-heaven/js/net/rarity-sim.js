@@ -71,7 +71,8 @@
   function clockOf(battleTime, clockHour) {
     return {
       hour: clockHour != null ? clockHour : 12,
-      cycle: ((battleTime || 0) / CLOCK.DAY_SECONDS) % 1
+      cycle: ((battleTime || 0) / CLOCK.DAY_SECONDS) % 1,
+      period: CLOCK.periodAt ? CLOCK.periodAt(battleTime || 0) : null   /* 17z33: the season's own day and night */
     };
   }
 
@@ -102,7 +103,8 @@
       cycle = (runTime / CLOCK.DAY_SECONDS) % 1;
     }
     realP = periodOfHour(hour);
-    cycleP = periodOfCycle(cycle);
+    /* 17z33: the clock's own period when it has one (seasonal days), else from the fraction; a run's time picks its season */
+    cycleP = (clock && clock.period) ? clock.period : (runTime != null && CLOCK.periodAt && !(clock && clock.cycle != null) && !(typeof clockOverride !== "undefined" && clockOverride) ? CLOCK.periodAt(runTime) : periodOfCycle(cycle));
     return {
       hour: hour,
       cycle: cycle,

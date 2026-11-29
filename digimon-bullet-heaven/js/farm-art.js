@@ -113,7 +113,10 @@
 
   /* geo: { bounds:{x0,y0,x1,y1}, fence, track, paths:[[ax,ay,bx,by,width]], pads:[{x,y,rx,ry,kind}],
    *        garden:{x,y,w,h,plots:[{x,y,w,h}]}, beds:[{x,y,w,h}], pal } */
-  function paintGround(geo) {
+  /* 17z33 (perf: walking into the farm froze the game while this painted the whole yard): asked with `asJob`,
+   * it returns { step(ms) -> done, finish() -> the ground } so the yard can be painted a few rows a frame in
+   * the background (farm.js prewarm); without it, it paints it all at once as before */
+  function paintGround(geo, asJob) {
     var b = geo.bounds;
     var W = Math.ceil((b.x1 - b.x0) / P), H = Math.ceil((b.y1 - b.y0) / P);
     var a = mk(W, H);
@@ -156,7 +159,11 @@
     var fence = geo.fence, T = geo.track;
     var img = a.g.createImageData(W, H), d = img.data;
     var ix, iy, wx, wy, n, col, inYard, dx, dy, len, e, rr, ringD, i, sd, best, pad, pi, gp, plot, v, set, cxl, cyl, h, lx, ly, ox, oy, edge, wob, hw;
-    for (iy = 0; iy < H; iy++) {
+    var rowAt = 0, clock = typeof performance !== "undefined" ? function () { return performance.now(); } : function () { return Date.now(); };
+    function rows(budget) {
+    var until = budget === Infinity ? Infinity : clock() + budget;
+    for (iy = rowAt; iy < H; iy++) {
+      if (iy > rowAt && until !== Infinity && clock() > until) { rowAt = iy; return false; }
       wy = b.y0 + iy * P + 1;
       for (ix = 0; ix < W; ix++) {
         wx = b.x0 + ix * P + 1;
@@ -314,8 +321,13 @@
         d[i] = col[0]; d[i + 1] = col[1]; d[i + 2] = col[2]; d[i + 3] = 255;
       }
     }
-    a.g.putImageData(img, 0, 0);
-    return { canvas: a.c, x: b.x0, y: b.y0, w: W * P, h: H * P };
+    rowAt = H;
+    return true;
+    }
+    var out = null;
+    function finish() { if (!out) { rows(Infinity); a.g.putImageData(img, 0, 0); out = { canvas: a.c, x: b.x0, y: b.y0, w: W * P, h: H * P }; } return out; }
+    if (asJob) return { step: rows, finish: finish };
+    return finish();
   }
 
   /* ---------- Fence ---------- */

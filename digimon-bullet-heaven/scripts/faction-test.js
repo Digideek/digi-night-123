@@ -49,7 +49,7 @@ ok(sim.hurtEnemy(friend, 10, 1, 0, 0, { id: p.id }, 1) === false && friend.hp ==
 p.focusId = friend._id;
 const t0 = sim._trustOf(p, f.b);
 sim.hurtEnemy(friend, 1, 1, 0, 0, { id: p.id }, 1);
-ok(friend.hp < hp0 && sim._trustOf(p, f.b) < t0, "click one to attack it on purpose: that hits, and costs trust");
+ok(p.side === f.b && friend.hp === hp0 && sim._trustOf(p, f.b) === t0, "17z33: it is your side now, so even clicking one can't hurt it (no trust lost either)");
 p.focusId = null;
 
 /* a trusted biome doesn't bite (win back what the click cost first) */

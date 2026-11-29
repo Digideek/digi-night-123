@@ -1973,7 +1973,17 @@
 
   /* Baked farm scene: ground + fence + decoration list. Rebuilt when the
    * season or the farm skin changes. */
-  var scene = null, sceneKey = "";
+  var scene = null, sceneKey = "", groundJob = null, prewarming = false;
+  /* 17z33 (perf): paint the yard for this season a few rows a frame while you're out in the world (game.js calls
+   * this every frame), so walking in doesn't freeze the game while it's painted all at once */
+  function prewarm(ms) {
+    var FA = D.farmArt;
+    if (!FA || typeof document === "undefined" || (visit && visit._flatArt)) return;
+    var key = FA.season() + "|" + farmSkin();
+    if (scene && sceneKey === key) return;
+    if (!groundJob || groundJob.key !== key) { prewarming = true; try { ensureScene(); } catch (e) { groundJob = null; } prewarming = false; return; }
+    if (!groundJob.done) groundJob.done = groundJob.job.step(ms || 3);
+  }
   function ensureScene() {
     var FA = D.farmArt;
     if (!FA || typeof document === "undefined") return null;
@@ -2018,12 +2028,15 @@
       { x: shop.x - 66, y: door + 4, w: 40, h: 18 },
       { x: shop.x + 26, y: door + 4, w: 40, h: 18 }
     ];
-    var ground = FA.paintGround({
+    var groundGeo = {
       bounds: { x0: -720, y0: -480, x1: 2040, y1: 1300 },
       fence: f, track: g, paths: paths, pads: pads, beds: beds, yards: [trainYard, playYard],
       garden: { x: gx0, y: gy0, w: gx1 - gx0, h: gy1 - gy0, plots: gp },
       pal: pal
-    });
+    }, ground;
+    if (groundJob && groundJob.key === key) { ground = groundJob.job.finish(); groundJob = null; }        /* painted in the background (or the rest of it now) */
+    else if (prewarming) { groundJob = { key: key, job: FA.paintGround(groundGeo, true), done: false }; return null; }
+    else ground = FA.paintGround(groundGeo);
     var fence = FA.paintFence(f, { x0: gcx - 60, x1: gcx + 60 });
     if (!ground || !fence) return null;
     var P = FA.props;
@@ -2382,6 +2395,7 @@
   function isActive() { return !!(visit && visit.active); }
 
   D.farm = {
+    prewarm: prewarm,
     install: install,
     begin: begin,
     update: update,

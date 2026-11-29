@@ -17,11 +17,13 @@ ok(S.dayInfo(0).dark === 0 && S.dayInfo(0).id === "dawn", "a run starts at dawn,
 /* times as parts of a day, so this holds whatever the day's length (17z33: 243 s) */
 const DL = S.DAY.lengthSec, SL = S.CFG.lengthSec, at = f => DL * f;
 ok(S.dayInfo(at(1 / 3)).id === "day" && S.dayInfo(at(1 / 3)).dark === 0, "a third of the way in it is day");
-ok(S.dayInfo(at(2 / 3)).id === "dusk" && S.dayInfo(at(2 / 3)).dusk > 0.9, "two thirds in it is dusk");
+/* 17z33 (Isaac): one day a season and its night as long as the season says (day-clock.js); spring is the first */
+const SP = D.dayClock.shapeOf("spring");
+ok(S.dayInfo(at(SP.duskAt + 0.05)).id === "dusk" && S.dayInfo(at(SP.duskAt + 0.05)).dusk > 0.9, "late in spring's day it is dusk");
 ok(S.dayInfo(at(5 / 6)).id === "night" && S.dayInfo(at(5 / 6)).dark === 1, "five sixths in it is full night");
-ok(S.dayInfo(DL + at(1 / 3)).id === "day" && S.dayInfo(DL * 2 + at(5 / 6)).id === "night" && Math.abs(SL / DL - 2) < 1e-9, "and it comes round every " + DL + " s, twice a season");
+ok(S.dayInfo(DL + at(1 / 3)).id === "day" && S.dayInfo(DL * 2 + at(5 / 6)).id === "night" && Math.abs(SL / DL - 1) < 1e-9, "and it comes round every " + DL + " s, once a season");
 let nightSecs = 0; for (let t = 0; t < DL; t += 0.5) if (S.dayInfo(t).id === "night") nightSecs += 0.5;
-ok(nightSecs > DL / 6 && nightSecs < DL * 0.28, "night lasts " + nightSecs + " s of each " + DL);
+ok(Math.abs(nightSecs - DL * SP.share) < DL * 0.03, "spring's night lasts " + nightSecs + " s of its " + DL);
 const day = { time: at(1 / 3), weather: { id: "clear", fadeT: 6, fadeMax: 6 } }, night = { time: at(5 / 6), weather: { id: "clear", fadeT: 6, fadeMax: 6 } };
 ok(Math.abs(W.enemySpeedScale(day, D) - 1) < 1e-9 && Math.abs(W.enemySpeedScale(night, D) - (1 + S.DAY.night.enemySpdMul)) < 1e-9, "enemies move " + Math.round(S.DAY.night.enemySpdMul * 100) + "% faster at night, and not by day");
 ok(S.aggroScale(day) === 1 && Math.abs(S.aggroScale(night) - 1.5) < 1e-9 && Math.abs(S.atkRateScale(night) - 1.25) < 1e-9, "at night they notice you from 1.5x as far and bite 1.25x as often");

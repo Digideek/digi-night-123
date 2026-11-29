@@ -38,6 +38,7 @@
       var s = (W.base && W.base[side]) || 1, sm = W.season && W.season[side];
       if (sm && sm[season]) s *= sm[season];
       if (W.nightOwl && W.nightOwl[side]) s *= 1 + (W.nightOwl[side] - 1) * dark;
+      if (this._domStrength) s *= this._domStrength(side);       /* 17z33: a ruler in its season, a surge after a Last Stand held (warend-sim.js) */
       return s / (1 + W.lossWeight * this._warLosses(side, x, y));
     };
     /* that side's recent dead near (x, y), fading with age; a fallen lord reaches much further */
@@ -53,14 +54,17 @@
       return n;
     };
     /* a Digimon died: its biome mourns it at the front */
-    MissionSim.prototype._warLossOf = function (e) {
+    MissionSim.prototype._warLossOf = function (e, owner) {
       var W = this._warCfg(), BI = this.data.biomes, side;
       if (!W || !e || e._warCounted) return;
       e._warCounted = true;
       side = e.war || (e.lord ? e.lairBiome : null) || (BI && BI.homeOf && !e.rival && !e.spire ? BI.homeOf(e.type) : null);
       if (!side) return;
       this._warDead = this._warDead || [];
-      this._warDead.push({ side: side, x: e.x, y: e.y, t: this.time, w: e.lord ? W.lordLoss : (e.boss || e.mega ? W.bossLoss : 1), lord: !!e.lord });
+      /* 17z33: a captain is a heavy loss at its front; a General's kills count double (warplay-sim.js) */
+      var wt = e.lord ? W.lordLoss : (e.boss || e.mega ? W.bossLoss : (e.capt && this._wpCfg ? this._wpCfg().captain.warWeight : 1));
+      if (this._warWeight && owner) wt *= this._warWeight(owner, e);
+      this._warDead.push({ side: side, x: e.x, y: e.y, t: this.time, w: wt, lord: !!e.lord });
       if (e.lord) this.emit({ type: "war.lord", side: side, x: Math.round(e.x), y: Math.round(e.y) });
       if (this._warDead.length > W.maxDead) this._warDead.splice(0, this._warDead.length - W.maxDead);
     };
@@ -72,6 +76,7 @@
       if (this._warT > 0) return;
       var step = W.tick, span = w.TERR * w.TILE(), seen = {}, cells = [], i, j, p, cx, cy, k, a, b, n, best, bp, push, rec, x, y, sA;
       this._warT = step;
+      this._warWave = wave;                                         /* for orders that start a battle (warplay-sim.js) */
       this._front = this._front || {};
       if (this._warDead) { for (i = this._warDead.length - 1; i >= 0; i--) if (this.time - this._warDead[i].t > W.lossLife) this._warDead.splice(i, 1); }
       /* the border cells within reach of any tamer */
@@ -101,6 +106,7 @@
         live[k] = 1;
         rec = this._front[k] || (this._front[k] = { att: best, p: 0 });
         if (rec.att !== best) { rec.att = best; rec.p *= 0.5; }
+        if (bp > 0 && this._warHeld && this._warHeld(cx, cy, a)) bp *= (this._wpCfg().quests.kinds.hold.slow || 0.25);   /* someone's holding the line here */
         if (bp > 0) rec.p += Math.min(W.maxPush, bp) * W.rate * step;
         else rec.p = Math.max(0, rec.p - W.leak * step);
         if (rec.p >= 1 && flips < W.maxFlipsPerTick) {
@@ -108,6 +114,7 @@
           if (w.setOwner(cx, cy, best)) {
             flips++;
             this.emit({ type: "war.flip", cx: cx, cy: cy, from: a, to: best, x: Math.round(x), y: Math.round(y) });
+            if (this._warFlip) this._warFlip(best, x, y);           /* the side's tamers nearby earn merit */
           }
         }
       }
@@ -146,11 +153,12 @@
       if (!cand.length) return;
       cand.sort(function (u, v) { return (u.cx - v.cx) || (u.cy - v.cy) || (u.dx - v.dx) || (u.dy - v.dy); });
       pick = cand[(this.rng() * cand.length) | 0];
+      /* each squad forms up a little back on its own side of the line, led by a captain (warplay-sim.js) */
+      if (this._warBattle) { this._warBattle(pick, wave, false); return; }
       var zx = (pick.cx + 0.5 + pick.dx * 0.5) * span, zy = (pick.cy + 0.5 + pick.dy * 0.5) * span;
       var ta = this._warType(pick.a, wave, zx, zy), tb = this._warType(pick.b, wave, zx, zy);
       if (!ta || !tb) return;
-      /* the line between the two cells; each squad forms up a little back on its own side */
-      var mx = (pick.cx + 0.5 + pick.dx * 0.5) * span, my = (pick.cy + 0.5 + pick.dy * 0.5) * span, back = span * 0.45;
+      var mx = zx, my = zy, back = span * 0.45;
       var size = W.squad[0] + Math.floor(this.rng() * (W.squad[1] - W.squad[0] + 1));
       var ida = this._warSquad(pick.a, ta, mx - pick.dx * back, my - pick.dy * back, size);
       var idb = this._warSquad(pick.b, tb, mx + pick.dx * back, my + pick.dy * back, size);

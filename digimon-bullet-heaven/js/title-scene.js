@@ -737,6 +737,8 @@
     var want = (st === "title" || st === "tamer" || st === "egg" || st === "lobby" || st === "join" || st === "bank" || st === "cosmetics") ? st : (st === "setup" ? "tamer" : st === "lab" ? "cosmetics" : "off");
     if (want !== mode) setMode(want);
     if (mode === "off" || !cx) { lastNow = now; return; }
+    /* 17z33: the egg grid covers the screen; hold the scene behind it still so the grid gets the whole frame */
+    if (D.eggGrid && D.eggGrid.isOpen && D.eggGrid.isOpen()) { lastNow = now; return; }
     var dt = lastNow ? (now - lastNow) / 1000 : 0.016;
     lastNow = now;
     if (dt > 0.1) dt = 0.1;
@@ -952,6 +954,8 @@
     /* the sky over the title screen right now ("day", "night", "rain", ...): the Hatchery reads it */
     phase: function () { return PHASES[phaseIdx] ? PHASES[phaseIdx].id : null; },
     restamp: function () { stampLabels(document); },
+    /* 17z33: true while the scene fills the screen (menus); the game canvas underneath can't be seen then */
+    covering: function () { return mode !== "off" && !!cx && !!cv && cv.classList.contains("is-on"); },
     /* the egg grid (egg-grid.js) picked one: show it on the hill */
     syncEgg: function () { if (mode === "egg") syncEggPick(true); },
     /* true while a locked egg is on show, so Start does nothing */

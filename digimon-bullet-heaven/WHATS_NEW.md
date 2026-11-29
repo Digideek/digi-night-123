@@ -2,6 +2,73 @@
 
 ## What changed
 
+**A performance pass over the whole game.** Every mode was played by test bots (Story, Open World, Survival, Night Siege, Versus, and online co-op with a host and a guest), and the busiest scenes were measured before and after. No errors turned up. What got faster:
+- **Fewer draws per frame.** Every word on screen (names, numbers, signs) was its own picture on the graphics card, and each one, plus every health bar and box between them, was a separate draw. Words now share one sheet, and plain shapes draw from it too, so a crowd's labels and bars go up together: about 355 draws a frame in a busy fight down to about 260. This matters most on a laptop graphics chip like Intel UHD.
+- **No more waiting on the graphics card.** The game drew each batch over the same spot in the card's memory, so the driver had to wait for the last one to finish, hundreds of times a frame. Batches are now laid end to end. It also stopped asking the card "are you out of memory?" about 12 times a second in busy scenes (that makes it stop and wait); 2 or 3 times a second is plenty.
+- **No frosted glass.** The blur behind the HUD boxes and windows was one of the costliest things on screen (in the evolution scene, 16 of 18 frames ran slow with it, 2 of 5 without). The boxes are now a little more solid instead.
+- **Walking into the farm doesn't freeze.** The farm's yard was painted the moment you walked in (about a second's freeze). It's now painted a little at a time while you play, once the run has settled and only when a frame has time to spare.
+- **Lighter everywhere:** colours, text sizes and the terrain under everyone's feet are worked out once and remembered instead of every frame, and the minimap's land is redrawn only after you've moved a way.
+In the test browser (which draws without a graphics card, so it's slower than yours) a busy fight went from about 23 ms a frame to 13 ms, and the slowest frames from about 43 ms to 22 ms.
+
+**Your side is at peace with you the moment you pick it.** Pick a side (or win one over) and its Digimon leave you and your partner alone straight away, and nothing you do can hit them: shots and blasts pass through, your partner ignores them, and clicking one does nothing. Before, they only calmed down once you'd built up trust, and you could still hit them by clicking.
+
+**The biome war, part 3: it matters.**
+- **The ruling biome bends the world.** Whoever holds the most of the land that decides the war (35% and well ahead) rules it; over half, it rules outright, and its effects are twice as strong. Everyone is told when a biome takes or loses the rule:
+  - **Freezeland:** long, cold winter nights, and its soldiers grow stronger in winter
+  - **Ember Crags:** fierce summers, more lightning storms and grass fires
+  - **Server Desert:** drought, almost no rain
+  - **Sludge Marsh:** the rains set in
+  - **Native Forest:** spring rains
+  - **File Plains:** calm, clear skies
+  - **Circuit City:** lightning storms
+  - **Dark Area:** long nights all year, and eclipses
+  The war map's header shows who rules and what it's doing.
+- **The Last Stand.** When one biome holds 70% of the land, the biggest one left makes a last stand: its **Warlord** (a raid boss, twice a lord, tougher with more players) and its army come out at its border nearest the start. Everyone gets the alert, a red Last Stand box with a 5-minute countdown, the Warlord's health and an arrow to it. Beat it and that biome caves in. Run out of time and it surges back for 4 minutes. Everyone who fought it shares the Bits, whatever their side. Merit goes to the winning side (or the defenders, if it held). Once per run for each leader.
+- **Turf decides where rivals come back.** With players on different sides, if a rival player's side holds the start, your partner starts over on your own side's nearest land instead. The farm gate at the start is barred to you ("Rivals' gate") while their side holds it, as long as you have a farm gate of your own.
+
+**The biome war, part 2: you're part of it.**
+- **War ranks.** Fighting for your side earns war merit: beating its enemies near its land, captains, lords, orders done, ground your side takes near you. Ranks and what they give you:
+  - **Soldier (50):** +15% Bits for kills on your side's land, and Jijimon sells you your side's **War Standard**
+  - **Sergeant (150):** one more ally rallies to you, and orders pay 25% more
+  - **Captain (350):** +10% damage against your side's enemies
+  - **General (700):** your kills at the front count double in the war
+  - **Warlord (1200):** +15% XP for kills on your side's land, and one more ally
+  Switch sides and you start again as a Recruit.
+- **Orders from your side**, one at a time, shown under the side meter with a countdown and an arrow pointing the way: **Break the front** (beat 6 of the enemy there), **Hold the line** (stand on a border your side is losing while the enemy sends a squad at you; while you're there the push against it nearly stops), **Take out their captain** (a battle breaks out near you), **Topple the lord**. Each pays Bits, merit and trust. Miss the time and nothing's lost but the pay.
+- **Captains.** Every border battle is led by a captain on each side: tougher, bigger, its side's standard on its back and its title over its head. Beating one breaks its side at that front.
+- **Your land pays.** Kills on your side's land drop extra Bits.
+- **War Standard** (Jijimon, Soldier and up): raise it from the bag and two of your side's Digimon fight beside you for 90 seconds.
+
+**The biome war, part 1: you can see it.**
+- **War map (M, or click "Your side" under the minimap, or Pause > War map).** Who holds the land round you, the ring of land that decides the war, every live front with arrows showing who's pushing where and how close each border is to falling, the lords' lairs (crossed out once beaten), and you and your friends. Beside it: every biome's share of the land, and your side's own fronts ("Pushing into Freezeland 72%", "Under attack by Dark Area 40%"). The game keeps running while it's open.
+- **War news is only about your side.** "Ember Crags is breaking into Freezeland!", "Dark Area is breaking into Ember Crags! Defend your border", battles your side is in, your lord or an enemy lord falling, each with a marker on the minimap. Fights between two other biomes stay quiet, and with no side (or "just survive") there's no war news at all.
+- **Fronts on the ground.** Contested borders are churned up, the two sides' banners face off across the line, and when a border battle breaks out each squad plants its standard where it forms up.
+
+**Nemeses and infected Digimon go round water instead of piling up on the shore.** Hunters that pick their own target (nemeses, infected Digimon, faction soldiers in a war, Night Siege attackers) walked straight at it, so they got stuck pushing into water and bunched up on the bank. They now find a way round like every other Digimon; when there's no known way they follow the shoreline; and one that's been stuck against water for a couple of seconds backs off and tries again instead of clumping. In testing, hunters reaching the far side of a wide river went from 0 of 36 to 30 of 36, and none were left bunched on the near shore. Fighting up close is unaffected.
+
+**No more false "saved from another device".** With a well-played account (a save over about 64 KB), switching away from the game tab made the next save look out of date, so the game stopped saving and showed "This account was saved from another device", even with nobody else on the account. Switching tabs now does a normal, checked save; a save the browser refuses no longer throws the count off; and if the server's newer save turns out to be this tab's own, it just carries on. The warning still shows when the account really is saved from a second device.
+
+**Reviving says which key, and pauses the clock.** Next to a downed friend the prompt now reads "Hold E to revive Deke" (your controller's button on a gamepad, the revive button on a phone), and the ring over them says the same. While someone is holding it, the downed player's timer stops, their ring turns gold, and their own bar says "A friend is reviving you: timer paused". Let go early and it carries on from where it stopped.
+
+**Longer days and nights that follow the seasons.** A day now lasts a whole season (about 8 minutes, was 4), so each season is one dawn, one day, one dusk and one night. How much of it is night depends on the season:
+- **Summer:** about 4 3/4 min of day, 2 min of night.
+- **Spring:** about 3 1/2 min of day, 3 1/4 min of night.
+- **Fall:** about 3 1/4 min of day, 3 1/2 min of night.
+- **Winter:** about 2 min of day, nearly 5 min of night.
+Dusk and dawn are about 40 seconds each. Each season starts at dawn. Night-only digivolutions go by the same clock as the sky. Night Siege keeps its own short, even days so its waves play the same.
+
+**Hunger and misery can't kill, they wear you down.** Your partner never loses health from starving or being miserable. Instead it gets a little slower and weaker as the belly empties (from "hungry" down) or as happiness drops below 40, and it stops getting worse at an empty belly and zero happiness:
+- Empty belly: speed -20%, attack speed -8%, damage -15%.
+- Zero happiness (Miserable): speed -10%, attack speed -12%, damage -10%.
+- Both at once (the floor, as bad as it gets): speed -28%, attack speed -19%, damage -23%.
+The mood line on the HUD now shows the real numbers. (It used to show happiness bonuses like "ATK SPD +10%" that the game wasn't actually applying.)
+
+**More time to revive a friend, and a way out.** In Survival (Open World) with friends, a downed partner now waits **45 seconds** for a revive (was 15), still 20 s longer each later fall (45, 65, 85...). The downed player's bar has a **Don't wait: respawn now** button: click it twice and you're straight back as a fresh egg near the start, the same as the timer running out. One Life has no timer, so no button there.
+
+**The egg page no longer lags.** It used to read pixels back from your graphics card about 170 times a second, even when you weren't touching it. Now each egg is measured once when the page opens, only the egg you're hovering or have picked animates, and the title scene behind the page pauses while it's open. Same look, smooth scrolling.
+
+**The menus run smoother too (setup screen, title, lobby).** The game's own full-screen canvas kept drawing a sky behind the menus every frame, even though the title scene covers it completely. It now rests while you're on the menus and comes back the moment a run starts. On a laptop graphics chip that was costing a full screen of drawing per frame.
+
 **Four modes, and a new main menu**
 - The menu now opens on four big mode cards: **Story**, **Survival**, **Night Siege** and **Versus**. Hatchery, Eggs and Discoveries sit in a wider row underneath, so they don't look like they belong to the card above them.
 - **No more Online tile.** Pick any mode, then on the setup screen choose **Just play** or **Invite friends**. Invite friends opens the lobby with that mode already picked. Got an invite yourself? **Join a friend** is up top, next to your DigiCoins.
