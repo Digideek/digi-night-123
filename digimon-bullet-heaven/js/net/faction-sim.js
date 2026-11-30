@@ -53,6 +53,7 @@
       if (ownerId == null || !e) return false;
       var p = this.player(ownerId);
       if (!p) return false;
+      if (e.homeGuard && p.hasTamer !== false) return true;           /* home-sim.js: any player's home guards are the team's */
       if (e.stdUntil && e.rally != null) return true;               /* 17z33: a War Standard's helpers fight for you: nobody's target */
       if (p.side && !p.free && this._factionOf(e) === p.side) return true;   /* 17z33: your own side can't be hit at all, clicked or not */
       if (p.focusId === e._id) return false;

@@ -14,7 +14,7 @@
   if (!S || typeof document === "undefined") return;
 
   var CROPS = ["carrot", "cucumber", "tomato", "corn", "cabbage", "potato"];
-  var FILES = { meat: ["meat"], fish: ["fish"], berry: ["berry"], xp: ["xp_0", "xp_1"], bits: ["bits_0", "bits_1", "bits_2", "bits_3"], wood: ["wood"], evo: ["evo"] };
+  var FILES = { meat: ["meat"], fish: ["fish"], berry: ["berry"], xp: ["xp_0", "xp_1"], bits: ["bits_0", "bits_1", "bits_2", "bits_1"]   /* frame 4 is frame 2 again (the coin bobs back) */, wood: ["wood"], evo: ["evo"] };
   var GLOW = { meat: "#ff9a52", fish: "#5ab8ff", berry: "#ff6ac0", xp: "#4affd8", bits: "#ffd84a", wood: "#e0a060", evo: "#ffa040" };
   var CROP_GLOW = { carrot: "#f08a28", cucumber: "#5cb848", tomato: "#e83a30", corn: "#f4d040", cabbage: "#9ad860", potato: "#c8a060" };
   /* bag / shop / HUD icon names that should show the same picture */

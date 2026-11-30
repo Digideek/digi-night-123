@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Digi Night</title>
+<style>
+  html, body { margin: 0; height: 100%; background: radial-gradient(ellipse at 50% 30%, #1b2550 0%, #0a0d1e 60%, #05060e 100%); color: #dfe8ff; font: 15px/1.5 system-ui, "Segoe UI", sans-serif; }
+  main { height: 100%; display: grid; place-items: center; text-align: center; }
+  h1 { margin: 0 0 6px; color: #ffcf6a; letter-spacing: .08em; } p { margin: 0 0 14px; color: #a8b8dc; } small { color: #6a7aa0; display: block; margin-top: 10px; }
+  button { font: 700 15px system-ui, sans-serif; padding: 10px 26px; border-radius: 8px; border: 1px solid #8ae0ff; background: #1c3a6a; color: #fff; cursor: pointer; }
+</style></head>
+<body><main><div>
+  <h1>DIGI NIGHT</h1>
+  <p>Can't reach the game right now. Check your internet connection, then try again.</p>
+  <button id="retry">Retry</button>
+  <small id="why"></small>
+</div></main>
+<script>
+  var q = new URLSearchParams(location.search), url = q.get("url");
+  document.getElementById("why").textContent = q.get("why") || "";
+  document.getElementById("retry").onclick = function () { if (url) location.href = url; else location.reload(); };
+  if (url) setTimeout(function () { location.href = url; }, 15000);
+</script>
+</body></html>

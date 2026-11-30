@@ -3248,7 +3248,7 @@
    * D.sprites.onTamerStep(key, x, y, dir) is called as each foot lands (game.js: dust, ripples). */
   var TAMER_STRIDE = 56, tamerState = {}, glowCache = {};
   function tamerFaint(id) { for (var i = 0; i < TAMER_IDS.length; i++) if (TAMER_IDS[i].id === id) return !!TAMER_IDS[i].faint; return false; }
-  function tamerGlowCol(id) { for (var i = 0; i < TAMER_IDS.length; i++) if (TAMER_IDS[i].id === id) return TAMER_IDS[i].glow; return "#7cf0ff"; }
+  function tamerGlowCol(id) { if (outCol) return outCol; for (var i = 0; i < TAMER_IDS.length; i++) if (TAMER_IDS[i].id === id) return TAMER_IDS[i].glow; return "#7cf0ff"; }
   function tamerGlow(sheet, id, key) {
     var k = key, c, g;
     if (glowCache[k]) return glowCache[k];
@@ -3275,7 +3275,14 @@
     S.lastFoot = S.foot;
     return S;
   }
-  function drawTamer(ctx, x, y, facing, t, flash, moving, evoReady, tdir, tamerId, key) {
+  /* 17z33: an outfit (outfits.js) recolours the projection and dresses each frame */
+  var outCol = null;
+  function drawTamer(ctx, x, y, facing, t, flash, moving, evoReady, tdir, tamerId, key, outfit) {
+    var O = global.DBH && global.DBH.outfits;
+    outCol = outfit && O ? O.col(outfit) : null;
+    try { drawTamerIn(ctx, x, y, facing, t, flash, moving, evoReady, tdir, tamerId, key, outfit && O ? outfit : null); } finally { outCol = null; }
+  }
+  function drawTamerIn(ctx, x, y, facing, t, flash, moving, evoReady, tdir, tamerId, key, outfit) {
     var anim = moving ? "walk" : "idle";
     var S = key ? stepTamerState(key, x, y, facing, moving, t || 0) : null;
     /* 17z33: a projection glides (no steps): its "walk" frames are a float, played by the clock */
@@ -3284,6 +3291,7 @@
     var sheet = tamerReady ? getTamerFrame(tamerId, dir, anim, fi, false) : null;
     var usedNew = !!sheet;
     if (!sheet) sheet = getTamerSheet(anim, fi, flash);
+    if (usedNew && outfit) sheet = global.DBH.outfits.dress(sheet, outfit);
     var SP = global.DBH && global.DBH.sprites;
     /* 17z33: the legless frames (scripts/art/holo4.py, 60 x 84) are shown 1:1 */
     var holo4 = usedNew && sheet.width >= 60;
@@ -3324,7 +3332,7 @@
     /* remembered so litTamers can draw it again as light, after the night wash */
     if (S && holo4) S.lit = { sheet: sheet, x: Math.round(x), y: Math.round(y + bob), py: y, lean: lean * (flip ? -1 : 1), sx: (flip ? -1 : 1) * mul * squashX, sy: mul * squashY, ox: ox, oy: oy, col: tamerGlowCol(tamerId), faint: tamerFaint(tamerId) };
     if (usedNew) {
-      var gl = tamerGlow(sheet, tamerId, tamerId + "|" + dir + "|" + anim + "|" + (((fi % sheet.__n) + sheet.__n) % sheet.__n || 0) + "|" + sheet.width);
+      var gl = tamerGlow(sheet, tamerId, (outfit || "") + tamerId + "|" + dir + "|" + anim + "|" + (((fi % sheet.__n) + sheet.__n) % sheet.__n || 0) + "|" + sheet.width);
       if (gl) { ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = (tamerFaint(tamerId) ? 0.12 : 0.38) + Math.sin((t || 0) * 2.2) * 0.08; ctx.drawImage(gl, ox - 8, oy - 8); ctx.restore(); }
     }
     ctx.globalAlpha = alpha;

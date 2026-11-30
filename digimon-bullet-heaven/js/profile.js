@@ -66,10 +66,17 @@
     P.ach[id] = Date.now();
     save();
     toast(ACH_BY[id]);
+    dressUp();
     if (id.charAt(0) !== "b" || !/^b(25|50|100|all)$/.test(id)) metaSoon();
     var N = D.online;
     if (N && N.role && N.role() && N.setProfile) N.setProfile(card());
     return true;
+  }
+  /* 17z33: a badge can come with an outfit or a Digivice colour (cosmetics.js) */
+  function dressUp() {
+    if (!P || !D.cosmetics || !D.cosmetics.badgeSync || (D.cosmetics.ready && !D.cosmetics.ready())) return;
+    var got = D.cosmetics.badgeSync(function (b) { return !!P.ach[b]; });
+    if (got.length && typeof document !== "undefined") setTimeout(function () { got.forEach(function (it) { if (D.noticeToast) D.noticeToast("Unlocked: " + it.name + "!  Wear it from the Cabinet.", "is-ready"); else if (D.hubToast) D.hubToast("Unlocked: " + it.name); }); }, 1600);
   }
   var dirty = 0;
   /* what js/badges.js is allowed to touch */
@@ -84,6 +91,7 @@
   function syncBadges() {
     if (!load() || !D.BADGES || inSync) return;
     inSync = true;
+    dressUp();
     try { D.BADGES.ladders(api); D.BADGES.meta(api); } catch (e) {}
     inSync = false;
   }
@@ -199,6 +207,8 @@
     add("Bosses beaten", (run._rankBoss || 0) * C.boss);
     add("Rival beaten", ((run.rival && run.rival.wins) || 0) * C.rivalWin);
     if (run.turf && run.turf.won) { add("Turf war won", C.turfWar || 200); if (run.turf.underdog) add("...for the underdog", C.turfUnderdog || 150); }
+    /* 17z33: curses (curses.js) pay a share on top of everything above */
+    if (run.curses && run.curses.length && D.curses) { var cb = D.curses.bonus(run.curses); if (cb > 0) add("Curses (+" + Math.round(cb * 100) + "%)", total * cb); }
     return { parts: parts, total: total };
   }
   function runEnded(run) {
@@ -249,6 +259,8 @@
     for (k in (log.shiny || {})) shiny++;
     return {
       n: P.name, g: P.ghost, pic: picOf(P), c: P.created, a: Object.keys(P.ach).filter(function (k) { return !!ACH_BY[k]; }), rx: (P.rank && P.rank.xp) || 0, lb: P.lab || {}, mm: info.memTiers || {}, gr: (D.items && D.items.loadout) ? D.items.loadout() : null, vr: D.vsRookie ? D.vsRookie.get() : null, hd: D.hatchery && D.hatchery.duelSpec ? D.hatchery.duelSpec() : null,
+      ot: D.cosmetics && D.cosmetics.equipped ? D.cosmetics.equipped("outfit") : null,
+      hm: D.homeUi && D.homeUi.cardInfo ? D.homeUi.cardInfo() : null,                 /* 17z33b: your home biome, for an online room */
       st: { kos: P.stats.kos || 0, runs: P.stats.runs || 0, best: Math.max(P.stats.best || 0, Math.floor(info.bestTime || 0)), evos: P.stats.evos || 0,
         eggs: info.eggs || 0, eggsOf: info.eggsTotal || 0, forms: found, formsOf: total, shiny: shiny, bosses: P.stats.bosses || 0, top: info.bestForm || "", tr: info.trophies || 0 }
     };

@@ -304,6 +304,7 @@
       el.goSub.textContent = (s && s.siege && s.siege.nestLost ? "The nest fell. " : "") + D.SPECIES[run.form].name + " held out for " + n + " night" + (n === 1 ? "" : "s") + ".";
     }
     else if (run.mode === "story" && s && s.story && s.story.done) el.goTitle.textContent = "STORY COMPLETE";
+    if (run.overReason === "home") { el.goTitle.textContent = "YOUR HOME FELL"; el.goSub.textContent = "The raiders took your home, and with it the run."; }
     hideAll();
   }
 

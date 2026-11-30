@@ -24,6 +24,30 @@
     { id: "farm-sunset", kind: "farm", name: "Sunset Meadow", price: 60, desc: "Warm gold-green grass at dusk." },
     { id: "farm-night", kind: "farm", name: "Moonlit Pasture", price: 90, desc: "Cool night grass and pale blooms." },
     { id: "farm-shore", kind: "farm", name: "Island Shore", price: 90, desc: "Sandy patches and sea-glass clover." },
+    /* 17z33: earned, never sold (digidex.js, and the badge rewards in cosmetic-earn.js) */
+    { id: "title-dex-half", kind: "title", name: "Field Researcher", price: 0, earn: "See half of the Digidex.", desc: "Seen half the Digimon in the world." },
+    { id: "title-dex-all", kind: "title", name: "Digidex Master", price: 0, earn: "See every Digimon in the Digidex.", desc: "Seen every Digimon there is." },
+    /* 17z33 (Isaac): tamer outfits (outfits.js) and Digivice colours, each earned with a badge, never sold */
+    { id: "outfit-plain", kind: "outfit", name: "Plain Projection", price: 0, desc: "Your tamer as they are." },
+    { id: "outfit-goggles", kind: "outfit", name: "Leader's Goggles", price: 0, badge: "champion", desc: "Pushed up on the forehead, ready for anything." },
+    { id: "outfit-cap", kind: "outfit", name: "Tamer Cap", price: 0, badge: "catch", desc: "Blue projection, cap on backwards." },
+    { id: "outfit-scarf", kind: "outfit", name: "Courage Scarf", price: 0, badge: "boss", desc: "Orange projection and a red scarf." },
+    { id: "outfit-horns", kind: "outfit", name: "Dark Horns", price: 0, badge: "rv3", desc: "Violet projection. The rivals had it coming." },
+    { id: "outfit-antenna", kind: "outfit", name: "Signal Antenna", price: 0, badge: "online", desc: "Green projection, always picking something up." },
+    { id: "outfit-crown", kind: "outfit", name: "Lord's Crown", price: 0, badge: "lord", desc: "Golden projection with a crown on top." },
+    { id: "outfit-halo", kind: "outfit", name: "Angel Halo", price: 0, badge: "year", desc: "Pale gold projection with a halo." },
+    { id: "outfit-gold", kind: "outfit", name: "Golden Projection", price: 0, badge: "mega", desc: "Shining gold, with a sparkle or two." },
+    { id: "outfit-glitch", kind: "outfit", name: "Glitch Projection", price: 0, badge: "shiny", desc: "Pink, and a little bit broken." },
+    { id: "digivice-courage", kind: "digivice", name: "Courage Digivice", price: 0, badge: "evo", col: ["#ffb070", "#e0602a"], desc: "Orange, like the crest." },
+    { id: "digivice-friendship", kind: "digivice", name: "Friendship Digivice", price: 0, badge: "al1", col: ["#9ad0ff", "#3a7ad8"], desc: "A clear blue shell." },
+    { id: "digivice-love", kind: "digivice", name: "Love Digivice", price: 0, badge: "bal", col: ["#ffb0c8", "#e04a7a"], desc: "Rose pink." },
+    { id: "digivice-knowledge", kind: "digivice", name: "Knowledge Digivice", price: 0, badge: "ds25", col: ["#d8b8ff", "#7a4ad0"], desc: "Deep violet." },
+    { id: "digivice-sincerity", kind: "digivice", name: "Sincerity Digivice", price: 0, badge: "rv1", col: ["#b8f0a8", "#3aa04a"], desc: "Leaf green." },
+    { id: "digivice-reliability", kind: "digivice", name: "Reliability Digivice", price: 0, badge: "t5", col: ["#a8e0e0", "#2a8a9a"], desc: "Sea grey-blue." },
+    { id: "digivice-hope", kind: "digivice", name: "Hope Digivice", price: 0, badge: "win", col: ["#fff0a0", "#e0b020"], desc: "Sunny yellow." },
+    { id: "digivice-light", kind: "digivice", name: "Light Digivice", price: 0, badge: "egg", col: ["#ffffff", "#f0b8e0"], desc: "Pearl white with a pink glow." },
+    { id: "digivice-kindness", kind: "digivice", name: "Kindness Digivice", price: 0, badge: "warwin", col: ["#c8f4ff", "#58b8e8"], desc: "Sky blue." },
+    { id: "digivice-miracles", kind: "digivice", name: "Miracles Digivice", price: 0, badge: "b25", col: ["#ffe8a0", "#c88a10"], desc: "Polished gold." },
     { id: "title-boundless", kind: "title", name: "Boundless", price: 0, legendary: true, desc: "A title that appeared after a mysterious brawl." },
     { id: "digivice-omen", kind: "digivice", name: "Omen Digivice", price: 0, legendary: true, desc: "It hums when you aren't looking." },
     { id: "farm-unseen", kind: "farm", name: "Unseen Isle", price: 0, legendary: true, desc: "A pasture that shouldn't be on any map." }
@@ -37,8 +61,30 @@
   var DEFAULT_EQUIP = {
     title: "title-tamer",
     digivice: "digivice-standard",
-    farm: "farm-isle"
+    farm: "farm-isle",
+    outfit: "outfit-plain"
   };
+  /* a badge item's "how to earn it" line comes from the badge itself */
+  function earnText() {
+    CATALOG.forEach(function (it) {
+      if (!it.badge) return;
+      var b = D.BADGES && D.BADGES.BY ? D.BADGES.BY[it.badge] : null;
+      it.earn = b ? "Badge: " + b.name + " (" + (b.secret ? "a secret one" : b.text) + ")" : "Earn a badge";
+    });
+  }
+  earnText();
+  /* hand out every badge item whose badge is earned (profile.js calls this on every award, and at start) */
+  function badgeSync(has) {
+    var got = [], i, it;
+    earnText();
+    if (!state) return got;
+    for (i = 0; i < CATALOG.length; i++) {
+      it = CATALOG[i];
+      if (it.badge && !state.unlocked[it.id] && has(it.badge)) { state.unlocked[it.id] = true; got.push(it); }
+    }
+    if (got.length) { persist(); notify(); }
+    return got;
+  }
 
   function payoutCfg() {
     var c = D.DIGIBITS || (D.BRAWL_CFG && D.BRAWL_CFG.digiBits) || {};
@@ -56,9 +102,10 @@
       unlocked: {
         "title-tamer": true,
         "digivice-standard": true,
-        "farm-isle": true
+        "farm-isle": true,
+        "outfit-plain": true
       },
-      equipped: { title: DEFAULT_EQUIP.title, digivice: DEFAULT_EQUIP.digivice, farm: DEFAULT_EQUIP.farm },
+      equipped: { title: DEFAULT_EQUIP.title, digivice: DEFAULT_EQUIP.digivice, farm: DEFAULT_EQUIP.farm, outfit: DEFAULT_EQUIP.outfit },
       legendaryDropped: false,
       settledPayouts: {}
     };
@@ -75,11 +122,13 @@
     if (eq.title) base.equipped.title = eq.title;
     if (eq.digivice) base.equipped.digivice = eq.digivice;
     if (eq.farm) base.equipped.farm = eq.farm;
+    if (eq.outfit) base.equipped.outfit = eq.outfit;
     base.legendaryDropped = !!raw.legendaryDropped;
     base.settledPayouts = (raw.settledPayouts && typeof raw.settledPayouts === "object") ? raw.settledPayouts : {};
     if (!base.unlocked[base.equipped.title]) base.equipped.title = DEFAULT_EQUIP.title;
     if (!base.unlocked[base.equipped.digivice]) base.equipped.digivice = DEFAULT_EQUIP.digivice;
     if (!base.unlocked[base.equipped.farm]) base.equipped.farm = DEFAULT_EQUIP.farm;
+    if (!base.unlocked[base.equipped.outfit]) base.equipped.outfit = DEFAULT_EQUIP.outfit;
     return base;
   }
 
@@ -135,7 +184,7 @@
   function equipped(kind) {
     var eq = (state && state.equipped) || DEFAULT_EQUIP;
     if (kind) return eq[kind] || DEFAULT_EQUIP[kind];
-    return { title: eq.title, digivice: eq.digivice, farm: eq.farm };
+    return { title: eq.title, digivice: eq.digivice, farm: eq.farm, outfit: eq.outfit || DEFAULT_EQUIP.outfit };
   }
 
   function equippedItem(kind) { return item(equipped(kind)); }
@@ -165,6 +214,8 @@
       return { ok: false, reason: "not-sold" };
     }
     if (it.rank && !opts.rank && !opts.force) return { ok: false, reason: "rank", rank: it.rank };
+    if (it.badge && !opts.earned && !opts.force) return { ok: false, reason: "earned", earn: it.earn };
+    if (it.earn && !opts.earned && !opts.force) return { ok: false, reason: "earned", earn: it.earn };
     if (!it.legendary && it.price > 0 && !opts.force) {
       if (state.digiBits < it.price) return { ok: false, reason: "broke", price: it.price };
       state.digiBits -= it.price;
@@ -184,6 +235,7 @@
     state.equipped[it.kind] = id;
     persist();
     notify();
+    if (it.kind === "outfit" && D.online && D.online.setProfile && D.profile && D.profile.card) { try { D.online.setProfile(D.profile.card()); } catch (e) {} }
     if (!opts.silent && D.session && typeof D.sessionBroadcastEquip === "function") {
       D.sessionBroadcastEquip(equipped());
     } else if (!opts.silent) {
@@ -292,6 +344,7 @@
     };
   }
 
+  var DV_COL = { "digivice-teal": ["#b8f0ec", "#3aa8a0"], "digivice-dusk": ["#ffc890", "#b0582a"], "digivice-mono": ["#5a5a62", "#1e1e24"], "digivice-omen": ["#6a4a9a", "#1a0e2e"] };
   function applyDom() {
     if (typeof document === "undefined") return;
     var eq = equipped();
@@ -299,6 +352,12 @@
     if (hud) {
       hud.classList.remove("digivice-standard", "digivice-teal", "digivice-dusk", "digivice-mono", "digivice-omen");
       hud.classList.add(eq.digivice || "digivice-standard");
+    }
+    /* 17z33: the Digivice's colours (the level-up cards' shell, the HUD's edge) */
+    var dv = item(eq.digivice), dc = (dv && dv.col) || DV_COL[eq.digivice] || null, rs = document.documentElement && document.documentElement.style;
+    if (rs && rs.setProperty && rs.removeProperty) {
+      if (dc) { rs.setProperty("--dvA", dc[0]); rs.setProperty("--dvB", dc[1]); }
+      else { rs.removeProperty("--dvA"); rs.removeProperty("--dvB"); }
     }
     if (document.body) {
       document.body.setAttribute("data-farm-skin", eq.farm || "farm-isle");
@@ -343,6 +402,8 @@
     applyAuthoritative: applyAuthoritative,
     payoutCfg: payoutCfg,
     applyDom: applyDom,
+    badgeSync: badgeSync,
+    earnText: earnText,
     onChange: onChange,
     ready: function () { return loaded; }
   };

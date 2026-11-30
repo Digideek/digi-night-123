@@ -2,6 +2,143 @@
 
 ## What changed
 
+**Release tidy-up (build 49).**
+- **Phones:** the home box (build 46) and the war-orders box came after the phone layout, and on a phone they pushed down over the Warp button and the run timer.
+  - Now, on phones only, the timer sits under the minimap.
+  - The Home box is one line (biome, health, bar); its raid line shows again while raiders are at the walls.
+  - The Last Stand box drops its description line. The war orders box is hidden in Simple HUD; it's in the run menu's war map.
+- **Duplicates checked:**
+  - **Rarity code:** the only copied code is `js/rarity.js` (the player's copy: offline farm, local screens) and `js/net/rarity-sim.js` (the host's, with its own clock). They're kept apart on purpose, because their mood and clock rules differ. A note at the top of each file now says so.
+  - **Coin image:** `bits_3.png` was the same picture as `bits_1.png`. The coin animation reuses that frame now, and the extra file is gone.
+  - **Launchers:** `start-online.command` and `start-online.sh` are the Mac and Linux launchers and are meant to be the same.
+- **Removed:** `serve-game.py`, an old test server that pointed at a folder that doesn't exist and that `host-game.js` replaced.
+- **Hidden requirements stay hidden:** the developer list of evolution requirements (`DBH.evaluateBranches`) now only works in debug mode. Before, anyone could call it from the browser console.
+- **Checked for release:** all automated tests, the evolution data check, a 5-minute bot run, a three-player online game (homes, lobby tags, a home falling in One Life), the phone layout, and a clean page load with no missing files or errors.
+  - Images were already packed tight; lossless re-packing saved only 2%, so the art was left alone.
+  - The server already compresses and caches the game's files.
+
+**Only your own home puts you out (build 48).** In One Life, Ranked or Weekly:
+- **With friends:** when a home falls, only the players of that home are out. Everyone else keeps playing.
+- **Out means out:** you go down for good and watch your friends with the left/right spectator view. The messages and the Home box say "you're out". Teammates can't revive you, and a farm visit won't stand you back up.
+- **Alone,** or when the last player still up is knocked out, the run ends as before ("YOUR HOME FELL").
+- Open World is unchanged: there, a fallen home only takes away your restarts and your farm.
+
+**Online, everyone picks their own home (build 47).**
+- **In the room:** a **YOUR HOME** row with arrows sits under your Digi Egg pick (the eight biomes, then Freelance). It only shows in modes that use homes.
+- **Everyone's pick, by their name:** each player in the Tamers list has a tag in their biome's colour (striped for Freelance), so you can see who's which, or that you've picked the same, before the host presses Start.
+- **Same biome:** you share one home, start together, and defend it together.
+- **Different biomes:** each of you gets your own home in your own land, starts there, and is on that side. Each home has its own two guards, its own raids and its own land count for the evolution gate and the score.
+  - Your team's biomes never raid each other's homes, and every home's guards leave the whole team alone.
+  - A friend's home being raided shows on your map with a short message, so you can go and help.
+  - A stationed Hatchery Digimon works for every player: each one guards its owner's home and goes back to its owner's Hatchery with how it did.
+- **Freelance** can be picked by one player while the others have homes.
+- **Losing a home:** the players of that home lose their restarts and their farm. (One Life, Ranked and Weekly: see build 48.)
+- A friend on an older copy of the game, which sends no pick, still takes the host's home.
+
+**Your home biome: the run revolves around it.** This is in Open World, One Life, Ranked and Weekly. It's not in Night Siege, Story, Versus or Duel.
+- **The choice:** on the setup screen, a **YOUR HOME** row with the eight biomes and **Freelance**. Your pick is remembered. Online, everyone plays for the host's home.
+- **Home:** your side's home (a den in its colours, with a banner) stands in its land as close to the start as it can, and you start beside it.
+  - The land round home stays gentle for a fresh egg, like the start always was.
+  - Your side is set for the run, so the messenger doesn't ask and you can't switch.
+  - The turf meter counts the land round your home.
+- **What hangs on it:**
+  - While it stands, a fallen partner starts over as an egg at home, even alone in Open World (which used to be one life).
+  - Once it falls, there are no more restarts and no farm.
+  - In One Life, Ranked or Weekly, losing your home ends the run ("YOUR HOME FELL").
+- **Raids, so the war comes to you.** From 5 minutes in, and then every 2½ to 3½ minutes, the biome pushing hardest on your land sends a squad at your home: 3 at first, up to 11, with a captain at the head from 10 minutes.
+  - You get a 25-second warning, a minimap marker and toasts.
+  - Raiders at the walls wear it down. It mends itself when none are near.
+  - The HUD has a **Home** box under your side: its health and the next raid. It flashes red while it's under attack.
+- **Guards:** two of your side's Digimon stand guard and are replaced as they fall.
+  - Tick **Station your Hatchery [Digimon] at home** on the setup screen and the one on your stand guards it too: tougher the further you raised it, and a Brave one hits harder.
+  - Afterwards it comes back proud: +mood, and +1 stat if it helped beat 4 or more raiders. If it was knocked out, it comes back worn out and sulking.
+  - While it's stationed it doesn't go on an expedition.
+- **Land powers you:**
+  - On your side's land: +12% damage and +20% XP.
+  - Deep in enemy land (none of yours within 2 cells): −12% damage.
+- **The gate:** your partner can't reach Ultimate until your side holds 15% more of the land round home than it did at the start, or 40% more for Mega (capped at 35% and 50% of that land). It says so when it's held back.
+- **Score:** land-minutes, your side's share of the land added up minute by minute, are worth 40 points each on the boards. The server caps them at the run's own minutes.
+- **Freelance:** no home and no side, no biome will ever befriend you, and every kill pays +15% XP and +25% Bits. Respawns follow the old rules.
+
+**The Hatchery as a game of its own.** Everything happens on the one Hatchery screen, around the Digimon on the stand. There are no rooms and no sparring.
+- **Care.** Once an egg hatches, its needs are Hunger, Mood, Energy and Mess. They drift in real time, also while you're away.
+  - Buttons under it: **Feed, Treat ▾, Clean, Play, Train ▾ and Sleep**.
+  - Leaving a need at the bottom counts as a **care mistake**. Nothing ever dies, and a long time away counts at most one mistake per need.
+  - Put it to bed before you leave: it sleeps through until it gets hungry.
+  - The stand shows droppings, Zzz with the lights down, a bubble when it wants something, and hearts and sweat when you care for it or train it.
+- **Personality.** How you raise it decides Brave, Gentle, Lazy, Smart, Cheerful or Grumpy. It settles each time it digivolves and changes how it fights in a run:
+  - Brave: +8% damage, takes 5% more.
+  - Gentle: heals slowly.
+  - Lazy: +12% health, 6% slower.
+  - Smart: +10% XP, faster moves.
+  - Cheerful: warp meter 15% faster.
+  - Grumpy: +5% critical chance, hungrier.
+- **Training.** Six drills (STR, AGI, VIT, INT, DEX, LUK), up to 2, 4, 7 and 10 points by stage. It needs energy, food and a decent mood, and slacks off now and then when it's unhappy. The points come with it into a run.
+- **Care steers its digivolution**, and none of this is ever shown to the player:
+  - Care mistakes pull toward the neglect forms.
+  - Its personality leans it toward certain elements.
+  - A stage raised with no mistakes and a high mood can open a **Hatchery-only path**: a form that no normal branch from it reaches. It's the same one each time for the same Digimon and personality.
+- **Tied to the biomes:**
+  - **Treats.** A run brings home one per 4 minutes spent in a biome (up to 3 per biome), plus one from your side's biome if it holds 30% of the land. The eight treats are Meadow Apple, Forest Mushroom, Bog Lily, Cactus Fruit, Snow Berry, Ember Pepper, Chip Cookie and Glitch Candy. Each fills the belly, cheers it up, and pulls its next digivolution toward that biome's element.
+  - **Land.** The more land your side holds at the end of a run, the more data the run pays: up to +50%.
+- **Visitors.** After a run there's a 45% chance a wild Digimon from a biome you were in stops by, if nobody's already waiting. It stays for 3 runs and brings one of:
+  - a gift (treats and data);
+  - a trade (your data for its data and a treat);
+  - an egg (for DigiCoins, your next egg is Rare or better);
+  - a challenge for the one on your stand (win: +1 stat and DigiCoins).
+
+  The main-screen Hatchery tile says VISITOR, HUNGRY, MESSY, TIRED or SAD when someone needs you.
+- **Hall of Fame.** A Champion can retire instead of going into a run. Its line gains a trait, it goes into the family tree, and each one in the Hall makes every run pay +2% data, up to +20%. The Hall of Fame button shows them all.
+- The run-over screen lists the treats you brought home and says when a visitor is waiting.
+
+**Report a bug.** Players can send you a bug report from the pause screen, the game-over screen, the What's new window, the phone's ☰ menu, or with F8.
+- The player writes what happened. The game adds what it was doing: the build, the screen, the mode, the partner, run time, online or solo, curses, the device, the graphics chip, the frame rate, the last errors and the last events of the run.
+- Reports go to the server and are kept beside the accounts. To read them, set a Railway variable **BUG_KEY** and open `/bugs?key=YOUR_BUG_KEY` (see HOSTING.md). On your own computer, `localhost:8790/bugs` works without a key. **Done** removes a report.
+- If the server can't be reached, the player can copy the report instead.
+
+**What's new tab.** A **What's new** button at the top of the main screen. It has a dot while there's an update you haven't read, and it never pops up by itself. It lists each update in plain player language, newest first, with a Report a bug button at the bottom. To add an entry for a future update, put it at the top of `js/news.js`.
+
+**Easier on a phone.** All of this only happens on a phone (a touch screen the size of a phone). Computers and tablets are unchanged.
+- **Simple HUD**, on by default: the fight screen keeps only what you need. The season, weather, side, Bits, PvP chip and move names are tucked away, and the minimap is smaller.
+- **Battery saver**, on by default: 30 frames a second and lighter effects, so the phone stays cool and the battery lasts.
+- Both switch on and off in the run menu (the ☰ button).
+- **Bigger thumb buttons**: Warp, Feed, Farm, Act, Menu and Pause are all larger. The run menu also gains **Digivice**, **Emotes** and **War map**, so they don't need buttons of their own on the HUD.
+- **Landscape**: holding the phone upright shows a "turn your phone sideways" card. The first tap goes full screen and locks the screen sideways, where the phone allows it (Android; iPhones don't allow it in the browser).
+- **Touch tutorial**: four quick cards the first time you play on a phone (move, your partner fights, Warp, the menu). The world waits while they're up.
+- **Get the app**: a new button on the main screen adds Digi Night to the home screen, so it opens full screen like an app. Android shows its install prompt; on iPhone it shows the Share → Add to Home Screen steps. The Download app and Graphics buttons are hidden on phones.
+- The Digivice window has a compact layout on short screens.
+
+**A real Digivice.** Your Digivice is now something you carry and build up. Open it from **DIGIVICE** on the main screen, from the Items window, or in a run from the Status screen (**T**), where it sits at the top.
+- **Four models:** the Digivice from Adventure (3 sockets), the D-3 from 02 (4 sockets, +4% partner health, at Tamer Rank 5), the D-Power from Tamers (5 sockets with a card slot, +4% damage, at Rank 12), and the D-Ark (6 sockets with two card slots, +4% damage and job XP, at Rank 25).
+- **Sockets:** Crest (your Crest Pieces go here now), Screen, Antenna, Battery and Card Slot. The Lab's Digivice Port still adds a crest socket.
+- **18 parts**, common to prismatic. Some examples: Mono and Color Screens (job XP), Scope Screen (critical chance), Long Antenna and Signal Booster (pickup range, warp meter, longer warp bursts), Lithium and Overcharge Cells (health, speed, slow healing), and Power, Speed, Guard and Hyper Chips (damage, faster moves, less damage taken).
+- **Getting parts:** they drop from bosses, biome lords, big Digimon, spire chests and beaten rivals. A part you already have turns into DigiCoins. Everyone starts with a Mono Screen and an AA Battery already in.
+- **Swapping:** click a socket on the drawn Digivice, then pick a part. You can swap any time, even mid-run, and it takes effect at once. When you play alone, the world waits while the Digivice is open. Online it doesn't, and your friends' Digivices count in co-op too.
+- The device is drawn in the Digivice colour you wear from the Cabinet.
+
+**Daily gift and daily quests.** A **Daily** button at the top of the main screen (with a red dot when something is waiting). Every day you play there's a DigiCoin gift that grows each day in a row (10, 15, 20, 25, 30, 40, then 80 on day 7) and goes back to day 1 if you miss a day. There are also three small quests a day, like "Beat 3 captains at the border war", "Open 3 chests" or "Beat 15 Digimon from the snow", each paying 20 to 35 DigiCoins. Everyone gets the same three on the same day, and you can swap one a day. They reset at midnight. The window opens by itself the first time you visit on a new day.
+
+**The Digidex.** A **DIGIDEX** button on the main screen opens a collection book with one page per stage (Baby, Rookie, Champion, Ultimate, Mega) and all 264 Digimon. Each Digimon has four marks: seen, beaten, caught and raised. Ones you haven't seen are dark silhouettes marked "???". Each page pays DigiCoins at 25%, 50%, 75% and 100% of its marks. Seeing half of the Digimon earns the title *Field Researcher*, and seeing all of them earns *Digidex Master*. Like the Digivolution Log, it never says how to raise anything.
+
+**Tamer outfits and crest Digivices, earned with badges.** There are 9 outfits for your projection, each with a new colour and something worn on top: Leader's Goggles, Tamer Cap, Courage Scarf, Dark Horns, Signal Antenna, Lord's Crown, Angel Halo, Golden Projection and Glitch Projection. There are also 10 Digivice colours named after the crests (Courage, Friendship, Love, Knowledge, Sincerity, Reliability, Hope, Light, Kindness, Miracles). None of them can be bought: each comes with a badge, and the Cabinet shows which one. Your Digivice colour also changes the shell of the level-up cards. Friends see your outfit online. No egg skins.
+
+**Curses (run modifiers).** A **CURSES** button on the setup screen lets you pick any of: Swift Foes, Thick Hides, Sharp Fangs, Glass Partner, Bottomless Belly, No Farm and Closed Shop. Each one makes the run harder and adds 15 to 25% to the rank XP and DigiCoins the run pays. Online, the host's curses count for everyone, and everyone gets the bonus. They're never used in Versus or a Duel, and they can only make a run harder.
+
+**Emotes and pings for co-op.** Tap **C** to point at a spot ("Look here!"). Hold **C** for a wheel of 8 emotes: Help!, Look here!, Let's go!, Danger!, Wait!, Regroup!, Thanks! and Nice!. On a controller, hold **View**. Everyone sees a bubble over your tamer, and Look here, Danger, Help and Regroup also put a marker on the ground and the minimap. There's also an **Emote** button on the HUD in online games.
+
+**A cheat sheet on the pause screen.** One page with your partner's and tamer's health, the six stats, points waiting to be spent, your moves with icons and levels, the mode, your side, the rival score, your curses, the mode's goal, today's quests and the Digidex count. It gives no digivolution hints.
+
+**Controller-friendly menus everywhere.** With a controller, the D-pad or stick moves a yellow ring to the nearest button in that direction, so grids work as grids. A presses, B closes the window or goes back, and LB/RB turn the Digidex pages. This works on the main screen, the setup screen and every window (Daily, Digidex, Curses, Cabinet and so on).
+
+**Level-up cards are little Digivices ("K · Colour Screen").** Each card is a light grey handheld trimmed in the move's element colour (purple for an Option), with three buttons under a backlit colour screen. On the screen: the emblem glowing in that colour, the name in the game's own pixel lettering, a NEW or LV tag, two or three plain rows (DMG and COOL, plus SHOTS when they change: old > new), and the move's level as a row of pips with the next one blinking. Options show their bonus now and next ("+12% > +16%"). The "JOB LEVEL 12!" banner is in pixel lettering too. On phones the cards stack. Press 1, 2 or 3 or click; Skip still opens the tree. The pixel lettering has a % sign now.
+
+**Graphics card help, up front.** The first time someone opens Digi Night, a window shows which graphics chip the game is using (✔ your graphics card / ⚠ the weak built-in chip / ✖ no chip at all) and walks them through switching:
+- the browser's graphics acceleration switch, with a copyable settings address;
+- on Windows, a button that opens Windows' graphics settings, to set the browser to *High performance*.
+The steps come in the order that fits the problem. While the game is on a weak or software chip, the window comes back each visit until it's fixed or "Don't show again". A **Graphics** button at the top of the main screen opens it any time, and so does Pause > Graphics help.
+
+**Digi Night as a Windows app.** A new `desktop-app` folder and `build-desktop.bat` build `Digi-Night-Setup.exe`. The app opens your online game in its own window, so it's always the latest version, with the same accounts and online play. It uses the graphics card by itself: on first start it sets its own Windows graphics preference to High performance and tells the engine to use the strong card. It has full screen (F11) and a Retry page when offline. Once the installer is offered (see `desktop-app/README.md`: a GitHub release plus the `DOWNLOAD_URL` variable in Railway), a **⬇ Download app** button appears at the top of the main screen, and in the graphics window as the easiest fix. Inside the app, the button is hidden.
+
 **Tidy-up.** I removed 19 pieces of code that nothing in the game used anymore, left behind by earlier reworks: the old field-food pickers, an old way of syncing the host, a couple of unused drawing helpers and an old spawn queue, among others. Nothing you play changes; all tests and a played run pass the same.
 
 **Summoning spires look like the Control Spires from Adventure 02.** The spires you break to call up a fight are now tall black obelisks, square and slightly tapered to a point, on a low plinth. A broken one is snapped off halfway with its top lying beside it. They still appear in every biome and work as before. The decorative black spires added in the last build are gone, so the only black towers are the ones you can use.

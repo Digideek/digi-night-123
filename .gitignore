@@ -5,3 +5,5 @@ Thumbs.db
 cloudflared.exe
 data/
 __pycache__/
+desktop-app/dist/
+downloads/

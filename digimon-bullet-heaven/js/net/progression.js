@@ -26,7 +26,7 @@
     "field.feed": 1,
     "farm.item": 1, "farm.trainStart": 1, "farm.trainInput": 1, "farm.return": 1,
     "brawl.begin": 1, "brawl.bet": 1, "brawl.ready": 1, "brawl.conclude": 1,
-    "brawl.dismiss": 1, "lifecycle.ack": 1, "shiny.guard": 1, "bag.discard": 1, "bag.use": 1, "siege.repair": 1, "siege.build": 1, "down.giveup": 1
+    "brawl.dismiss": 1, "lifecycle.ack": 1, "shiny.guard": 1, "bag.discard": 1, "bag.use": 1, "siege.repair": 1, "siege.build": 1, "down.giveup": 1, "gear.dv": 1
   };
 
   var FORGED = {
@@ -359,6 +359,10 @@
     var sim = this.sim(), p = this.player(intent.id), BD = this.data.biomes && this.data.biomes.DEFS, side = intent.side || null, k;
     if (!sim || !p) return { ok: false, reason: "no-run" };
     if (side && !(BD && BD[side])) return { ok: false, reason: "no such biome" };
+    /* 17z33: your home decides your side for the run, and a freelancer has none (home-sim.js) */
+    var myHome = sim._homeOf ? sim._homeOf(p) : null;
+    if (myHome && side !== p.side) return { ok: false, reason: "Your home is in " + ((BD[myHome.side] && BD[myHome.side].name) || myHome.side) + ": you stand with them this run." };
+    if (sim._homeOn && p.free && side) return { ok: false, reason: "You're freelance this run: no side will have you." };
     if (side && p.side === side) return { ok: true, side: side };
     if (p.trust) for (k in p.trust) if (k !== side && p.trust[k] > 0) {
       p.trust[k] = 0;
@@ -978,6 +982,9 @@
     var p = this.player(intent.id);
     var sim = this.sim();
     if (!p || !sim) return { ok: false, reason: "no-run" };
+    if (sim._cursed && sim._cursed("nofarm")) return { ok: false, reason: "The farm is closed (curse)" };
+    var fh = sim._homeOf ? sim._homeOf(p) : null;
+    if (fh && !fh.alive) return { ok: false, reason: "Your home has fallen: the farm went with it" };
     if (sim.phase === "brawl") {
       p.pendingFarm = true;
       return { ok: false, reason: "queued", queued: true };
@@ -1232,6 +1239,19 @@
   /* the shiny moment (17z33): a few seconds where nothing can hurt the tamer or the partner, once per new shiny */
   /* 17z33: use a tool from Jijimon's stall out in the world. The Gate Key and the Treasure Map are spent here
    * (the screen opens the farm / marks the spires); a Lure calls a pack of the kind you're closest to catching. */
+  /* 17z33 (Isaac): changing the Digivice during a run (the Status screen): its model, parts and crests.
+   * Only real items of the right kind are kept; the stats are worked out again. */
+  Progression.prototype._handlers["gear.dv"] = function (intent) {
+    var p = this.player(intent.id), sim = this.sim(), g = intent.gear || {}, c;
+    if (!p || !sim || !sim._gearClean) return { ok: false, reason: "no-run" };
+    c = sim._gearClean({ crest: g.crest, dv: g.dv });
+    if (!c.dv) return { ok: false, reason: "Unknown Digivice" };
+    p.gear = p.gear || {};
+    p.gear.dv = c.dv; p.gear.crest = c.crest;
+    p._gearMods = null; p._statsKey = null;
+    if (this.sim() && this.sim()._stats) this.sim()._stats(p);
+    return { ok: true };
+  };
   Progression.prototype._handlers["bag.use"] = function (intent) {
     var p = this.player(intent.id), sim = this.sim(), item = String(intent.item || ""), C = this.data.CAPTURE || {}, best = null, bestR = -1, k, need, r, i, n, a, c, e, made = 0;
     if (!p || !sim) return { ok: false, reason: "no-run" };
@@ -2039,6 +2059,22 @@
     return { ok: true, resume: sim.lifecycle && sim.lifecycle.resume };
   };
 
+  /* 17z33 (Isaac): your side must hold enough of the land round your home for your partner to reach the higher
+   * stages (home-sim.js _homeGate; data.js HOME.gate). It says so (now and then), and waits. */
+  var pickEvo0 = Progression.prototype._pickEvo;
+  Progression.prototype._pickEvo = function (p, stats) {
+    var r = pickEvo0.apply(this, arguments), sim = this.sim(), sp, st;
+    if (r && r.to && sim && sim._homeGate && !sim._homeGate(p, r.to)) {
+      if (!p._landNagT || sim.time - p._landNagT > 60) {
+        p._landNagT = sim.time; sp = this.data.SPECIES && this.data.SPECIES[r.to]; st = sp && (sp.stageKey || sp.stage);
+        var H = this.data.HOME;
+        var lh = sim._homeOf ? sim._homeOf(p) : sim.home;
+        this.emit({ type: "evo.land", id: p.id, stage: st, need: sim._homeNeed ? Math.round(sim._homeNeed(st, lh) * 100) / 100 : null, have: Math.round(sim._homeShare(lh) * 100) / 100 });
+      }
+      return null;
+    }
+    return r;
+  };
   var api = { Progression: Progression, INTENTS: INTENTS, FORGED: FORGED, trackGeom: trackGeom };
   D.net = D.net || {};
   D.net.progression = api;

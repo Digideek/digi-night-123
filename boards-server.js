@@ -95,6 +95,8 @@ function cleanRec(r) {
     faction: FACTIONS.indexOf(r.faction) >= 0 ? r.faction : null,
     landBy: {},
     nights: num(r.nights, 0, 9999),
+    landMin: num(r.landMin, 0, 99999),                       /* 17z33: your side's land, minute by minute (capped at the run's minutes below) */
+    home: typeof r.home === "string" ? r.home.replace(/[^a-z]/g, "").slice(0, 12) : null,
     storyDone: !!r.storyDone,
     vsWin: !!r.vsWin,
     /* what it was done with: the partner's form, and its Hatchery generation (0: not from the Hatchery) */

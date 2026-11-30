@@ -6,12 +6,18 @@
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="theme-color" content="#0b121c">
+  <!-- 17z33: installable on phones (js/phone.js) -->
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="assets/app/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Digi Night">
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7' fill='%23f0a030'/%3E%3Ccircle cx='10' cy='7' r='1.2' fill='%231a3a20'/%3E%3C/svg%3E">
   <title>Digi Night</title>
   <link rel="stylesheet" href="css/style.css">
   <link rel="stylesheet" href="css/title.css">
   <link rel="stylesheet" href="css/hub.css">
   <link rel="stylesheet" href="css/touch.css">
+  <link rel="stylesheet" href="css/phone.css">
 </head>
 <body>
   <div id="app">
@@ -64,6 +70,7 @@
           <div class="chip chip-bits" id="hud-bits">0 Bits</div>
           <div class="chip" id="hud-timer">00:00</div>
           <button type="button" class="chip chip-farm" id="hud-farm" hidden title="The way to the nearest farm gate. Walk up to it and press E.">Farm gate</button>
+          <button type="button" class="chip chip-emote" id="hud-emote" hidden title="Emotes and pings: tap C to point, hold C for the wheel (controller: hold View)">Emote [C]</button>
           <button type="button" class="chip chip-pvp" id="hud-pvp" hidden title="PvP flag (V): when two tamers both have it up, their partners fight. Lowering it takes 10 seconds.">PvP off [V]</button>
           <div class="chip" id="hud-weather" hidden></div>
           <div class="chip" id="hud-level" hidden style="display:none">Lv 1</div>
@@ -106,6 +113,7 @@
       <div class="stats-head"><b id="stats-title">Tamer Lv 1</b><button type="button" id="stats-close" aria-label="Close">&times;</button></div>
       <div class="stats-xp"><i id="stats-xp-fill"></i></div>
       <div class="stats-points" id="stats-points">0 points to spend</div>
+      <div class="stats-dv" id="stats-dv"></div>
       <div id="stats-rows"></div>
       <div class="stats-foot">Base level is your tamer: it gives status points. Job level is your Digimon: it gives moves. The green + is free bonus: from levelling up, digivolving and farm training (every 10 Offense gives STR and DEX, Intelligence gives INT and LUK, Agility gives AGI, Bond gives VIT). Each station also does its own small thing: the punching bag makes physical moves stronger, the chalkboard special moves, the track makes your partner faster, and playing adds a little health, luck and happiness. A stat costs more the higher it is. Everything resets when the run ends. T to close.</div>
     </div>
@@ -254,6 +262,11 @@
               <div class="lobby2-pickname"><small>DIGI EGG</small><b id="lobby-egg-name">Agumon Line</b></div>
               <button type="button" class="btn lobby2-arrow" id="lobby-egg-next" aria-label="Next egg">&rsaquo;</button>
             </div>
+            <div class="lobby2-pick" id="lobby-home-row" hidden>
+              <button type="button" class="btn lobby2-arrow" id="lobby-home-prev" aria-label="Previous home">&lsaquo;</button>
+              <div class="lobby2-pickname"><small>YOUR HOME</small><b id="lobby-home-name">File Plains</b></div>
+              <button type="button" class="btn lobby2-arrow" id="lobby-home-next" aria-label="Next home">&rsaquo;</button>
+            </div>
             <p class="lobby2-blurb" id="lobby-egg-blurb"></p>
             <label class="lobby2-name"><small>NAME</small><input type="text" id="lobby-name" maxlength="14" autocomplete="off" spellcheck="false"></label>
           </section>
@@ -313,6 +326,7 @@
         </div>
         <div class="pause-body">
           <div class="pause-tiles" id="pause-tiles"></div>
+          <div class="pause-sheet" id="pause-sheet"></div>
           <div class="care-list" id="pause-care"></div>
           <div class="pause-extra" id="pause-extra"></div>
         </div>
@@ -324,6 +338,7 @@
           <button type="button" class="btn ghost" id="btn-fx">Effects: Full</button>
           <button type="button" class="btn ghost" id="btn-perf" title="Frame rate and what's using time (F3)">Performance: Off</button>
           <button type="button" class="btn ghost" id="btn-gpu-help" style="display:none">Graphics help</button>
+          <button type="button" class="btn ghost" id="btn-pause-bug">Report a bug</button>
           <button type="button" class="btn ghost" id="btn-quit">Quit to Title</button>
         </div>
       </div>
@@ -361,6 +376,7 @@
         <div class="row center">
           <button type="button" class="btn" id="btn-retry">Run Again</button>
           <button type="button" class="btn ghost" id="btn-title">Title</button>
+          <button type="button" class="btn ghost" id="btn-go-bug">Report a bug</button>
         </div>
       </div>
     </div>
@@ -463,15 +479,19 @@
             <canvas id="hatch-art" width="340" height="260"></canvas>
             <b id="hatch-name">Mystery egg</b>
             <span id="hatch-tag"></span>
+            <div class="hatch-life" id="hatch-life"></div>
             <div class="hatch-bar"><i id="hatch-bar"></i><em id="hatch-bar-text"></em></div>
             <div class="hatch-fed" id="hatch-fed" hidden></div>
             <p class="hatch-use" id="hatch-use" hidden></p>
             <p class="hatch-exped" id="hatch-exped" hidden></p>
           </div>
           <div class="hatch-side">
+            <div class="hatch-visitor" id="hatch-visitor" hidden></div>
             <p class="hatch-sub">Your data <span class="hub-chip">Total <b id="hatch-total">0</b></span></p>
             <div class="hatch-data" id="hatch-data"></div>
+            <div class="hatch-treats" id="hatch-treats"></div>
             <div class="hatch-blood" id="hatch-blood"></div>
+            <button type="button" class="btn ghost hatch-hall" id="btn-hall">Hall of Fame (0)</button>
           </div>
         </div>
         <p class="lab-foot" id="hatch-foot"></p>
@@ -482,7 +502,7 @@
       <div class="panel" id="cosmetics-panel">
         <h2>CABINET</h2>
         <p class="sub" id="cosmetics-bits" data-digibits>DigiCoins 0</p>
-        <p class="sub">Spend DigiCoins on titles, Digivice frames, and farm backdrops. They stay equipped across runs. A few pieces aren't for sale — they only turn up after a mysterious brawl.</p>
+        <p class="sub">Spend DigiCoins on titles, Digivice frames and farm backdrops. Tamer outfits and the crest-coloured Digivices can't be bought: each one comes with a badge. Whatever you wear stays on across runs, and friends see your outfit online.</p>
         <p class="sub" id="cosmetics-account">Playing as a local guest. Cloud accounts are not connected.</p>
         <div id="cosmetics-grid" class="cosmetics-grid"></div>
         <div class="row center">
@@ -534,6 +554,7 @@
     </div>
   </div>
 
+  <script src="js/bug-report.js"></script>
   <script src="js/tester.js"></script>
   <script src="js/account.js"></script>
   <script src="js/data.js"></script>
@@ -561,6 +582,7 @@
   <script src="js/stage-waves.js"></script>
   <script src="js/storage-provider.js"></script>
   <script src="js/cosmetics.js"></script>
+  <script src="js/outfits.js"></script>
   <script src="js/net/transport.js"></script>
   <script src="js/net/rival-sim.js"></script>
   <script src="js/net/virus-sim.js"></script>
@@ -569,6 +591,8 @@
   <script src="js/net/siege-sim.js"></script>
   <script src="js/net/versus-sim.js"></script>
   <script src="js/net/spire-sim.js"></script>
+  <script src="js/net/curse-sim.js"></script>
+  <script src="js/net/home-sim.js"></script>
   <script src="js/net/pvp-sim.js"></script>
   <script src="js/net/faction-sim.js"></script>
   <script src="js/net/nest-sim.js"></script>
@@ -594,11 +618,22 @@
   <script src="js/hit-fx.js"></script>
   <script src="js/icon-art.js"></script>
   <script src="js/lab.js"></script>
+  <script src="js/hatch-life.js"></script>
   <script src="js/hatchery.js"></script>
   <script src="js/items.js"></script>
   <script src="js/boards.js"></script>
   <script src="js/tour.js"></script>
   <script src="js/touch-ui.js"></script>
+  <script src="js/curses.js"></script>
+  <script src="js/emotes.js"></script>
+  <script src="js/pause-sheet.js"></script>
+  <script src="js/pad-nav.js"></script>
+  <script src="js/digivice.js"></script>
+  <script src="js/phone.js"></script>
+  <script src="js/news.js"></script>
+  <script src="js/home-ui.js"></script>
+  <script src="js/daily.js"></script>
+  <script src="js/digidex.js"></script>
   <script src="js/hub.js"></script>
   <script src="js/terrain-art.js"></script>
   <script src="js/biomes.js"></script>

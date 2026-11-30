@@ -312,6 +312,12 @@
         if ($("lobby-egg-blurb")) { var eb = eggOf(m.egg()); $("lobby-egg-blurb").textContent = (eb && eb.blurb) || ""; }
       }
     }
+    /* 17z33b (Isaac): your own home biome, picked here; everyone's shows by their name */
+    var homeOn = !!(D.homeUi && D.homeUi.modeOk(N.hostMode ? N.hostMode() : "open")), hrow = $("lobby-home-row");
+    if (hrow) {
+      hrow.hidden = !homeOn;
+      if (homeOn && $("lobby-home-name")) { var hk = D.homeUi.pref().pick; $("lobby-home-name").innerHTML = D.homeUi.chip(hk); hrow.style.setProperty("--c", hk === "free" ? "#c8c8d0" : ((D.WAR && D.WAR.color && D.WAR.color[hk]) || "#fff")); }
+    }
     /* everyone in the room */
     var here = 0, readyN = 0, others = 0, othersReady = 0;
     for (i = 0; i < 6; i++) {
@@ -327,7 +333,7 @@
       else { tag = "CHOOSING…"; cls = ""; }
       html += '<div class="lobby2-slot' + (pl.id === meId ? " is-me" : "") + '" data-pid="' + i + '" title="See profile" style="border-left-color:' + esc(pl.color) + '">' +
         '<canvas width="64" height="56" data-i="' + i + '"></canvas>' +
-        '<div><div class="nm">' + (pl.host ? "★ " : "") + esc(pl.name) + (pl.id === meId ? " (you)" : "") + '</div>' +
+        '<div><div class="nm"><span class="nmt">' + (pl.host ? "★ " : "") + esc(pl.name) + (pl.id === meId ? " (you)" : "") + '</span></div>' + (homeOn ? '<div class="hm">' + D.homeUi.chip(pl.id === meId ? D.homeUi.pref().pick : (pl.prof && pl.prof.hm && pl.prof.hm.p) || null) + '</div>' : "") +
         '<span class="pk">' + (duelNow() ? esc(duelLabel(duelOf(pl.prof))) : vsNow() ? esc(D.vsRookie.name(pl.prof && pl.prof.vr && D.vsRookie.usable(pl.prof.vr) ? pl.prof.vr : "agumon")) : (pl.peek || pl.line ? esc(eggName(pl.peek || pl.line)) : "")) + '</span>' +   /* 17z33: just the name above, no projection colour */
         '<span class="tg' + cls + '">' + tag + '</span></div></div>';
     }
@@ -472,7 +478,8 @@
       v = N.view() || {};
       if (run.downed && st === "playing") {
         var pr = v.rv && v.rv[N.netId()];
-        text = pr ? "A friend is reviving your partner… " + Math.round(pr * 100) + "%" : "Your partner is down. A friend can revive it (hold next to it) — or it gets back up after the next Digi Farm visit.";
+        var hOut = D.homeUi && D.homeUi.isOut && D.homeUi.isOut();   /* 17z33b: their home fell in a one-life run */
+        text = hOut ? "Your home has fallen, so you're out of this run. Watch your friends finish it." : pr ? "A friend is reviving your partner… " + Math.round(pr * 100) + "%" : "Your partner is down. A friend can revive it (hold next to it) — or it gets back up after the next Digi Farm visit.";
         bad = !pr;
       } else if (v.ph && st === "playing") {
         names = (v.fw || []).map(function (id) { var p = N.playerInfo(id); return p ? p.name : null; }).filter(Boolean);
@@ -500,6 +507,8 @@
     if ((b = $("lobby-tamer-prev"))) b.addEventListener("click", function () { stepTamer(-1); });
     if ((b = $("lobby-tamer-next"))) b.addEventListener("click", function () { stepTamer(1); });
     if ((b = $("lobby-egg-prev"))) b.addEventListener("click", function () { stepEgg(-1); });
+    if ((b = $("lobby-home-prev"))) b.addEventListener("click", function () { stepHome(-1); });
+    if ((b = $("lobby-home-next"))) b.addEventListener("click", function () { stepHome(1); });
     if ((b = $("lobby-egg-next"))) b.addEventListener("click", function () { stepEgg(1); });
     /* tap the egg's name for every egg at once (egg-grid.js) */
     if ((b = $("lobby-egg-name"))) { b.parentNode.classList.add("is-tap"); b.parentNode.setAttribute("title", "See all eggs"); b.parentNode.addEventListener("click", function () { if (duelNow()) return; if (vsNow()) { stepEgg(1); return; } if (D.eggGrid) D.eggGrid.open({ noHatchery: true, onPick: function () { picked(); } }); }); }
@@ -532,5 +541,12 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init);
   else init();
   /* chat-ui.js: after a code changes your projection */
-  D.onlineUi = { picked: picked, render: renderLobby };
+  /* 17z33b: flip through the homes (the eight biomes, then Freelance); it goes straight onto your card */
+  function stepHome(d) {
+    if (!D.homeUi) return;
+    var L = D.homeUi.picks(), i = L.indexOf(D.homeUi.pref().pick);
+    D.homeUi.setPick(L[(i + d + L.length) % L.length]);
+    sfx(); renderLobby();
+  }
+  D.onlineUi = { picked: picked, render: renderLobby, sendProfile: sendProfile };
 })(window);

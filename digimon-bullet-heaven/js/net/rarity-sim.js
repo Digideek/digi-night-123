@@ -2,6 +2,11 @@
  * and idempotent discovery records. Used by Authority / MissionSim /
  * Progression. Formulas match js/rarity.js; clock inputs are passed in
  * (battle time + host hour), never Date.now() or a client override.
+ *
+ * NOT a stray duplicate of js/rarity.js (checked for release, build 48): js/rarity.js is the player's own copy
+ * (offline farm, local UI, tester clock override); this is the host's. tick, deriveMood, timeOfDay and friends
+ * deliberately differ, and helpers that look identical (onFarmCycle, moodOf) call the local deriveMood, so
+ * don't merge them without checking what each calls.
  */
 (function (global) {
   "use strict";

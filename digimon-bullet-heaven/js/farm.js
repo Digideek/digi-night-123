@@ -2215,7 +2215,7 @@
 
     /* actors */
     if (run && D.sprites && D.sprites.drawTamer) {
-      add(visit.y, function () { D.sprites.drawTamer(ctx, sx(visit.x), sy(visit.y), visit.facing, t || 0, false, visit.moving, false, visit.tdir || "side", run.tamerId || "junior", "farm"); });
+      add(visit.y, function () { D.sprites.drawTamer(ctx, sx(visit.x), sy(visit.y), visit.facing, t || 0, false, visit.moving, false, visit.tdir || "side", run.tamerId || "junior", "farm", D.outfits ? D.outfits.mine() : null); });
     }
     if (visit.activity && visit.activity.id === "bond") {
       var buddy = visit.activity.buddy || "patamon";

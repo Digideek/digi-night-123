@@ -88,6 +88,30 @@
     toAll(m);
     emit("chat", m);
   }
+  /* 17z33 (Isaac): emotes and pings (js/emotes.js). Like chat, through the host: checked and rate-limited. */
+  var PING_KINDS = { help: 1, here: 1, go: 1, wait: 1, thanks: 1, nice: 1, danger: 1, regroup: 1 }, pingRate = {};
+  function pingClean(d) {
+    if (!d || !PING_KINDS[d.k]) return null;
+    function n(v) { v = +v; return isFinite(v) ? Math.round(Math.max(-1e6, Math.min(1e6, v))) : 0; }
+    return { k: String(d.k), x: n(d.x), y: n(d.y), sid: String(d.sid == null ? "" : d.sid).slice(0, 24) };
+  }
+  function pingPost(id, d) {                                       /* host only */
+    var pl = players[id], t = Date.now(), r, c = pingClean(d);
+    if (!pl || !c) return;
+    r = pingRate[id] || (pingRate[id] = []);
+    while (r.length && t - r[0] > 3000) r.shift();
+    if (r.length >= 4) return;
+    r.push(t);
+    var m = { t: "ping", id: id, name: pl.name || "Tamer", col: pl.color || null, k: c.k, x: c.x, y: c.y, sid: c.sid, at: t };
+    toAll(m, true);
+    emit("ping", m);
+  }
+  function sendPing(d) {
+    if (!role || !pingClean(d)) return false;
+    if (role === "host") pingPost(myId, d);
+    else toHost({ t: "ping", k: d.k, x: d.x, y: d.y, sid: d.sid });
+    return true;
+  }
   function sendChat(text) {
     text = chatClean(text);
     if (!text || !role) return false;
@@ -398,6 +422,8 @@
         gear: (pl.prof && pl.prof.gr) || null,
         vsRookie: (pl.prof && typeof pl.prof.vr === "string" && pl.prof.vr) || null,   /* Versus: the Rookie they bring */
         duel: (pl.prof && pl.prof.hd) || null,                                          /* Duel: their Hatchery Digimon as it is */
+        homePick: (pl.prof && pl.prof.hm && typeof pl.prof.hm.p === "string" && pl.prof.hm.p) || null,   /* 17z33b: their own home biome */
+        homeGuard: (pl.prof && pl.prof.hm && pl.prof.hm.g) || null,                     /* 17z33b: their stationed Hatchery Digimon */
         memory: (pl.prof && pl.prof.mm && pl.line && pl.prof.mm[pl.line]) || 0,
         lastFarmAt: hostP.lastFarmAt || 0, farmVisitIndex: hostP.farmVisitIndex || 0,
         worldSeed: sim.seed
@@ -450,7 +476,7 @@
     delete H.net[id]; delete H.holds[id];
   }
 
-  var ACTS = { "pvp.flag": 1, levelup: 1, "shop.buy": 1, capture: 1, "brawl.bet": 1, "field.feed": 1, evolve: 1, "evolve.hold": 1, "stat.add": 1, "skill.add": 1, "skill.equip": 1, "dna.ask": 1, "dna.answer": 1, burst: 1, "breather.end": 1, "evo.done": 1, "prop.use": 1, "side.pick": 1, "shiny.guard": 1, "bag.discard": 1, "bag.use": 1, "siege.repair": 1, "siege.build": 1, "chest.open": 1, "down.giveup": 1 };
+  var ACTS = { "pvp.flag": 1, levelup: 1, "shop.buy": 1, capture: 1, "brawl.bet": 1, "field.feed": 1, evolve: 1, "evolve.hold": 1, "stat.add": 1, "skill.add": 1, "skill.equip": 1, "dna.ask": 1, "dna.answer": 1, burst: 1, "breather.end": 1, "evo.done": 1, "prop.use": 1, "side.pick": 1, "shiny.guard": 1, "bag.discard": 1, "bag.use": 1, "siege.repair": 1, "siege.build": 1, "chest.open": 1, "down.giveup": 1, "gear.dv": 1 };
   /* What a friend's own farm visit is allowed to change on their record. */
   var FARM_KEYS = ["fullness", "happiness", "bag", "items", "shopBought", "bits", "trainStats", "trainVisits", "bondTrain",
     "careMistakes", "foodEaten", "foodCounts", "garden", "bond", "mood", "ignoredSeconds", "starveCycles",
@@ -497,6 +523,7 @@
       else if (d.i.type === "dna.ask") intent.to = String(d.i.to || "").slice(0, 40);
       else if (d.i.type === "dna.answer") { intent.ok = !!d.i.ok; intent.to = String(d.i.to || "").slice(0, 40); }
       else if (d.i.type === "chest.open") intent.spot = d.i.spot == null ? null : +d.i.spot;
+      else if (d.i.type === "gear.dv") { try { intent.gear = JSON.parse(JSON.stringify(d.i.gear || {}).slice(0, 800)); } catch (e) { return; } }
       else if (d.i.type === "prop.use") { intent.tx = num(d.i.tx) | 0; intent.ty = num(d.i.ty) | 0; }
       else if (d.i.type === "pvp.flag") intent.on = !!d.i.on;
       else if (d.i.type === "siege.build") intent.i = Math.max(0, Math.min(63, num(d.i.i) | 0));   /* which fence spot */
@@ -529,6 +556,8 @@
       delete H.farm.pending[id];
     } else if (d.t === "chat") {
       chatPost(id, d.text);
+    } else if (d.t === "ping") {
+      pingPost(id, d);
     } else if (d.t === "name") {
       if (d.name) pl.name = String(d.name).replace(/[<>]/g, "").slice(0, 14);
       pushRoster();
@@ -630,7 +659,7 @@
       H.brawlOn = false;
       /* the brawl's lucky revive also stands that tamer back up in the field */
       p = H.brawlRevive && sim.player(H.brawlRevive);
-      if (p && p.downed) { standUp(p); sim.emit({ type: "coop.revive", id: p.id, by: null }); }
+      if (p && p.downed && !p.homeOut) { standUp(p); sim.emit({ type: "coop.revive", id: p.id, by: null }); }
       H.brawlRevive = null;
       sendWorld(sim, true);
     }
@@ -664,7 +693,7 @@
       var up = 0;
       for (i = 0; i < sim.players.length; i++) {
         p = sim.players[i];
-        if (p.downed) { standUp(p); up += 1; }
+        if (p.downed && !p.homeOut) { standUp(p); up += 1; }   /* 17z33b: not one whose home fell (one life) */
       }
       sim.emit({ type: "coop.regroup", revived: up });
     }
@@ -682,7 +711,7 @@
     var i, j, d, r, n, best, r2x = CFG.reviveRadius * CFG.reviveRadius, dx, dy;
     for (i = 0; i < sim.players.length; i++) {
       d = sim.players[i];
-      if (!d.downed || d.away) { if (H.holds[d.id]) delete H.holds[d.id]; continue; }
+      if (!d.downed || d.away || d.homeOut) { if (H.holds[d.id]) delete H.holds[d.id]; continue; }
       best = null;
       for (j = 0; j < sim.players.length; j++) {
         r = sim.players[j];
@@ -789,7 +818,7 @@
       pt: (s.patches || []).map(function (q) { return [q.id, q.kind, Math.round(q.x), Math.round(q.y), Math.round(q.r), r2(q.t), r2(q.max)]; }),
       fm: H.farm.open ? H.farm.id : 0,
       /* the living world: puddle depth, who holds the land, the fronts, the nests near anyone */
-      sk: s.soak || 0, tr: s.terr || "", fr: s.fronts || null, ns: s.nests || null, nm: s.nems || null, ld: s.lordsDown || null, we: s.warEnd || null, wf: s.wf || null, ch: s.chron };
+      sk: s.soak || 0, tr: s.terr || "", fr: s.fronts || null, ns: s.nests || null, nm: s.nems || null, ld: s.lordsDown || null, cu: s.curses || null, hm: s.home || null, we: s.warEnd || null, wf: s.wf || null, ch: s.chron };
     if (O) w.O = O;
     if (any) w.rv = rev;
     if (waiting.length) w.fw = waiting;
@@ -919,6 +948,9 @@
     } else if (d.t === "chat") {
       var cm = { id: d.id, name: chatClean(d.name).slice(0, 14) || "Tamer", col: typeof d.col === "string" ? d.col.slice(0, 9) : null, text: chatClean(d.text), at: d.at };
       if (cm.text) { chatKeep(cm); emit("chat", cm); }
+    } else if (d.t === "ping") {
+      var pc = pingClean(d);
+      if (pc) emit("ping", { id: d.id, name: chatClean(d.name || "").slice(0, 14) || "Tamer", col: typeof d.col === "string" ? d.col.slice(0, 9) : null, k: pc.k, x: pc.x, y: pc.y, sid: pc.sid, at: d.at });
     } else if (d.t === "chatlog") {
       chatLog = []; (d.list || []).slice(-CHAT.keep).forEach(function (q) { var c = { id: q.id, name: chatClean(q.name).slice(0, 14), col: q.col, text: chatClean(q.text), at: q.at }; if (c.text) chatLog.push(c); });
       emit("chatlog", chatLog);
@@ -1128,7 +1160,7 @@
       pendingLevels: mine ? (mine.pendingLevels || 0) : 0, levelOffers: mine ? (mine.levelOffers || []) : [],
       merchant: L.mr || null, nest: L.pv || null, catches: L.cs || [], spireChests: L.sc || [], runOver: !!L.ro, phase: "playing", clock: L.ck || null, lifecycle: null,
       startingPartySize: L.ps, partyReviveCharge: L.pc, reviveHold: null, weather: L.wx || null, rival: L.rv || null,
-      soak: L.sk || 0, terr: L.tr || "", fronts: L.fr || null, nests: L.ns || null, nems: L.nm || null, lordsDown: L.ld || null, warEnd: L.we || null, wf: L.wf || null, chron: L.ch
+      soak: L.sk || 0, terr: L.tr || "", fronts: L.fr || null, nests: L.ns || null, nems: L.nm || null, lordsDown: L.ld || null, curses: L.cu || null, home: L.hm || null, warEnd: L.we || null, wf: L.wf || null, chron: L.ch
     };
     return out;
   }
@@ -1299,7 +1331,7 @@
     if (!netRun || !run || run.downed || G.inFarm) return null;
     for (i = 0; i < (run.others || []).length; i++) {
       o = run.others[i];
-      if (!o.downed) continue;
+      if (!o.downed || (run.homes && run.homes.out && run.homes.out.indexOf(o.id) >= 0)) continue;   /* 17z33b: their home fell: out */
       dx = o.mx - run.x; dy = o.my - run.y;
       if (dx * dx + dy * dy <= r2x) { best = o; break; }
     }
@@ -1334,6 +1366,7 @@
     name: function () { return myName; },
     setProfile: setProfile,
     sendChat: sendChat,
+    sendPing: sendPing,
     chatLog: function () { return chatLog.slice(); },
     playerName: function (id) { var pl = playerInfo(id); return (pl && pl.name) || null; },
     info: function () { return info; },

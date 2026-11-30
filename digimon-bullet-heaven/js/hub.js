@@ -72,7 +72,9 @@
         '<button type="button" class="btn hub-mini" id="hub-cabinet" data-px="CABINET"></button>' +
         '<button type="button" class="btn hub-mini is-lab" id="hub-lab" data-px="LAB"></button>' +
         '<button type="button" class="btn hub-mini is-items" id="hub-items" data-px="ITEMS"></button>' +
+        '<button type="button" class="btn hub-mini is-dv" id="hub-dv" data-px="DIGIVICE"></button>' +
         '<button type="button" class="btn hub-mini is-badges" id="hub-badges" data-px="BADGES"></button>' +
+        '<button type="button" class="btn hub-mini is-dex" id="hub-dex" data-px="DIGIDEX"><i class="hub-dot" id="hub-dex-dot" hidden></i></button>' +
         '<button type="button" class="btn hub-mini is-league" id="hub-league" data-px="LEAGUE"></button>' +
         '<button type="button" class="btn hub-mini" id="hub-help" data-px="HOW TO PLAY"></button>';
     panel.appendChild(foot);
@@ -80,7 +82,11 @@
     foot = document.createElement("div");
     foot.id = "hub-top";
     /* 17z33: playing with friends is a choice on the setup screen now; joining someone's game lives up here */
-    foot.innerHTML = '<button type="button" class="btn hub-chip is-join" id="hub-join" title="Got an invite? Join a friend\'s game">Join a friend</button><span class="hub-chip" id="hub-bits">DigiCoins <b>0</b></span><button type="button" class="btn hub-chip" id="hub-music" title="Music">♫</button>';
+    foot.innerHTML = '<button type="button" class="btn hub-chip is-news" id="hub-news" title="What changed in the latest updates">What\'s new<i class="hub-dot" id="hub-news-dot" hidden>!</i></button>' +
+      '<button type="button" class="btn hub-chip is-daily" id="hub-daily" title="Daily gift and today\'s quests">Daily<i class="hub-dot" id="hub-daily-dot" hidden></i></button>' +
+      '<button type="button" class="btn hub-chip is-dl" id="hub-dl" hidden title="Get Digi Night as an app for Windows: it uses your graphics card by itself">⬇ Download app</button>' +
+      '<button type="button" class="btn hub-chip is-gpu" id="hub-gpu" title="Check which graphics chip the game is using, and switch to your graphics card">Graphics</button>' +
+      '<button type="button" class="btn hub-chip is-join" id="hub-join" title="Got an invite? Join a friend\'s game">Join a friend</button><span class="hub-chip" id="hub-bits">DigiCoins <b>0</b></span><button type="button" class="btn hub-chip" id="hub-music" title="Music">♫</button>';
     panel.appendChild(foot);
     document.body.classList.add("has-hub");
 
@@ -89,7 +95,17 @@
     $("hub-eggs").addEventListener("click", function () { var m = M(); if (!m) return; m.eggsSeen(); if (D.eggGrid) D.eggGrid.open({ onPick: function () { refreshHub(); } }); else m.go("egg"); });
     $("hub-hatch").addEventListener("click", function () { var m = M(); if (m) m.go("hatchery"); });
     $("hub-disc").addEventListener("click", function () { press("btn-log"); });
+    $("hub-news").addEventListener("click", function () { if (D.uiSfx) D.uiSfx("ui"); if (D.news) D.news.open(); });
+    if (D.news) D.news.paint();
+    $("hub-dv").addEventListener("click", function () { if (D.uiSfx) D.uiSfx("ui"); if (D.digivice) D.digivice.open(); });
+    $("hub-dex").addEventListener("click", function () { if (D.uiSfx) D.uiSfx("ui"); if (D.digidex) D.digidex.open(); });
+    $("hub-daily").addEventListener("click", function () { if (D.uiSfx) D.uiSfx("ui"); if (D.daily) D.daily.open(); });
     $("hub-join").addEventListener("click", function () { press("btn-online-join"); });
+    /* 17z33 (Isaac): the desktop app, and the graphics card window, right up top */
+    $("hub-gpu").addEventListener("click", function () { if (D.uiSfx) D.uiSfx("ui"); if (D.gpuHelp) D.gpuHelp.show(); });
+    $("hub-dl").addEventListener("click", function () { if (D.uiSfx) D.uiSfx("ui"); openDownload(); });
+    function paintDl() { var b = $("hub-dl"); if (b) b.hidden = !(D.download && D.download.available()); }
+    if (D.download) { D.download.onChange = paintDl; paintDl(); }
     $("hub-bank").addEventListener("click", function () { press("btn-bank"); });
     $("hub-cabinet").addEventListener("click", function () { press("btn-cabinet"); });
     $("hub-items").addEventListener("click", function () { if (D.uiSfx) D.uiSfx("ui"); if (D.items) D.items.open(); });
@@ -102,6 +118,23 @@
     stamp(hub); stamp($("hub-foot"));
     if (D.menu && D.menu.focus) setTimeout(function () { if (D.getState && D.getState() === "title") D.menu.focus(); }, 0);
   }
+  /* ---------- 17z33: get the desktop app ---------- */
+  function openDownload() {
+    var old = $("dl-box"), box;
+    if (old) old.parentNode.removeChild(old);
+    box = document.createElement("div"); box.className = "profile-overlay"; box.id = "dl-box";
+    box.innerHTML = "<div class='profile-box dl-card'><button type='button' class='profile-x' id='dl-x' aria-label='Close'>&times;</button>" +
+      "<h2>Digi Night for Windows</h2>" +
+      "<p class='profile-lead'>The same game as here, as its own app. It uses your graphics card by itself (no browser settings to change), opens full screen, and keeps your account, friends and online play.</p>" +
+      "<ol class='dl-steps'><li>Click <b>Download</b> and run <b>Digi Night Setup</b>.</li><li>Windows may say it protects your PC: click <b>More info</b>, then <b>Run anyway</b> (the app isn't signed by a big company, that's all).</li><li>Open <b>Digi Night</b> from the desktop or Start menu and sign in as usual.</li></ol>" +
+      "<div class='row center'><button type='button' class='btn' id='dl-go'>Download</button><button type='button' class='btn ghost' id='dl-no'>Keep playing here</button></div></div>";
+    ($("app") || document.body).appendChild(box);
+    function close() { if (box.parentNode) box.parentNode.removeChild(box); }
+    $("dl-x").addEventListener("click", close); $("dl-no").addEventListener("click", close);
+    $("dl-go").addEventListener("click", function () { if (D.download) D.download.start(); close(); });
+    box.addEventListener("click", function (ev) { if (ev.target === box) close(); });
+  }
+
   /* ---------- the trophy room: every rival you have beaten ---------- */
   var trophySvg = "<svg viewBox='0 0 9 9' width='16' height='16' shape-rendering='crispEdges' aria-hidden='true'><path fill='#ffd23a' d='M2 0h5v1h2v3H7v1H6v2h1v1H2V7h1V5H2V4H0V1h2zM1 2v1h1V2zm6 0v1h1V2z'/></svg>";
   function openTrophies() {
@@ -150,10 +183,13 @@
     if (D.hatchery && $("hub-hatch-cap")) {
       var hs = D.hatchery.state(), he = hs.egg;
       $("hub-hatch-cap").textContent = !he ? "A new egg is waiting" : (he.stage === 0 ? hs.tier.name + " egg: " + he.prog + " / " + hs.cost + " data" : spName(he.form) + (hs.cost == null ? ", fully grown" : ": " + he.prog + " / " + hs.cost));
-      $("hub-hatch-new").hidden = !(hs.total > 0 && (!he || hs.cost != null));
+      $("hub-hatch-new").hidden = !(hs.want || (hs.total > 0 && (!he || hs.cost != null)));
+      $("hub-hatch-new").textContent = hs.want || "FEED";
     }
     if ($("hub-lab")) $("hub-lab").classList.toggle("has-new", !!(D.lab && D.lab.canBuyAny()));
     if (D.profile && D.profile.syncBadges) D.profile.syncBadges();
+    if (D.daily) D.daily.onHub();
+    if (D.digidex) { D.digidex.syncLog(); D.digidex.paint(); }
     $("hub-disc-cap").textContent = (st.formsOf ? (st.forms || 0) + " of " + st.formsOf + " forms found" : "Every form you have reached");
     bits = $("hub-bits"); if (bits) bits.querySelector("b").textContent = String(info.bits || 0).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
     /* the profile chip says a little more here */
@@ -191,7 +227,7 @@
       c.fillStyle = "rgba(124,240,192,0.12)"; c.beginPath(); c.arc(130, 112, 80 + Math.sin(t * 2) * 4, 0, 7); c.fill();
       grass(c, 168, 260, 0, ["#3f9a44", "#2f7a38", "#6cc35a"]);
       drawAt(c, 86, 170, 1.7, function () { S.drawPartner(c, "jijimon", 0, 0, 1, 1, t, false, false, false); });
-      drawAt(c, 178, 170, 2.1, function () { S.drawTamer(c, 0, 0, -1, t, false, false, false, "side", tam); });
+      drawAt(c, 178, 170, 2.1, function () { S.drawTamer(c, 0, 0, -1, t, false, false, false, "side", tam, null, D.outfits && D.outfits.mine()); });
       drawAt(c, 132, 172, 1.5, function () { S.drawEgg(c, egg, 0, 0, t, false, false); });
       /* a speech bubble with a goal tick */
       k = 100 + Math.round(Math.sin(t * 2.5) * 2);
@@ -206,7 +242,7 @@
       c.fillStyle = "#ffd23a"; c.fillRect(122 + Math.cos(a) * 80, 82 + Math.sin(a) * 34, 16, 16);
       c.fillStyle = "#2a6a3a"; for (i = 0; i < 5; i++) { c.fillRect(14 + i * 56, 120 - (i % 2) * 14, 18, 50); c.fillRect(8 + i * 56, 130 - (i % 2) * 14, 30, 10); }
       grass(c, 168, 260, 22, ["#3f9a44", "#2f7a38", "#6cc35a"]);
-      drawAt(c, 92, 170, 2.2, function () { S.drawTamer(c, 0, 0, 1, t, false, true, false, "side", tam); });
+      drawAt(c, 92, 170, 2.2, function () { S.drawTamer(c, 0, 0, 1, t, false, true, false, "side", tam, null, D.outfits && D.outfits.mine()); });
       drawAt(c, 168, 170, 1.6, function () { S.drawPartner(c, "agumon", 0, 0, 1, 1, t, false, false, true); });
     }
     /* Night Siege: under the moon, wild Digimon closing in from both sides */
@@ -221,7 +257,7 @@
         drawAt(c, i < 2 ? 6 + k + i * 26 : 254 - k - (i - 2) * 26, 172, 1.0, function () { S.drawEnemy(c, foe[i % foe.length], 0, 0, t + i, false, i < 2 ? 1 : -1, 1); });
       }
       c.fillStyle = "rgba(154,140,255,0.18)"; c.beginPath(); c.arc(130, 140, 54, 0, 7); c.fill();
-      drawAt(c, 112, 170, 2.0, function () { S.drawTamer(c, 0, 0, 1, t, false, false, false, "side", tam); });
+      drawAt(c, 112, 170, 2.0, function () { S.drawTamer(c, 0, 0, 1, t, false, false, false, "side", tam, null, D.outfits && D.outfits.mine()); });
       drawAt(c, 150, 170, 1.4, function () { S.drawPartner(c, "gabumon", 0, 0, -1, 1, t, false, false, false); });
     }
     /* Versus: two partners squaring up */
@@ -300,15 +336,21 @@
             '<span class="setup-name" id="setup-party-name" data-px="SOLO"></span><div class="setup-opt" id="setup-party-opt"></div><p class="setup-cap" id="setup-party-cap"></p></div>' +
         '</div>' +
         '<div class="setup-modes" id="setup-modes"></div>' +
+        '<div class="setup-home" id="setup-home" hidden></div>' +
         '<div class="setup-strip"><canvas class="setup-scene" id="setup-scene" width="560" height="150"></canvas><p class="setup-sum" id="setup-sum"></p>' +
           '<div class="setup-gos"><button type="button" class="btn setup-go" id="btn-setup-start" data-px="JUST PLAY"></button>' +
-          '<button type="button" class="btn hub-mini is-sea setup-invite" id="btn-setup-invite" data-px="INVITE FRIENDS"></button></div></div>' +
+          '<button type="button" class="btn hub-mini is-sea setup-invite" id="btn-setup-invite" data-px="INVITE FRIENDS"></button>' +
+          '<button type="button" class="btn hub-mini is-curse setup-curse" id="btn-setup-curses" data-px="CURSES: OFF" title="Optional curses: a harder run for a bigger reward"></button></div></div>' +
       '</div>';
     host.parentNode.insertBefore(s, host);
     $("btn-setup-back").addEventListener("click", function () { var m = M(); if (m) m.go("title"); });
     $("btn-setup-start").addEventListener("click", function () { var m = M(), e = curEgg(); if (!m || !e || e.locked || modeBlocks(m, e)) { if (D.uiSfx) D.uiSfx("ui"); return; } m.setEgg(e.id); m.start(); });
     /* invite friends: a room for this mode, with your projection and egg (17z33) */
     $("btn-setup-invite").addEventListener("click", function () { var m = M(), e = curEgg(); if (!m) return; if (e && !e.locked) m.setEgg(e.id); m.go("title"); press("btn-online-host"); });
+    /* 17z33: curses (curses.js) */
+    function paintCurses() { var b = $("btn-setup-curses"); if (b && D.curses) { px(b, D.curses.label()); b.classList.toggle("is-on", D.curses.picked().length > 0); } }
+    $("btn-setup-curses").addEventListener("click", function () { if (D.uiSfx) D.uiSfx("ui"); if (D.curses) D.curses.open(function () { paintCurses(); var b = $("btn-setup-curses"); if (b) b.focus(); }); });
+    setTimeout(paintCurses, 0);
     $("setup-tamer-prev").addEventListener("click", function () { stepTamer(-1); });
     $("setup-tamer-next").addEventListener("click", function () { stepTamer(1); });
     swipe($("setup-art-tamer"), stepTamer);
@@ -485,6 +527,8 @@
     go.classList.toggle("is-off", !!(e && e.locked) || modeBlocks(m, e));
     px(go, on ? "TO THE LOBBY" : "JUST PLAY");
     if ($("btn-setup-invite")) $("btn-setup-invite").hidden = !!on;
+    /* 17z33: your home biome, or freelance (home-ui.js) */
+    if (D.homeUi) { var hb = $("setup-home"), hs = (m.mode ? m.mode() : "open") + "|" + JSON.stringify(D.homeUi.pref()) + "|" + !!(e && e.hatchery); if (hb && hb._sig !== hs) { hb._sig = hs; D.homeUi.paintSetup(hb, m.mode ? m.mode() : "open", !!(e && e.hatchery)); } }
   }
   /* what you're bringing in (17z33): a socket for every loadout slot, each with its item's emblem.
    * Crest Pieces (1, or 2 with the Lab's Digivice Port), a Charm, and one one-run item or scroll. */
@@ -576,7 +620,7 @@
     c = ctxOf("setup-art-party");
     if (c) {
       n = m.online() ? 2 : m.cpu();
-      c.save(); c.translate(110 - n * 14, 170); c.scale(2.4, 2.4); try { S.drawTamer(c, 0, 0, 1, t, false, false, false, "side", m.tamer()); } catch (e3) {} c.restore();
+      c.save(); c.translate(110 - n * 14, 170); c.scale(2.4, 2.4); try { S.drawTamer(c, 0, 0, 1, t, false, false, false, "side", m.tamer(), null, D.outfits && D.outfits.mine()); } catch (e3) {} c.restore();
       c.save(); c.translate(176 - n * 14, 172); c.scale(1.6, 1.6); try { S.drawEgg(c, m.eggFrame(), 0, 0, t, false, false); } catch (e4) {} c.restore();
       for (i = 0; i < n && i < 3; i++) {
         c.save(); c.globalAlpha = 0.85; c.translate(214 + i * 34 - n * 8, 170); c.scale(1.5, 1.5);
@@ -593,7 +637,7 @@
       c.fillStyle = "#4f9a6a"; c.beginPath(); c.moveTo(0, 104); for (x = 0; x <= 560; x += 20) c.lineTo(x, 96 + Math.sin((x + t * 18) * 0.02) * 9); c.lineTo(560, 150); c.lineTo(0, 150); c.fill();
       c.fillStyle = "#3f9a44"; c.fillRect(0, 116, 560, 34);
       c.fillStyle = "#6cc35a"; for (i = 0; i < 47; i++) c.fillRect(((i * 12.3 - t * 40) % 572 + 572) % 572 - 6, 113 + (i % 3), 4, 4);
-      c.save(); c.translate(236, 124); c.scale(2, 2); try { S.drawTamer(c, 0, 0, 1, t, false, true, false, "side", m.tamer()); } catch (e6) {} c.restore();
+      c.save(); c.translate(236, 124); c.scale(2, 2); try { S.drawTamer(c, 0, 0, 1, t, false, true, false, "side", m.tamer(), null, D.outfits && D.outfits.mine()); } catch (e6) {} c.restore();
       e = curEgg();
       if (e && !e.locked) { c.save(); c.translate(318, 126 - Math.abs(Math.sin(t * 6)) * 5); c.scale(1.5, 1.5); try { if (e.hatchery) { c.scale(e.scale || 0.7, e.scale || 0.7); S.drawPartner(c, e.form, 0, 0, 1, 1, t, false, false, false); } else S.drawEgg(c, e.frame, 0, 0, t, false, false, e.random ? Math.floor(t / 0.55) * 3 : undefined); } catch (e7) {} c.restore(); }
     }

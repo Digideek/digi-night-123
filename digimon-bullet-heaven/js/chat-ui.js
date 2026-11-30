@@ -162,5 +162,5 @@
     acc += dt;
     if (acc > 0.25) { acc = 0; if (game && !open) paintGame(); }
   }
-  D.chat = { tick: tick, open: openLine, close: closeLine, isOpen: function () { return open; } };
+  D.chat = { note: function (t) { localLine(t); }, tick: tick, open: openLine, close: closeLine, isOpen: function () { return open; } };
 })(typeof window !== "undefined" ? window : this);

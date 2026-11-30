@@ -1,0 +1,25 @@
+{
+  "name": "digi-night-desktop",
+  "productName": "Digi Night",
+  "version": "1.0.0",
+  "description": "Digi Night as a Windows app: the online game in its own window, on your graphics card.",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "electron .",
+    "build": "electron-builder --win nsis --x64"
+  },
+  "devDependencies": {
+    "electron": "latest",
+    "electron-builder": "latest"
+  },
+  "build": {
+    "appId": "com.diginight.app",
+    "productName": "Digi Night",
+    "artifactName": "Digi-Night-Setup.${ext}",
+    "directories": { "output": "dist", "buildResources": "build" },
+    "files": ["main.js", "preload.js", "offline.html", "config.json", "build/icon.png"],
+    "win": { "target": "nsis", "icon": "build/icon.png" },
+    "nsis": { "oneClick": true, "perMachine": false, "createDesktopShortcut": true, "createStartMenuShortcut": true, "shortcutName": "Digi Night" }
+  }
+}

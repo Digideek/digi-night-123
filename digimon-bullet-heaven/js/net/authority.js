@@ -296,6 +296,7 @@
       /* the living world (Nov 20): rain in the low spots, who holds the land, the fronts, the nests */
       snap.soak = ms.soak; snap.terr = ms.terr; snap.fronts = ms.fronts; snap.nests = ms.nests; snap.nems = ms.nems;
       snap.lordsDown = ms.lordsDown; snap.warEnd = ms.warEnd; snap.wf = ms.wf; if (ms.chron !== undefined) snap.chron = ms.chron;          /* 17z33: beaten lords (war map); who rules, the Last Stand */                 /* the sky the simulation is under (it was left out, so the screen never showed it) */
+      snap.curses = ms.curses; snap.home = ms.home;                   /* 17z33: curse-sim.js, home-sim.js */
       snap.lifecycle = ms.lifecycle;
       snap.localPause = this.localPause;
       snap.runOver = ms.runOver;

@@ -132,3 +132,16 @@ lobby (or start with `node host-game.js --public http://YOUR-PUBLIC-IP:8080`).
 - The host's browser tab runs the game. If the host closes it, the game ends.
 
 Options: `--port 8081`, `--public <address>`, `--tunnel`, `--no-open`.
+
+## Bug reports from players
+
+Players can press **Report a bug** in the game: on the pause screen, the game-over screen, in the **What's new** window, or with **F8**. The report includes what they wrote, plus what the game was doing at the time: the build, the screen, the mode, their partner, the device, the graphics chip and the last errors.
+
+- Reports are kept in the same place as accounts: the Railway Volume, or the `data` folder when you run it yourself.
+- To read them on Railway, add a variable **`BUG_KEY`** (any password you like). Then open `https://YOUR-GAME.up.railway.app/bugs?key=YOUR_BUG_KEY`.
+- When you run the server on your own computer, `http://localhost:8790/bugs` works without a key.
+- Press **Done** on a report to remove it.
+
+## The Windows app (optional)
+
+Players can get Digi Night as a Windows app that uses their graphics card by itself, from the **Download app** button on the main screen. To build it and offer it, see `desktop-app/README.md` (short version: run `build-desktop.bat`, put `Digi-Night-Setup.exe` in a GitHub release, set `DOWNLOAD_URL` in Railway).

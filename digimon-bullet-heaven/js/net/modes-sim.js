@@ -27,7 +27,8 @@
   function scoreOf(data, r) {
     var sc = (data && data.MODES && data.MODES.score) || {}, s;
     s = (r.time || 0) / 60 * (sc.perMinute || 10) + (r.level || 1) * (sc.perLevel || 25) + (r.kills || 0) * (sc.perKill || 1) +
-      (r.lords || 0) * (sc.perLord || 300) + (r.bosses || 0) * (sc.perBoss || 60) + (r.pvp || 0) * (sc.perPvp || 150);
+      (r.lords || 0) * (sc.perLord || 300) + (r.bosses || 0) * (sc.perBoss || 60) + (r.pvp || 0) * (sc.perPvp || 150) +
+      Math.min(r.landMin || 0, (r.time || 0) / 60) * (sc.perLandMinute || 40);           /* 17z33: your side's land, minute by minute (home-sim.js) */
     if (r.megaAt) s += Math.max(sc.megaMin || 500, (sc.mega || 2000) - Math.max(0, r.megaAt / 60 - 60) * (sc.megaLatePerMin || 15));
     return Math.round(s);
   }
@@ -171,7 +172,7 @@
 
     /* the run's score for a player (see the top of this file) */
     MissionSim.prototype._score = function (p) {
-      return scoreOf(this.data, { time: this.time, level: Math.max(p.level || 1, p.peakLevel || 1), kills: p.kills, lords: p.lordsBeaten, bosses: p.bossesBeaten, pvp: p.pvpWins, megaAt: p.megaAt });
+      return scoreOf(this.data, { time: this.time, level: Math.max(p.level || 1, p.peakLevel || 1), kills: p.kills, lords: p.lordsBeaten, bosses: p.bossesBeaten, pvp: p.pvpWins, megaAt: p.megaAt, landMin: p.landMin || 0 });
     };
     /* what the end-of-run report carries for the boards (game.js sends it to the server) */
     MissionSim.prototype._runRecord = function (p) {
@@ -188,6 +189,7 @@
         level: Math.max(p.level || 1, p.peakLevel || 1), kills: p.kills || 0, lords: p.lordsBeaten || 0, bosses: p.bossesBeaten || 0,
         pvp: p.pvpWins || 0, megaAt: p.megaAt ? Math.round(p.megaAt) : null, respawns: p.respawns || 0,
         score: this._score(p), faction: best, landBy: landBy, form: p.form,
+        landMin: Math.round((p.landMin || 0) * 100) / 100, home: p.free && this._homeOn ? "free" : (this._homeOf && this._homeOf(p) ? this._homeOf(p).side : null), homeFell: !!(this._homeOf && this._homeOf(p) && !this._homeOf(p).alive),
         nights: this._siegeNights ? this._siegeNights() : 0,                                 /* Night Siege (17z33) */
         story: this.story ? (this.story.done ? "done" : this.story.i) : null,
         vs: this.vs && this.vs.phase === "done" ? { winner: this.vs.winner, wins: this.vs.wins } : null

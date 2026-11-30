@@ -15,12 +15,13 @@
 (function (global) {
   "use strict";
   var D = (global.DBH = global.DBH || {});
-  var RANK = { common: 1, rare: 2, prismatic: 3 }, KIND = { crest: "Crest Piece", charm: "Charm", cons: "One-run item" };
+  var RANK = { common: 1, rare: 2, prismatic: 3 }, KIND = { crest: "Crest Piece", charm: "Charm", cons: "One-run item", part: "Digivice part" };
   function $(id) { return document.getElementById(id); }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); }
   function cfg() { return D.ITEMS || { list: [], drop: {}, dupeBits: {}, maxStack: 9, maxScrolls: 12 }; }
   function byId(id) { var L = cfg().list, i; for (i = 0; i < L.length; i++) if (L[i].id === id) return L[i]; return null; }
   function rnd() { return Math.random(); }
+  function prnd() { return Math.random(); }   /* the Digivice parts' own dice (so the other drops roll as before) */
 
   /* ---------- the stash ---------- */
   function stash() {
@@ -28,10 +29,34 @@
     s.gear = s.gear || {}; s.cons = s.cons || {}; s.scrolls = s.scrolls || [];
     s.eq = s.eq || {}; s.eq.crest = s.eq.crest || [];
     if (!s.eq.uses) s.eq.uses = s.eq.use ? [s.eq.use] : [];        /* 17z33: several one-run items (was one, eq.use) */
+    /* 17z33 (Isaac): the Digivice you carry: its model and what's in each socket (js/digivice.js) */
+    if (!s.dv || typeof s.dv !== "object") s.dv = { model: "dv01", parts: {} };
+    s.dv.parts = s.dv.parts || {};
+    if (!s.dvStart && D.DIGIVICE) {
+      s.dvStart = 1;
+      (D.DIGIVICE.start || []).forEach(function (id) { var it = byId(id); if (it && !s.gear[id]) { s.gear[id] = Date.now(); var k = it.slot + "0"; if (!s.dv.parts[k]) s.dv.parts[k] = id; } });
+      if (D.stash && D.stash.write) D.stash.write();
+    }
     return s;
   }
+  /* ---------- the Digivice: models and sockets ---------- */
+  function dvCfg() { return D.DIGIVICE || { models: [{ id: "dv01", name: "Digivice", slots: ["crest"], fx: {} }], slotNames: {} }; }
+  function model(id) { var M = dvCfg().models, i; for (i = 0; i < M.length; i++) if (M[i].id === id) return M[i]; return M[0]; }
+  function rankNow() { try { return D.profile && D.profile.rank ? D.profile.rank.now().rank : 1; } catch (e) { return 1; } }
+  function modelOpen(m) { m = typeof m === "string" ? model(m) : m; return !!m && (!m.rank || rankNow() >= m.rank || !!(D.tester && D.tester.isOn && D.tester.isOn())); }
+  /* the model in use (falls back to the first if the saved one isn't earned) */
+  function curModel() { var s = stash(), m = model(s.dv.model); return modelOpen(m) ? m : dvCfg().models[0]; }
+  /* the sockets of a model, keyed by kind and number: crest0, screen0, chip0, chip1... The Lab's Digivice
+     Port adds one more crest socket to any model. */
+  function sockets(m) {
+    m = m || curModel();
+    var out = [], n = {}, i, k, L = m.slots.slice();
+    if (D.lab && D.lab.level && D.lab.level("port") > 0) L.splice(L.lastIndexOf("crest") + 1, 0, "crest");
+    for (i = 0; i < L.length; i++) { k = L[i]; n[k] = (n[k] || 0); out.push({ kind: k, key: k + n[k], n: n[k] }); n[k]++; }
+    return out;
+  }
   function write() { if (D.stash) D.stash.write(); }
-  function slots() { return 1 + ((D.lab && D.lab.level) ? Math.min(1, D.lab.level("port")) : 0); }
+  function slots() { return sockets().filter(function (q) { return q.kind === "crest"; }).length; }
   /* how many one-run items a run can take: three, four with the Lab's Kit Bag */
   function useSlots() { return (cfg().useSlots || 3) + ((D.lab && D.lab.level) ? Math.min(1, D.lab.level("kit")) : 0); }
   function skillName(id) {
@@ -47,16 +72,20 @@
     for (i = 0; i < e.uses.length && out.uses.length < room; i++) { it = byId(e.uses[i]); if (it && it.kind === "cons" && (s.cons[it.id] || 0) > 0 && out.uses.indexOf(it.id) < 0) out.uses.push(it.id); }
     out.use = out.uses[0] || null;
     if (e.scroll != null && s.scrolls[e.scroll]) out.scroll = s.scrolls[e.scroll].skill;
+    /* 17z33: the Digivice and the parts in its sockets (owned ones only) */
+    var cm = curModel(); out.dv = { model: cm.id, parts: [] };
+    sockets(cm).forEach(function (q) { var pid = s.dv.parts[q.key], pit = byId(pid); if (q.kind !== "crest" && pit && pit.kind === "part" && pit.slot === q.kind && s.gear[pid]) out.dv.parts.push(pid); });
     return out;
   }
   function fxOn(key) {
-    var l = loadout(), ids = l.crest.concat(l.charm ? [l.charm] : []), i, it;
+    var l = loadout(), ids = l.crest.concat(l.charm ? [l.charm] : [], l.dv ? l.dv.parts : []), i, it;
     for (i = 0; i < ids.length; i++) { it = byId(ids[i]); if (it && it.fx && it.fx[key]) return it.fx[key]; }
     return 0;
   }
   function farmBonus() { return +fxOn("farm") || 0; }
   function summary() {
     var l = loadout(), n = [], i;
+    if (l.dv) { n.push(curModel().name); for (i = 0; i < l.dv.parts.length; i++) n.push(byId(l.dv.parts[i]).name); }
     for (i = 0; i < l.crest.length; i++) n.push(byId(l.crest[i]).name);
     if (l.charm) n.push(byId(l.charm).name);
     for (i = 0; i < l.uses.length; i++) n.push(byId(l.uses[i]).name);
@@ -88,6 +117,7 @@
       /* the first of its kind goes straight into the empty slot */
       if (it.kind === "charm" && !loadout().charm) s.eq.charm = it.id;
       if (it.kind === "crest" && loadout().crest.length < slots()) s.eq.crest = loadout().crest.concat([it.id]);
+      if (it.kind === "part") { var fs = sockets().filter(function (q) { return q.kind === it.slot && !(s.dv.parts[q.key] && s.gear[s.dv.parts[q.key]]); })[0]; if (fs) { s.dv.parts[fs.key] = it.id; note.auto = 1; } }
     }
     write();
     return note;
@@ -128,6 +158,12 @@
       if (D.itemToast) D.itemToast("Second Wind! Your partner is back on its feet with half its health.", "prismatic", e.x, e.y, "Second Wind!");
       if (D.audio) D.audio.sfx("base");
     }
+    /* 17z33: Digivice parts */
+    var DP = Dr.part || {};
+    if (e.type === "kill" && e.killer === localId && prnd() < (e.boss ? (DP.boss || 0) : ((e.big || e.elite) ? (DP.elite || 0) : 0))) { it = pick("part"); if (it) announce(run, give(it, e.boss ? "a boss" : "a big Digimon"), e.x, e.y); }
+    else if (e.type === "lord.down" && e.id === localId && prnd() < (DP.lord || 0)) { it = pick("part"); if (it) announce(run, give(it, "a biome lord"), e.x, e.y); }
+    else if (e.type === "chest.open" && e.id === localId && prnd() < ((DP.chest || {})[e.chest] || 0)) { it = pick("part"); if (it) announce(run, give(it, "a spire chest"), e.x, e.y); }
+    else if (e.type === "rival.down" && (!e.by || e.by === localId) && prnd() < (DP.rival || 0)) { it = pick("part"); if (it) announce(run, give(it, e.name || "the rival"), e.x, e.y); }
   }
   /* a run has ended: the one-run item is spent (a scroll only if it was learned) */
   function endRun(run) {
@@ -179,8 +215,10 @@
     h = "<div class='profile-box is-wide items-box'><button type='button' class='profile-x' id='items-x' aria-label='Close'>&times;</button>" +
       "<h2>Items</h2><p class='profile-lead'>Rare drops you keep. Bosses drop Charms and one-run items, biome lords drop Crest Pieces, a beaten rival leaves a scroll. One-run items also turn up by luck out on the map: from wild Digimon now and then, big ones more often, and spire chests.</p>" +
       "<div class='items-now'><b>This run:</b> " + (summary().length ? esc(summary().join("  ·  ")) : "nothing equipped") + "</div>" +
-      "<h3>Digivice: Crest Pieces <small>" + l.crest.length + " / " + n + " slot" + (n > 1 ? "s" : "") + (n < 2 ? "  ·  the Lab's Digivice Port adds a second" : "") + "</small></h3><div class='item-grid'>";
-    for (i = 0; i < L.length; i++) { it = L[i]; if (it.kind === "crest") h += card(it, !!s.gear[it.id], l.crest.indexOf(it.id) >= 0, 1, "crest", it.id); }
+      "<h3>Digivice</h3>";
+    /* 17z33: the Digivice has its own window now (digivice.js): Crest Pieces and parts go in its sockets */
+    var dvs = D.digivice ? D.digivice.summary() : null;
+    h += "<div class='items-dv'><canvas width='72' height='72' id='items-dv-cv'></canvas><div><b>" + esc(dvs ? dvs.name : "Digivice") + "</b><small>" + (dvs ? dvs.parts + " part" + (dvs.parts === 1 ? "" : "s") + " in " + dvs.sockets + " sockets" : "") + "  ·  Crest Pieces: " + l.crest.length + " / " + n + "</small><span>" + esc(dvs && dvs.lines.length ? dvs.lines.join("  ·  ") : "Put parts in its sockets for buffs.") + "</span></div><button type='button' class='btn' id='items-dv-open'>Open the Digivice</button></div><div>";
     h += "</div><h3>Partner: Charm <small>" + (l.charm ? 1 : 0) + " / 1 slot</small></h3><div class='item-grid'>";
     for (i = 0; i < L.length; i++) { it = L[i]; if (it.kind === "charm") h += card(it, !!s.gear[it.id], l.charm === it.id, 1, "charm", it.id); }
     var un = useSlots(), uu = l.uses.length + (l.scroll ? 1 : 0);
@@ -198,6 +236,7 @@
       else D.iconArt.item(cv, cv.getAttribute("data-id"), { rarity: cv.getAttribute("data-rarity"), locked: !!cv.getAttribute("data-locked") });
     });
     $("items-x").addEventListener("click", function () { close(box); });
+    if (D.digivice) { D.digivice.paintMini($("items-dv-cv")); $("items-dv-open").addEventListener("click", function () { close(box); D.digivice.open(); }); }
   }
   function close(box) { if (box.parentNode) box.parentNode.removeChild(box); if (box._key) document.removeEventListener("keydown", box._key, true); if (D.hub && D.hub.refresh) D.hub.refresh(); if (D.hub && D.hub.setupRefresh) D.hub.setupRefresh(); }
   function open() {
@@ -219,6 +258,23 @@
     document.addEventListener("keydown", box._key, true);
   }
 
-  D.items = { byId: byId, stash: stash, slots: slots, useSlots: useSlots, loadout: loadout, fxOn: fxOn, farmBonus: farmBonus, summary: summary, count: count, pick: pick, give: give, giveScroll: giveScroll,
-    onEvent: onEvent, endRun: endRun, equip: equip, open: open, skillName: skillName, _rnd: function (f) { rnd = f; } };
+  function setPart(key, id) {
+    var s = stash(), q = sockets().filter(function (x) { return x.key === key; })[0], it = id ? byId(id) : null;
+    if (!q || q.kind === "crest") return false;
+    if (id && (!it || it.kind !== "part" || it.slot !== q.kind || !s.gear[id])) return false;
+    /* one part can only sit in one socket */
+    if (id) Object.keys(s.dv.parts).forEach(function (k) { if (s.dv.parts[k] === id) delete s.dv.parts[k]; });
+    if (id) s.dv.parts[key] = id; else delete s.dv.parts[key];
+    write(); return true;
+  }
+  function setCrest(i, id) {
+    var cur = loadout().crest.slice(), it = id ? byId(id) : null, s = stash();
+    if (id && (!it || it.kind !== "crest" || !s.gear[id])) return false;
+    var j = id ? cur.indexOf(id) : -1; if (j >= 0) cur.splice(j, 1);
+    if (id) cur.splice(Math.min(i, cur.length), 0, id); else cur.splice(i, 1);
+    s.eq.crest = cur.slice(0, slots()); write(); return true;
+  }
+  function setModel(id) { var m = model(id); if (!m || m.id !== id || !modelOpen(m)) return false; stash().dv.model = id; write(); return true; }
+  D.items = { byId: byId, model: model, models: function () { return dvCfg().models; }, modelOpen: modelOpen, curModel: curModel, sockets: sockets, setPart: setPart, setCrest: setCrest, setModel: setModel, rankNow: rankNow, stash: stash, slots: slots, useSlots: useSlots, loadout: loadout, fxOn: fxOn, farmBonus: farmBonus, summary: summary, count: count, pick: pick, give: give, giveScroll: giveScroll,
+    onEvent: onEvent, endRun: endRun, equip: equip, open: open, skillName: skillName, _rnd: function (f) { rnd = f; }, _prnd: function (f) { prnd = f; } };
 })(typeof window !== "undefined" ? window : (typeof global !== "undefined" ? global : this));

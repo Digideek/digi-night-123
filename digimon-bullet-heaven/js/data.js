@@ -609,6 +609,33 @@
   /* Wild Digimon far from everyone are updated one tick in `every`, catching up the time they missed
    * (mission-sim.js _updateEnemies, 17z33); `far` is about twice what any screen shows */
   var SIM_LOD = { far: 2600, every: 4 };
+  /* 17z33 (Isaac): daily gifts and quests (js/daily.js). gift: DigiCoins for day 1..7 in a row.
+     quests: goal and DigiCoin pay for each kind; three are picked each day. */
+  /* 17z33 (Isaac): the Digidex (js/digidex.js). steps: [share of a page's marks, DigiCoins for a 40-Digimon
+     page] (bigger pages pay more). titles: earned by how much of the whole Dex you've seen. */
+  var DEX = {
+    steps: [[0.25, 40], [0.5, 90], [0.75, 160], [1, 350]],
+    titles: [{ id: "title-dex-half", frac: 0.5 }, { id: "title-dex-all", frac: 1 }]
+  };
+  /* 17z33 (Isaac): curses, the optional run modifiers (js/curses.js, js/net/curse-sim.js). k: how strong;
+     bonus: extra share of the run's rank XP and DigiCoins. They stack (added up). Never in Versus or a Duel. */
+  var CURSES = [
+    { id: "swift", name: "Swift Foes", text: "Wild Digimon move 25% faster.", k: 1.25, bonus: 0.2 },
+    { id: "tough", name: "Thick Hides", text: "Wild Digimon have 40% more health.", k: 1.4, bonus: 0.25 },
+    { id: "fierce", name: "Sharp Fangs", text: "Wild Digimon hit 30% harder.", k: 1.3, bonus: 0.25 },
+    { id: "glass", name: "Glass Partner", text: "Your partner has 30% less max health.", k: 0.7, bonus: 0.2 },
+    { id: "hungry", name: "Bottomless Belly", text: "Your partner gets hungry twice as fast.", k: 2, bonus: 0.15 },
+    { id: "nofarm", name: "No Farm", text: "The farm is closed for the whole run.", bonus: 0.2 },
+    { id: "closed", name: "Closed Shop", text: "Jijimon never brings his shop.", bonus: 0.15 }
+  ];
+  var DAILY = {
+    gift: [10, 15, 20, 25, 30, 40, 80],
+    quests: {
+      kos: { goal: 40, pay: 20 }, biome: { goal: 15, pay: 25 }, boss: { goal: 1, pay: 35 }, evolve: { goal: 2, pay: 25 },
+      chest: { goal: 3, pay: 20 }, levels: { goal: 12, pay: 20 }, minutes: { goal: 15, pay: 30 }, catch: { goal: 1, pay: 30 },
+      virus: { goal: 4, pay: 25 }, spire: { goal: 2, pay: 30 }, captain: { goal: 3, pay: 35 }
+    }
+  };
 
   var LEVELS = {
     band: { "Baby I": [1, 4], "Baby II (In-Training)": [3, 8], "Child (Rookie)": [7, 15], "Adult (Champion)": [14, 24], "Armor": [16, 24],
@@ -641,7 +668,7 @@
      * sets of rules under it (group "survival"); Story, Night Siege and Versus are their own. */
     list: [
       { id: "story", group: "story", name: "Story", short: "Learn with Jijimon", blurb: "Jijimon gives you one goal at a time and the rest of the game opens up as you go. Solo or with friends: the party shares the goals." },
-      { id: "open", group: "survival", name: "Open World", short: "Revive", blurb: "With friends: fall, and a friend can revive you where you fell before your timer runs out (45 s, then 20 s longer each time). Too late, and you start over as an egg near the start. Everyone down: the run is over. Alone: one life." },
+      { id: "open", group: "survival", name: "Open World", short: "Revive", blurb: "With friends: fall, and a friend can revive you where you fell before your timer runs out (45 s, then 20 s longer each time). Too late, and you start over as an egg near the start. Everyone down: the run is over. Alone: one life, unless your home still stands." },
       { id: "survival", group: "survival", name: "One Life", short: "One life", blurb: "One life. When your partner falls, the run is over." },
       { id: "ranked", group: "survival", name: "Ranked", short: "Hardcore", blurb: "One life, no CPU partners, scored for the Ranked board.", ranked: true },
       { id: "weekly", group: "survival", name: "Weekly Map", short: "This week", blurb: "One life on this week's map: the same world for everyone. Scored for the Weekly board.", ranked: true },
@@ -657,7 +684,7 @@
       { id: "siege", name: "Night Siege", tag: "Solo or co-op", blurb: "Grow by day. Hold out against the waves by night. One life." },
       { id: "versus", name: "Versus", tag: "Online only", blurb: "Race to Mega, then fight a real player. Or duel straight away with your Hatchery Digimon. Best of three." }
     ],
-    score: { perMinute: 10, perLevel: 25, perKill: 1, perLord: 300, perBoss: 60, perPvp: 150, mega: 2000, megaMin: 500, megaLatePerMin: 15 }
+    score: { perLandMinute: 40, perMinute: 10, perLevel: 25, perKill: 1, perLord: 300, perBoss: 60, perPvp: 150, mega: 2000, megaMin: 500, megaLatePerMin: 15 }
   };
   /* Night Siege (17z33, net/siege-sim.js). Nights follow the day clock (seasons.js, 243 s a day):
    * waves from `startAt` of the day (dusk) till `endAt` (dawn). Every waveEvery seconds a ring of
@@ -746,6 +773,77 @@
     /* with more than one hatched in the Hatchery (17z33: three slots) they go out together: the best one's finds,
      * +team for each other one, the data shared out over their elements */
     team: 0.15 };
+  /* 17z33 (Isaac): the Hatchery as a game of its own (js/hatch-life.js). All on the one Hatchery screen.
+   *   needs     four meters 0-100 that drift in real time while you're away (per minute): hunger, mood, energy
+   *             (refills while asleep), and mess (a dropping every `poopMin` awake minutes, up to 3). Away for
+   *             days, they bottom out but nothing dies: it just counts care mistakes (one per need per
+   *             `mistakeGapMin`).
+   *   act       what each button does to the meters, and what it costs.
+   *   train     points per session, and the most it can learn per stage (Baby .. Champion), carried into a run as
+   *             stat points.
+   *   pers      personalities, from how it was raised (the tallies), and what each does in a run.
+   *   steer     how care bends digivolution: each care mistake since it last grew multiplies the neglect paths;
+   *             a clean stage (no mistakes, good average mood) can open a Hatchery-only path.
+   *   treats    one per biome: brought home from a run (a treat per `perMin` minutes spent in that biome, up to
+   *             `cap` each; your side's biome +1 if it holds `sideShare` of the land); fed on the stand they fill
+   *             the belly, cheer it up, and pull its next digivolution toward the biome's element (`pull` data's
+   *             worth, which doesn't count toward growing).
+   *   land      a run pays (1 + share x landMul) times the data, share = your side's part of the land.
+   *   visitor   after a run, `chance` that a wild Digimon from a biome you were in comes by (stays `stay` runs).
+   *   hall      retiring a Champion: +dataPer data from runs for each one in the Hall (up to dataMax), and its
+   *             line gains a trait level. */
+  /* 17z33 (Isaac): your home biome (js/net/home-sim.js, js/home-ui.js). On the setup screen you pick a biome to
+   * start in (or go freelance, biomeless). Your side's home stands in its land near the start, and everything
+   * turns on it. Not in Night Siege, Story, Versus or a Duel.
+   *   home      hp, regen (a second, with no raider within `calm`), the radius raiders hit it from (`reach`)
+   *   raid      the war comes to you: the strongest neighbour sends a squad at your home `first` s in, then
+   *             every `every` [min, max] s; size base + one per `perMin` minutes (up to max), a captain from
+   *             `captainAt` s; each raider standing at the home takes `dmg` a second off it (x1 + year x perYear)
+   *   guards    your side's Digimon that stand guard at home; `hatch` the Hatchery Digimon you station there
+   *             (its health and damage x hpMul / dmgMul, by stage)
+   *   land      on your side's land: dmg and xp; deep in enemy land (no land of yours within `deep` cells): dmg
+   *   gate      your side must hold this much of the land round your home for your partner to reach these: x the
+   *             share it held when the run began, never more than `cap`
+   *   score     points for each land-minute (your side's share of the land, every minute) on the boards
+   *   free      a freelancer has no home and no side: every biome is out to get you; xp and bits on everything */
+  var HOME = {
+    modes: ["open", "survival", "ranked", "weekly"],
+    home: { hp: 1200, regen: 3, calm: 420, reach: 90 },
+    raid: { first: 300, every: [150, 220], base: 3, perMin: 4, max: 11, captainAt: 600, dmg: 5, perYear: 0.5, warn: 25 },
+    guards: { n: 2, every: 90, hatch: { hpMul: [1, 1.4, 2.2, 3.4], dmgMul: [1, 1.2, 1.6, 2.2] }, leash: 320 },
+    land: { dmg: 1.12, xp: 1.2, deep: 2, deepDmg: 0.88 },
+    gate: { Ultimate: 1.15, Mega: 1.4, "Mega+": 1.4, cap: { Ultimate: 0.35, Mega: 0.5, "Mega+": 0.5 } },
+    radius: 12, score: 40,
+    free: { xp: 1.15, bits: 1.25 }
+  };
+  var HATCH_LIFE = {
+    drift: { hunger: 1 / 6, mood: 1 / 10, energy: 1 / 8, sleepEnergy: 1 / 2, sleepHunger: 1 / 12 },
+    poopMin: 45, poopMax: 3, mistakeGapMin: 120, awayCapMin: 1440,
+    act: {
+      feed: { hunger: 35, mood: 3, over: 85, overMood: -6 },
+      treat: { hunger: 20, mood: 12 },
+      clean: { mood: 4 },
+      play: { mood: 15, energy: -12, hunger: -6, needEnergy: 15 },
+      train: { energy: -22, hunger: -10, mood: -3, needEnergy: 25, needMood: 20, needHunger: 15 },
+      sleep: { minTired: 80, wakeEarly: 60, wakeMood: -8 }
+    },
+    train: { per: 1, cap: [2, 4, 7, 10] },
+    pers: [
+      { id: "brave", name: "Brave", text: "+8% damage, but takes 5% more damage.", fx: { dmg: 1.08, guard: 1.05 } },
+      { id: "gentle", name: "Gentle", text: "Slowly heals (0.3% of its health a second).", fx: { regen: 0.003 } },
+      { id: "lazy", name: "Lazy", text: "+12% health, but runs 6% slower.", fx: { hp: 1.12, mspd: 0.94 } },
+      { id: "smart", name: "Smart", text: "+10% job XP, moves recharge 4% faster.", fx: { xp: 1.1, cd: 0.96 } },
+      { id: "cheerful", name: "Cheerful", text: "The warp meter fills 15% faster.", fx: { burst: 1.15 } },
+      { id: "grumpy", name: "Grumpy", text: "+5% critical chance, but gets hungry 20% faster.", fx: { crit: 5, hunger: 1.2 } }
+    ],
+    steer: { mistakeMul: 1.6, goodMood: 60, hatchOnly: 80 },
+    treats: { perMin: 4, cap: 3, sideShare: 0.3, pull: 40,
+      list: { plains: ["Meadow Apple", "beast"], forest: ["Forest Mushroom", "nature"], swamp: ["Bog Lily", "slime"], desert: ["Cactus Fruit", "wind"],
+        snow: ["Snow Berry", "ice"], volcano: ["Ember Pepper", "fire"], circuit: ["Chip Cookie", "machine"], glitch: ["Glitch Candy", "dark"] } },
+    land: { landMul: 0.6, max: 0.5 },
+    visitor: { chance: 0.45, stay: 3 },
+    hall: { dataPer: 0.02, dataMax: 0.2, max: 60 }
+  };
   var VERSUS = { race: 420, spread: 1900, cacheEvery: 60, cacheOrbs: 9, cacheLv: 0.14, bossAt: [105, 210, 315], toWin: 2, countdown: 3, between: 3, roundSec: 75, arena: 650, clear: 1300, reviveSec: 6, reviveHp: 0.6,
     /* (17z33, Isaac) a 7-minute race where Mega is in reach. Everyone starts as a Rookie: Agumon, Gabumon or Veemon,
      * or any Rookie they've raised (vs-rookie.js). XP and level-ups are as usual; what's different is digivolving:
@@ -885,7 +983,9 @@
     /* 17z33: one-run items also turn up by luck out on the map: field (any wild Digimon you beat), elite
      * (a big or elite one), and in spire chests by tier */
     drop: { boss: 1 / 3, bossCharm: 0.6, lord: 0.5, rivalCons: 1 / 3, rarity: { common: 0.75, rare: 0.21, prismatic: 0.04 },
-      field: 0.004, elite: 0.04, chest: { bronze: 0.08, silver: 0.18, gold: 0.4 } },
+      field: 0.004, elite: 0.04, chest: { bronze: 0.08, silver: 0.18, gold: 0.4 },
+      /* 17z33: Digivice parts (js/digivice.js): from bosses, lords, big Digimon, spire chests and the rival */
+      part: { boss: 0.3, lord: 0.5, elite: 0.012, rival: 0.25, chest: { bronze: 0.05, silver: 0.15, gold: 0.35 } } },
     useSlots: 3, useSlotsMax: 4,                               // one-run items a run can take; the Lab's Kit Bag adds one
     dupeBits: { common: 15, rare: 40, prismatic: 120 },      // gear you already own turns into DigiCoins
     maxStack: 9, maxScrolls: 12,
@@ -927,10 +1027,44 @@
       { id: "u_lunch", kind: "cons", rarity: "common", name: "Lunchbox", text: "Start the run with a full belly and 3 meat in the bag.", fx: { belly: 3 } },
       { id: "u_tonic", kind: "cons", rarity: "common", name: "Sprout Tonic", text: "Crops grow 30% faster this run.", fx: { crop: 1.3 } },
       { id: "u_egg", kind: "cons", rarity: "rare", name: "Lucky Egg", text: "+10% job XP this run.", fx: { xp: 1.1 } },
-      { id: "u_shiny", kind: "cons", rarity: "rare", name: "Shiny Charm", text: "Twice the chance of a shiny all run.", fx: { shiny: 2 } }
+      { id: "u_shiny", kind: "cons", rarity: "rare", name: "Shiny Charm", text: "Twice the chance of a shiny all run.", fx: { shiny: 2 } },
+      /* 17z33 (Isaac): Digivice parts. `slot` is the socket it fits (js/digivice.js, data DIGIVICE). fx keys:
+       * dmg cd mspd hp xp magnet burst (multipliers), guard (damage taken, a multiplier), crit (percentage
+       * points), regen (share of max health a second), burstTime (seconds). */
+      { id: "p_mono", kind: "part", slot: "screen", rarity: "common", name: "Mono Screen", text: "+5% job XP.", fx: { xp: 1.05 } },
+      { id: "p_grid", kind: "part", slot: "screen", rarity: "common", name: "Grid Screen", text: "+3% critical chance.", fx: { crit: 3 } },
+      { id: "p_color", kind: "part", slot: "screen", rarity: "rare", name: "Color Screen", text: "+10% job XP and +10% pickup range.", fx: { xp: 1.1, magnet: 1.1 } },
+      { id: "p_scope", kind: "part", slot: "screen", rarity: "rare", name: "Scope Screen", text: "+6% critical chance.", fx: { crit: 6 } },
+      { id: "p_holo", kind: "part", slot: "screen", rarity: "prismatic", name: "Holo Screen", text: "+8% damage and +8% job XP.", fx: { dmg: 1.08, xp: 1.08 } },
+      { id: "p_stub", kind: "part", slot: "antenna", rarity: "common", name: "Stub Antenna", text: "+15% pickup range.", fx: { magnet: 1.15 } },
+      { id: "p_whip", kind: "part", slot: "antenna", rarity: "common", name: "Whip Antenna", text: "The warp burst meter fills 8% faster.", fx: { burst: 1.08 } },
+      { id: "p_long", kind: "part", slot: "antenna", rarity: "rare", name: "Long Antenna", text: "+30% pickup range, warp meter 10% faster.", fx: { magnet: 1.3, burst: 1.1 } },
+      { id: "p_booster", kind: "part", slot: "antenna", rarity: "prismatic", name: "Signal Booster", text: "Warp meter 25% faster, warp bursts last a second longer.", fx: { burst: 1.25, burstTime: 1 } },
+      { id: "p_aa", kind: "part", slot: "battery", rarity: "common", name: "AA Battery", text: "+5% partner health.", fx: { hp: 1.05 } },
+      { id: "p_coin", kind: "part", slot: "battery", rarity: "common", name: "Coin Cell", text: "Your partner runs 4% faster.", fx: { mspd: 1.04 } },
+      { id: "p_lith", kind: "part", slot: "battery", rarity: "rare", name: "Lithium Cell", text: "+10% partner health, runs 5% faster.", fx: { hp: 1.1, mspd: 1.05 } },
+      { id: "p_solar", kind: "part", slot: "battery", rarity: "rare", name: "Solar Cell", text: "Your partner slowly heals (0.3% of its health a second).", fx: { regen: 0.003 } },
+      { id: "p_over", kind: "part", slot: "battery", rarity: "prismatic", name: "Overcharge Cell", text: "+12% partner health and heals 0.4% a second.", fx: { hp: 1.12, regen: 0.004 } },
+      { id: "p_power", kind: "part", slot: "chip", rarity: "common", name: "Power Chip", text: "+5% damage.", fx: { dmg: 1.05 } },
+      { id: "p_speed", kind: "part", slot: "chip", rarity: "common", name: "Speed Chip", text: "Moves recharge 5% faster.", fx: { cd: 0.95 } },
+      { id: "p_guard", kind: "part", slot: "chip", rarity: "rare", name: "Guard Chip", text: "Your partner takes 10% less damage.", fx: { guard: 0.9 } },
+      { id: "p_hyper", kind: "part", slot: "chip", rarity: "prismatic", name: "Hyper Chip", text: "+10% damage, moves recharge 8% faster.", fx: { dmg: 1.1, cd: 0.92 } }
     ]
   };
 
+  /* 17z33 (Isaac): the Digivice you carry (js/digivice.js). Each model has sockets for parts (ITEMS kind
+   * "part") and Crest Pieces, and a small buff of its own. The Lab's Digivice Port adds a crest socket to any
+   * model. rank: the Tamer Rank that earns it. start: parts every tamer is given once. */
+  var DIGIVICE = {
+    start: ["p_mono", "p_aa"],
+    slotNames: { crest: "Crest", screen: "Screen", antenna: "Antenna", battery: "Battery", chip: "Card Slot" },
+    models: [
+      { id: "dv01", name: "Digivice", from: "Adventure", slots: ["crest", "screen", "battery"], fx: {}, text: "The classic. Three sockets." },
+      { id: "d3", name: "D-3", from: "Adventure 02", rank: 5, slots: ["crest", "screen", "antenna", "battery"], fx: { hp: 1.04 }, text: "Four sockets, and +4% partner health." },
+      { id: "dpower", name: "D-Power", from: "Tamers", rank: 12, slots: ["crest", "screen", "antenna", "battery", "chip"], fx: { dmg: 1.04 }, text: "Five sockets with a card slot, and +4% damage." },
+      { id: "dark", name: "D-Ark", from: "Tamers", rank: 25, slots: ["crest", "screen", "antenna", "battery", "chip", "chip"], fx: { dmg: 1.04, xp: 1.04 }, text: "Six sockets, two card slots, +4% damage and job XP." }
+    ]
+  };
   /* DigiBank memories: a partner that reached Champion or beyond leaves a memory
    * of itself for its egg line. The next egg of that line hatches with a few
    * skill points already in hand. One memory per line; the best one is kept. */
@@ -1973,6 +2107,12 @@
     },
     RANK: RANK,
     LAB: LAB,
+    DAILY: DAILY,
+    CURSES: CURSES,
+    DEX: DEX,
+    DIGIVICE: DIGIVICE,
+    HATCH_LIFE: HATCH_LIFE,
+    HOME: HOME,
     MEMORY: MEMORY,
     ITEMS: ITEMS,
     TROPHY: TROPHY,

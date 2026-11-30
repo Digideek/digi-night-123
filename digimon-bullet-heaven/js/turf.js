@@ -26,11 +26,11 @@
 
   /* the land round the start, by holder: { total, by: {biome: cells} } */
   function census() {
-    var W = D.world, R = TURF.radius, x, y, o, by = {}, total = 0;
+    var W = D.world, R = TURF.radius, x, y, o, by = {}, total = 0, ox = TURF.cx || 0, oy = TURF.cy || 0;   /* 17z33: round your home, if you have one */
     if (!W || !W.cellOwner) return null;
     for (y = -R; y <= R; y++) for (x = -R; x <= R; x++) {
       if (x * x + y * y > R * R) continue;
-      o = W.cellOwner(x, y); by[o] = (by[o] || 0) + 1; total++;
+      o = W.cellOwner(ox + x, oy + y); by[o] = (by[o] || 0) + 1; total++;
     }
     return { total: total, by: by };
   }
@@ -228,5 +228,17 @@
     paintMeter();
   }
 
-  D.turf = { tick: tick, ask: function () { openCard(true); }, census: census, state: function () { return T(); }, fromSim: fromSim, TURF: TURF };
+  /* 17z33: your home decided your side before the run began (home-ui.js): no messenger, the land round home counts */
+  function setHome(side, free, hx, hy) {
+    var t = T(), W = D.world, c;
+    if (!t) return;
+    TURF.cx = 0; TURF.cy = 0;
+    if (side && W && W.cellOf && hx != null) { c = W.cellOf(hx, hy); TURF.cx = c.cx; TURF.cy = c.cy; }
+    t.asked = true; hideCard();
+    if (free || !side) { t.side = null; t.free = true; paintMeter(true); return; }
+    adopt(t, side, census());
+    if (D.profile && D.profile.award && !t.pledged) { t.pledged = true; D.profile.award("side"); }
+    paintMeter(true);
+  }
+  D.turf = { setHome: setHome, tick: tick, ask: function () { openCard(true); }, census: census, state: function () { return T(); }, fromSim: fromSim, TURF: TURF };
 })(typeof window !== "undefined" ? window : this);

@@ -714,3 +714,70 @@ button.btn.setup-gear .gear-sock small { font-size: 8.5px; letter-spacing: 0.04e
 .egg-drop-all:hover { background: rgba(255, 210, 58, 0.26); }
 @media (max-width: 560px) { .egg-drop-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 400px) { .egg-drop-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+
+/* 17z33: life in the Hatchery (js/hatch-life.js) */
+.hatch-life { width: 100%; display: flex; flex-direction: column; gap: 6px; margin: 4px 0 6px; }
+.hl-egg { font-size: 12px; color: #a8b4d0; text-align: center; margin: 2px 0; }
+.hl-pers { display: flex; align-items: center; gap: 8px; justify-content: center; font-size: 12px; color: #c8d2e8; flex-wrap: wrap; text-align: center; }
+.hl-ptag { font-size: 12px; font-weight: 800; padding: 2px 9px; border-radius: 999px; background: #2a2a48; color: #e8e0ff; border: 1px solid #5a5a88; }
+.hl-ptag.is-brave { background: #4a1c14; border-color: #ff7a4a; color: #ffc0a0; }
+.hl-ptag.is-gentle { background: #14402a; border-color: #7ce07a; color: #c0ffc8; }
+.hl-ptag.is-lazy { background: #3a3414; border-color: #d8c050; color: #fff0a0; }
+.hl-ptag.is-smart { background: #142a4a; border-color: #5ab0ff; color: #c0e0ff; }
+.hl-ptag.is-cheerful { background: #4a1440; border-color: #ff7ad0; color: #ffc0ec; }
+.hl-ptag.is-grumpy { background: #2a1440; border-color: #a070e0; color: #dcc0ff; }
+.hl-meters { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
+.hl-m { display: grid; grid-template-columns: 52px 1fr 26px; gap: 6px; align-items: center; font-size: 11px; color: #a8b4d0; }
+.hl-m i { display: block; height: 9px; border-radius: 5px; background: rgba(0, 0, 0, 0.5); overflow: hidden; }
+.hl-m u { display: block; height: 100%; text-decoration: none; transition: width 0.4s; }
+.hl-m b { color: #fff; text-align: right; font-size: 11px; }
+.hl-m em { grid-column: 2 / 4; font-style: normal; font-size: 12px; color: #c8d2e8; }
+.hl-m.is-low span { color: #ff8a7a; font-weight: 800; animation: hlblink 1s steps(2) infinite; }
+@keyframes hlblink { 50% { opacity: 0.4; } }
+.hl-acts { display: grid; grid-template-columns: repeat(6, 1fr); gap: 4px; }
+.hatch .hl-act { padding: 7px 2px; font-size: 12px; min-width: 0; min-height: 0; letter-spacing: 0; }
+.hatch .hl-act.is-open { box-shadow: 0 0 0 2px #ffd23a inset; }
+.hl-sub { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.25); border-radius: 8px; padding: 5px; }
+.hl-sub small { width: 100%; text-align: center; font-size: 11px; color: #a8b4d0; }
+.hatch .hl-mini { padding: 4px 8px; font-size: 11px; min-width: 0; min-height: 0; }
+.hl-mini b { color: #ffd23a; }
+.hl-msg { margin: 0; min-height: 16px; font-size: 12px; color: #ffe8a0; text-align: center; }
+.hatch .hl-retire { font-size: 12px; padding: 6px 10px; min-height: 0; }
+.hatch .hl-retire.is-sure { border-color: #ff7a5a; color: #ffb0a0; }
+.hatch-visitor { display: grid; grid-template-columns: 72px 1fr; gap: 10px; align-items: center; background: linear-gradient(90deg, rgba(124, 240, 192, 0.12), rgba(124, 240, 192, 0.03)); border: 2px solid #7cf0c0; border-radius: 10px; padding: 8px 10px; margin-bottom: 10px; animation: hlvis 2s ease-in-out infinite; }
+.hatch-visitor[hidden] { display: none; }
+@keyframes hlvis { 50% { box-shadow: 0 0 14px rgba(124, 240, 192, 0.35); } }
+.hatch-visitor canvas { width: 72px; height: 72px; image-rendering: pixelated; }
+.hatch-visitor div { display: flex; flex-direction: column; gap: 2px; }
+.hatch-visitor small { font-size: 11px; color: #7cf0c0; font-weight: 700; }
+.hatch-visitor b { font-size: 14px; color: #fff; }
+.hatch-visitor span { font-size: 12px; color: #c8d2e8; line-height: 1.35; }
+.hl-vbtn { display: flex; flex-direction: row !important; gap: 6px; margin-top: 4px; }
+.hatch .hl-vbtn .btn { padding: 5px 12px; font-size: 12px; min-height: 0; min-width: 0; }
+.hl-treats { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 4px; }
+.hl-treat { font-size: 12px; background: rgba(255, 210, 58, 0.1); border: 1px solid rgba(255, 210, 58, 0.35); border-radius: 6px; padding: 2px 8px; color: #ffe8a0; }
+.hatch .hatch-hall { margin-top: 8px; font-size: 13px; padding: 7px 14px; min-height: 0; }
+.profile-overlay .profile-box.hall-card { width: min(760px, 96vw); max-height: 90vh; overflow-y: auto; }
+.hall-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-top: 8px; }
+.hall-cell { display: flex; flex-direction: column; align-items: center; gap: 2px; background: #16142a; border: 2px solid #c8a040; border-radius: 10px; padding: 6px; text-align: center; }
+.hall-cell canvas { width: 96px; height: 84px; image-rendering: pixelated; }
+.hall-cell b { color: #ffd36a; font-size: 13px; }
+.hall-cell b i { font-style: normal; color: #ff7ae0; }
+.hall-cell small { font-size: 11px; color: #a8b4d0; }
+.hatch .hl-act { white-space: nowrap; font-size: 11px; padding: 8px 0; }
+.hl-sub { display: grid; grid-template-columns: repeat(6, 1fr); }
+.hl-sub small { grid-column: 1 / -1; }
+.hl-sub:has(.blood-none) { display: flex; }
+#hatch-art { width: 300px; }
+/* 17z33b: home biome chips in the online lobby (home-ui.js chip) */
+.hm-chip { display: inline-flex; align-items: center; gap: 4px; margin-left: 6px; padding: 0 6px 0 4px; font-size: 10.5px; font-weight: 800; letter-spacing: 0.03em; vertical-align: 1px; background: rgba(0, 0, 0, 0.45); border: 2px solid var(--c, #fff); color: #fff3d0; white-space: nowrap; }
+.hm-chip i { display: inline-block; width: 9px; height: 9px; background: var(--c, #fff); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.6); }
+.hm-chip.is-free i { background: repeating-linear-gradient(45deg, #c8c8d0 0 2px, #3a3a44 2px 4px); }
+.lobby2-pickname .hm-chip { font-size: 14px; margin: 2px 0 0; padding: 1px 8px 1px 5px; }
+.lobby2-pickname .hm-chip i { width: 12px; height: 12px; }
+#lobby-home-row[hidden] { display: none; }
+.lobby2-slot > div { min-width: 0; }
+.lobby2-slot .nm { display: flex; align-items: center; min-width: 0; }
+.lobby2-slot .nm .nmt { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lobby2-slot .hm { line-height: 1; margin: 2px 0 1px; }
+.lobby2-slot .hm .hm-chip { margin-left: 0; }

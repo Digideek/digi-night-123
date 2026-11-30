@@ -734,6 +734,13 @@
     run.week = run.mode === "weekly" && D.weekOf ? D.weekOf() : null;
     if (run.mode === "ranked" || run.mode === "weekly") { run.cpuBots = 0; hatchSpec = null; }
     if (run.mode === "versus" || run.mode === "duel") run.cpuBots = 0;                             /* Versus is you and your partner (17z33) */
+    /* 17z33: curses (curses.js): a guest gets the host's from the snapshot */
+    run.curses = guestNow() || !D.curses ? null : D.curses.forRun(run.mode);
+    /* 17z33: your home biome, or freelance (home-ui.js, net/home-sim.js). 17z33b: online, each player's own (a
+     * guest's goes to the host on their profile card; the snapshot says where everyone's home is) */
+    var hmPick = D.homeUi ? D.homeUi.forRun(run.mode, !!hatchSpec) : {};
+    run.home = hmPick.home || null; run.guardian = hmPick.guardian || null; run.homeView = null; run.homes = null;
+    if (run.curses) (function (r) { setTimeout(function () { if (run === r && state === "playing" && r.curses) { showNoticeToast("Cursed run: " + D.curses.names(r.curses).join(", ") + ".  +" + Math.round(D.curses.bonus(r.curses) * 100) + "% rank XP and DigiCoins at the end.", "is-season is-war"); noticeToastTimer = 5; } }, 3500); })(run);
     if (run.week && D.weekSeed) run.worldSeed = D.weekSeed(run.week);
     run.worldSeed = (D._shotSeed || run.worldSeed || ((Date.now() ^ ((Math.random() * 0x7fffffff) | 0)) >>> 0)) || 1;
     if (D.world && D.world.reset) D.world.reset(run.worldSeed);
@@ -842,6 +849,9 @@
         hp0.hatchBias = run.hatchery.bias || null;
         /* its bloodline (hatchery.js, data.js BLOODLINE): the traits every generation before it earned */
         hp0.blood = sim._bloodClean ? sim._bloodClean(run.hatchery.blood) : null;
+        /* 17z33: how it was raised (hatch-life.js): its personality, and the stat points it trained */
+        if (run.hatchery.pers && D.HATCH_LIFE && D.HATCH_LIFE.pers.some(function (q) { return q.id === run.hatchery.pers; })) hp0.pers = run.hatchery.pers; hp0._gearMods = null;
+        if (run.hatchery.train) { hp0.itemAttr = hp0.itemAttr || {}; for (var tk0 in run.hatchery.train) if (["str", "agi", "vit", "int", "dex", "luk"].indexOf(tk0) >= 0) hp0.itemAttr[tk0] = (hp0.itemAttr[tk0] || 0) + Math.min(20, run.hatchery.train[tk0] | 0); }
         if (hp0.blood && D.BLOODLINE) hp0.skillPoints += D.BLOODLINE.skill * (hp0.blood.traits.skill || 0);
         hp0._statsKey = null;
         hp0.skills = {}; hp0.weapons = [];
@@ -1001,6 +1011,8 @@
     if (snap.terr != null && snap.terr !== terrSeen && D.world && D.world.applyTerritory) { terrSeen = snap.terr; if (followsHost()) D.world.applyTerritory(snap.terr); }
     fronts = snap.fronts || fronts;
     if (snap.lordsDown) lordsDown = snap.lordsDown;
+    if (snap.curses !== undefined && run) run.curses = snap.curses;
+    if (snap.home !== undefined && run) { run.homes = snap.home; run.homeView = D.homeUi ? D.homeUi.mine(snap.home, missionLocalId) : null; }   /* 17z33b: every home; yours */
     /* 17z33: who rules the land, and the Last Stand (warend-sim.js); the ruler's nights reach every screen */
     if (snap.wf !== undefined) run.wf = snap.wf;
     if (snap.chron) run.chron = snap.chron;                             /* 17z33: the war chronicle (sent when it changes) */                       /* 17z33: raids, outposts, caravans */
@@ -1031,6 +1043,7 @@
       e = ev[i];
       if (D.profile) D.profile.onEvent(e, missionLocalId, run);
       if (D.items) D.items.onEvent(e, missionLocalId, run);
+      if (D.meta) D.meta.onEvent(e, missionLocalId, run);
       if (e.id != null && e.id !== missionLocalId && OWN_EVENTS[e.type] && online()) {
         /* someone else's moment: a small callout, never our own cut-in */
         if (D.online.otherEvent) D.online.otherEvent(e, { float: addFloat, burst: burst, run: run });
@@ -2147,36 +2160,41 @@
     }
   }
   /* what kind of attack a move is, for its card: Shot, Claw, Aura, Orbit, Signature, Technique */
-  /* ---- 17z33: a level-up card, Digimon card style ---- */
-  var LU_ATTR = { Vaccine: "#2a7ad8", Data: "#1f9a5a", Virus: "#8a2ad8", Free: "#6a7488" }, LU_STAGE = ["I", "II", "III", "IV", "V", "VI"];
-  function luShade(hex, k) { var h = String(hex || "#888888").replace("#", ""), r = parseInt(h.substr(0, 2), 16), g2 = parseInt(h.substr(2, 2), 16), b = parseInt(h.substr(4, 2), 16), f = function (v) { return Math.max(0, Math.min(255, Math.round(k > 0 ? v + (255 - v) * k : v * (1 + k)))); }; return "rgb(" + f(r) + "," + f(g2) + "," + f(b) + ")"; }
-  function luNum(v, unit) { if (v == null) return ""; v = Math.round(v * 10) / 10; return v + (unit || ""); }
+  /* ---- 17z33: a level-up card. Isaac picked "K · Colour Screen": each card is a little Digivice, a light grey shell
+   * trimmed in the move's element colour (purple for an Option), a backlit colour screen with the emblem glowing in
+   * that tint, the name and numbers in the game's own pixel lettering, the move's level as a row of pips, three
+   * buttons under the screen. Two or three plain rows: damage and cooldown (and shots when they change); an Option
+   * shows its bonus now and next. ---- */
+  var LU_OPT = { damage: "DMG", cooldown: "COOL", maxHp: "HP", speed: "MOVE", magnet: "PICKUP", regen: "REGEN" };
+  function luNum(v, unit) { if (v == null) return ""; v = Math.round(v * 100) / 100; return String(v).replace(/^0\./, "0.") + (unit || ""); }
+  function luPx(t, cls, style) { return "<span class='" + cls + "'" + (style ? " style='" + style + "'" : "") + " data-px=\"" + String(t).toUpperCase().replace(/[^A-Z0-9 .,!?:'\/+<>*#%-]/g, "") + "\"></span>"; }
+  function luPips(lv, max) { var h = "<span class='lu-pips'>", k; max = Math.max(1, Math.min(10, max || 10)); for (k = 0; k < max; k++) h += "<i class='" + (k < lv ? "on" : (k === lv ? "nx" : "")) + "'></i>"; return h + "</span>"; }
   function luCard(e, i, sk) {
-    var SK = D.SKILLS, p = SK.PASSIVE_BY[e], def = D.WEAPONS[e] || { name: e }, lv = sk[e] || 0, esc = escTxt, ids = Object.keys(D.WEAPONS), no = ids.indexOf(e) + 1;
-    var tag = p ? "OPTION" : (lv ? "UPGRADE" : "NEW!"), code = (p ? "OP-" : "DN-") + ("00" + (p ? (SK.PASSIVES.indexOf(p) + 1) : no)).slice(-3) + " \u00b7 " + ("00000000" + ((no * 37 + 11) & 255).toString(2)).slice(-8);
-    var keyH = "<kbd class='lu-key'>" + (i + 1) + "</kbd><span class='lu-slash'></span><span class='lu-tag'>" + tag + "</span>";
-    var lvl = lv ? "Lv " + lv + " <em>\u25b6 " + (lv + 1) + "</em>" : "Lv <em>1</em>";
+    var SK = D.SKILLS, p = SK.PASSIVE_BY[e], def = D.WEAPONS[e] || { name: e }, lv = sk[e] || 0, rows = "", col, name, max, tag, x, el;
+    function row(label, va, vb, unit) { return "<span class='lu-r'>" + luPx(label, "lu-k") + luPx(lv && va != null && va !== vb ? luNum(va, unit) + ">" + luNum(vb, unit) : luNum(vb, unit), "lu-v") + "</span>"; }
     if (p) {
-      return "<button type='button' class='skill-card lu-card is-passive is-opt' data-skill='" + e + "'>" + keyH + "<span class='lu-in'>" +
-        "<span class='lu-top'><span class='lu-ico'>\u2726</span><span class='lu-name'>" + esc(p.name) + "<small>OPTION \u00b7 ALWAYS ON</small></span></span>" +
-        "<span class='lu-art'><canvas width='112' height='112' data-ico='" + p.icon + "'></canvas><span class='lu-code'>" + code + "</span></span>" +
-        "<span class='lu-text'>" + esc(p.text) + " per level. Needs no move slot.</span>" +
-        "<span class='lu-foot'><span>ANY DIGIMON</span><span class='lu-lvl'>" + lvl + "</span></span></span></button>";
+      col = "#a06ae8"; name = p.name; max = SK.MAX || 10;
+      x = Math.round((p.per || 0) * 1000) / 10;
+      rows = "<span class='lu-r'>" + luPx(LU_OPT[p.icon] || "BONUS", "lu-k") + luPx((lv ? "+" + Math.round(x * lv * 10) / 10 + "%>" : "") + "+" + Math.round(x * (lv + 1) * 10) / 10 + "%", "lu-v") + "</span>" +
+        "<span class='lu-r'>" + luPx("ALWAYS ON", "lu-k") + "</span>";
+    } else {
+      el = D.ELEMENTS && D.ELEMENTS.moveElement ? D.ELEMENTS.moveElement(e, run.form) : null;
+      col = (D.ELEMENTS && D.ELEMENTS.COLORS && D.ELEMENTS.COLORS[el]) || (/^#[0-9a-f]{6}$/i.test(def.color || "") ? def.color : "#8fa0c0");
+      name = def.name; max = def.maxLevel || (def.levels && def.levels.length) || 10;
+      var L = def.levels || [], a = L[Math.max(0, Math.min(L.length - 1, lv - 1))], b = L[Math.max(0, Math.min(L.length - 1, lv))] || a || {};
+      if (b.damage != null) rows += row("DMG", a && a.damage, b.damage);
+      if (b.cooldown != null) rows += row("COOL", a && a.cooldown, b.cooldown, "S");
+      if ((b.count || 1) > 1 || (a && lv && (a.count || 1) !== (b.count || 1))) rows += row("SHOTS", a && (a.count || 1), b.count || 1);
     }
-    var el = D.ELEMENTS && D.ELEMENTS.moveElement ? D.ELEMENTS.moveElement(e, run.form) : null, col = (D.ELEMENTS && D.ELEMENTS.COLORS && D.ELEMENTS.COLORS[el]) || (/^#[0-9a-f]{6}$/i.test(def.color || "") ? def.color : "#8fa0c0");
-    var at = (D.ELEMENTS && D.ELEMENTS.attributeOf && D.ELEMENTS.attributeOf(run.form)) || "Free", st = D.partnerStageIdx ? LU_STAGE[Math.max(0, Math.min(5, D.partnerStageIdx(run.form)))] : "III";
-    var L = def.levels || [], a = L[Math.max(0, Math.min(L.length - 1, lv - 1))], b = L[Math.max(0, Math.min(L.length - 1, lv))] || a || {}, rows = "", x;
-    function row(sym, label, va, vb, unit) { return "<span class='lu-row'><s>" + sym + "</s><span>" + label + "</span><span>" + (lv && va != null && va !== vb ? "<b>" + luNum(va, unit) + "</b><em>\u25b6 " + luNum(vb, unit) + "</em>" : "<b>" + luNum(vb, unit) + "</b>") + "</span></span>"; }
-    if (b.damage != null) rows += row("\u25cb", "Damage", a && a.damage, b.damage);
-    if (b.cooldown != null) rows += row("\u25b3", "Cooldown", a && a.cooldown, b.cooldown, "s");
-    if ((b.count || 1) > 1 || (a && (a.count || 1) !== (b.count || 1))) rows += row("\u2715", "Shots", a && (a.count || 1), b.count || 1);
-    else if (b.radius && /aura|burst/.test(def.type || "")) rows += row("\u2715", "Area", a && a.radius, b.radius);
-    else { x = (SK.sigNote && SK.sigNote(D, sk, e)) || def.summary || ""; if (x) rows += "<span class='lu-row is-note'><s>\u2715</s><span>" + esc(String(x)) + "</span></span>"; }
-    return "<button type='button' class='skill-card lu-card is-attack" + (lv ? "" : " is-new") + "' data-skill='" + e + "' style='--f1:" + col + ";--f2:" + luShade(col, 0.45) + ";--fbg:" + luShade(col, -0.78) + ";--attr:" + (LU_ATTR[at] || LU_ATTR.Free) + "'>" + keyH + "<span class='lu-in'>" +
-      "<span class='lu-top'><span class='lu-lv'>" + st + "</span><span class='lu-name'>" + esc(def.name) + "<small>" + esc(((D.ELEMENTS && D.ELEMENTS.NAMES && D.ELEMENTS.NAMES[el]) || "Move") + " \u00b7 " + moveKind(e)).toUpperCase() + "</small></span>" + (LU_ATTR[at] && at !== "Free" ? "<span class='lu-attr'>" + esc(String(at).toUpperCase()) + "</span>" : "") + "</span>" +
-      "<span class='lu-art'><canvas width='112' height='112' data-ico='" + e + "'></canvas><span class='lu-code'>" + code + "</span></span>" +
-      "<span class='lu-atk'>" + rows + "</span>" +
-      "<span class='lu-foot'><span>" + esc(((D.SPECIES[run.form] && D.SPECIES[run.form].name) || "").toUpperCase()) + "</span><span class='lu-lvl'>" + lvl + "</span></span></span></button>";
+    tag = p ? (lv ? "LV" + (lv + 1) : "NEW") : (lv ? "LV" + (lv + 1) : "NEW");
+    /* a long name drops to the small lettering so it fits the screen */
+    var pxn = String(name).length > 16 ? "--px:1" : "";
+    return "<button type='button' class='skill-card lu-card lu-dv" + (p ? " is-passive" : " is-attack") + (lv ? "" : " is-new") + "' data-skill='" + e + "' style='--c:" + col + "'>" +
+      "<kbd class='lu-key'>" + (i + 1) + "</kbd>" +
+      "<span class='lu-lcd'><span class='lu-hd'>" + luPx(name, "lu-nm", pxn) + luPx(tag, "lu-tg") + "</span>" +
+      "<span class='lu-art'><canvas width='96' height='96' data-ico='" + (p ? p.icon : e) + "'></canvas></span>" +
+      "<span class='lu-st'>" + rows + luPips(lv, max) + "</span></span>" +
+      "<span class='lu-btns'><i></i><i></i><i></i></span></button>";
   }
   function moveKind(id) {
     var m = D.MOVE_META && D.MOVE_META[id], one = { primary: "Shot", melee: "Claw", aura: "Aura", orbit: "Orbit", special: "Signature", tech: "Technique" };
@@ -2224,7 +2242,7 @@
        * colours: the partner's stage in the corner, Vaccine / Data / Virus, the silver Card Slash stripe, its numbers
        * as the three attack rows (○ damage, △ cooldown, ✕ the extra), a holo sticker for NEW or UPGRADE. A passive
        * is a purple Option card. */
-      html = "<div class='lu-banner'><b>CHOOSE A CARD</b><i>JOB LEVEL " + (run.level || 1) + "!</i><small>" + pts + (pts === 1 ? " point" : " points") + " to spend \u00b7 press 1, 2 or 3</small></div><div class='skill-cards lu-cards'>";
+      html = "<div class='lu-banner'><b data-px='CHOOSE A CARD'></b><i data-px='JOB LEVEL " + (run.level || 1) + "!'></i><small>" + pts + (pts === 1 ? " point" : " points") + " to spend \u00b7 press 1, 2 or 3</small></div><div class='skill-cards lu-cards'>";
       for (i = 0; i < offer.length; i++) html += luCard(offer[i], i, sk);      html += "</div><button type='button' class='skill-skip' id='skill-skip'>Skip the cards: raise something I already know</button>";
       panel.classList.add("is-cards");
       rows = $("skills-rows");
@@ -2232,10 +2250,11 @@
       btns = rows.querySelectorAll("canvas");
       for (i = 0; i < btns.length; i++) {
         cv = btns[i]; ico = D.sprites.getIcon && D.sprites.getIcon(cv.getAttribute("data-ico"));
-        if (ico && D.moveIcons && D.moveIcons.paint) { D.moveIcons.paint(cv, ico, 112); continue; }
+        if (ico && D.moveIcons && D.moveIcons.paint) { D.moveIcons.paint(cv, ico, cv.width); continue; }
         g = cv.getContext("2d"); g.imageSmoothingEnabled = false;
         if (ico) g.drawImage(ico, 0, 0, cv.width, cv.height);
       }
+      if (D.px && D.px.stamp) D.px.stamp(rows);                                       /* the pixel lettering */
       btns = rows.querySelectorAll(".skill-card");
       for (i = 0; i < btns.length; i++) btns[i].addEventListener("click", function (ev) { addSkill(this.getAttribute("data-skill")); ev.preventDefault(); });
       $("skill-skip").addEventListener("click", function () { skillsUi.view = "tree"; skillsUi.sig = ""; sfx("ui"); tickSkills(); });
@@ -2322,6 +2341,16 @@
     if (!chip || !panel || !RO) return;
     chip.hidden = !on || isEggForm(run.form);
     if (!on) { panel.hidden = true; statsUi.open = false; return; }
+    /* 17z33 (Isaac): your Digivice, on the character screen (digivice.js) */
+    if (!panel.hidden && D.digivice && D.items) {
+      var dvBox = $("stats-dv"), dvS = D.digivice.summary(), dvSig = dvS.name + JSON.stringify(dvS.lines) + dvS.parts + "/" + dvS.sockets;
+      if (dvBox && dvBox._sig !== dvSig) {
+        dvBox._sig = dvSig;
+        dvBox.innerHTML = "<canvas width='64' height='64'></canvas><div><b>" + escTxt(dvS.name) + "</b><small>" + dvS.parts + " part" + (dvS.parts === 1 ? "" : "s") + " in " + dvS.sockets + " sockets</small><span>" + (dvS.lines.length ? escTxt(dvS.lines.join("  ·  ")) : "No parts in yet") + "</span></div><button type='button' class='btn ghost' id='stats-dv-open'>Digivice</button>";
+        D.digivice.paintMini(dvBox.querySelector("canvas"));
+        $("stats-dv-open").addEventListener("click", function () { D.digivice.open(); });
+      }
+    }
     var pts = run.statPoints || 0, lvl = run.tamerLevel || 1, at = run.attrs || RO.fresh(), bo = run.attrBonus || {}, i, id, html = "", sig, rows, btns, c, dv, cheapest = 99;
     for (i = 0; i < RO.ORDER.length; i++) if ((at[RO.ORDER[i]] || 1) < RO.CFG.cap) cheapest = Math.min(cheapest, RO.cost(at[RO.ORDER[i]] || 1));
     var canSpend = pts >= cheapest;
@@ -3558,6 +3587,7 @@
   function useTool(id) {
     if (!run || run.ended || state !== "playing") { if (run) addFloat(run.x, run.y - 28, "Use it out in the world", "#ffd36a"); return false; }
     if (!bagCount(id)) return false;
+    if (id === "gateKey" && run.curses && run.curses.indexOf("nofarm") >= 0) { showNoticeToast("The farm is closed this run (the No Farm curse)."); noticeToastTimer = 2.5; return false; }
     if (id === "gateKey" && (isEggForm(run.form) || farmBlocked())) { showNoticeToast(isEggForm(run.form) ? "Not until your egg hatches." : "Not with enemies this close."); noticeToastTimer = 2.5; sfx("hurt"); return false; }
     var spots = id === "map" && D.world && D.world.spiresNear ? D.world.spiresNear(run.x, run.y, 3200, 3) : null;
     if (id === "map" && !(spots && spots.length)) { showNoticeToast("No unbroken spires anywhere near."); noticeToastTimer = 2.5; return false; }
@@ -5469,8 +5499,13 @@
     var rankPay = D.profile && !duelRun ? D.profile.runEnded(run) : null;
     var memNote = duelRun ? null : leaveMemory();
     var dataGot = D.hatchery && !duelRun ? D.hatchery.bank(run.dataBy || {}, run.time) : null;
+    /* 17z33: treats from the biomes, and maybe a visitor at the Hatchery (hatch-life.js) */
+    var lifeGot = D.hatchLife && !duelRun ? D.hatchLife.runEnd(run) : null;
+    /* 17z33: the Hatchery Digimon stationed at home comes back with how it did (home-sim.js, home-ui.js) */
+    var guardNote = null;
+    try { var hrep = run.guardian && D.homeUi ? D.homeUi.myReport(run, missionLocalId) : null; if (hrep) guardNote = D.homeUi.guardianHome(hrep); } catch (eG) {}
     /* the Digimon on the Hatchery stand, if it wasn't in this run, went exploring (hatchery.js) */
-    var expGot = D.hatchery && D.hatchery.expeditionEnd ? D.hatchery.expeditionEnd({ seconds: run.time, used: !!run.hatchery, duel: duelRun }) : null;
+    var expGot = D.hatchery && D.hatchery.expeditionEnd ? D.hatchery.expeditionEnd({ seconds: run.time, used: !!run.hatchery || !!run.guardian, duel: duelRun }) : null;
     /* a Hatchery Digimon's run: did it earn its bloodline a trait? (hatchery.js) */
     var bloodGot = null;
     if (run.hatchery && D.hatchery && D.hatchery.runEnded) {
@@ -5564,8 +5599,10 @@
     if (gd) {
       for (gk in (dataGot || {})) gl.push("+" + dataGot[gk] + " " + D.hatchery.typeName(gk));
       var expLine = expGot ? "Expedition: " + spName(expGot.form) + " was out " + expGot.mins + " min and came back with " + D.hatchery.expText(expGot) + "." + (expGot.egg ? " Your next egg will be Rare or better." : "") : "";
-      gd.hidden = !gl.length && !expLine;
-      gd.textContent = (gl.length ? "Data for the Hatchery: " + gl.join(", ") + "." : "") + (expLine ? (gl.length ? "  " : "") + expLine : "");
+      var tl = [], tk; for (tk in ((lifeGot && lifeGot.treats) || {})) tl.push(lifeGot.treats[tk] + " " + D.hatchLife.treatName(tk) + (lifeGot.treats[tk] > 1 ? "s" : ""));
+      var lifeLine = (tl.length ? "Treats: " + tl.join(", ") + "." : "") + (lifeGot && lifeGot.visitor ? (tl.length ? "  " : "") + "A visitor is waiting at the Hatchery." : "") + (guardNote ? "  " + guardNote : "");
+      gd.hidden = !gl.length && !expLine && !lifeLine;
+      gd.textContent = (gl.length ? "Data for the Hatchery: " + gl.join(", ") + "." : "") + (expLine ? (gl.length ? "  " : "") + expLine : "") + (lifeLine ? "  " + lifeLine : "");
     }
     var gm = document.getElementById("go-memory"), bl = "";
     if (bloodGot && bloodGot.fate === "erased") bl = "Bloodline: Gen " + bloodGot.gen + " " + bloodGot.why + ". The line is erased" + (bloodGot.lost.length ? ", and its traits with it" : "") + ": its slot starts a new line.";
@@ -5742,7 +5779,7 @@
       spec.on = true; spec.chose = false; best = null; bd = 1e18;
       for (i = 0; i < l.length; i++) { d = (l[i].x - run.x) * (l[i].x - run.x) + (l[i].y - run.y) * (l[i].y - run.y); if (d < bd) { bd = d; best = l[i]; } }
       spec.id = best ? String(best.id) : null;
-      if (best) { showNoticeToast("You're down. Watching " + specName(best.id) + " until someone revives you. Left / right to switch.", "is-farm"); noticeToastTimer = 3.5; }
+      if (best) { showNoticeToast((D.homeUi && D.homeUi.isOut && D.homeUi.isOut() ? "Your home fell: you're out. Watching " + specName(best.id) + " finish the run." : "You're down. Watching " + specName(best.id) + " until someone revives you.") + " Left / right to switch.", "is-farm"); noticeToastTimer = 3.5; }
     }
     /* the one you were watching went down too (or left): the next one still up */
     if (spec.id) { still = false; for (i = 0; i < l.length; i++) if (String(l[i].id) === spec.id) still = true; if (!still) spec.id = l.length ? String(l[0].id) : null; }
@@ -6455,6 +6492,9 @@
     noticeToastTimer = 3;
   }
   function tickPvpChip() {
+    /* 17z33: the emote chip, in a game with friends */
+    var ec = $("hud-emote");
+    if (ec) ec.hidden = !(run && !run.ended && state === "playing" && D.emotes && D.online && D.online.active && D.online.active());
     var c = el.hudPvp || $("hud-pvp");
     if (!c) return;
     var show = !!(run && !run.ended && (state === "playing" || state === "farm") && D.PVP);
@@ -7665,7 +7705,7 @@
       ctx.textAlign = "left";
     }
     function paintTamer() {
-      if (D.sprites.drawTamer) D.sprites.drawTamer(ctx, run.x, run.y, run.facing, run.time, tamerFlash, run.moving, evoReady, run.tdir || "side", run.tamerId, "me");
+      if (D.sprites.drawTamer) D.sprites.drawTamer(ctx, run.x, run.y, run.facing, run.time, tamerFlash, run.moving, evoReady, run.tdir || "side", run.tamerId, "me", D.outfits ? D.outfits.mine() : null);
       if (run.pvpFlag) drawPvpFlag(Math.round(run.x), Math.round(run.y - 66));
       /* your own name under you (17z33): your profile name, never the projection's colour */
       var myInfo = online() && D.online.playerInfo && D.online.netId ? (D.online.playerInfo(D.online.netId()) || {}) : {};
@@ -7696,6 +7736,13 @@
     eTarget = interactWhat();
     function enqueue(yy, zz, fn) { actors.push({ y: yy, z: zz, draw: fn }); }
     nameTags.length = 0;
+    /* 17z33: your home (home-ui.js) */
+    if (D.homeUi && run && run.homes && run.homes.all) {                 /* 17z33b: every player's home */
+      var hcs = camSpan();
+      run.homes.all.forEach(function (hvw) {
+        if (Math.abs(hvw.x - camX) < hcs.w / 2 + 160 && Math.abs(hvw.y - camY) < hcs.h / 2 + 160) enqueue(hvw.y, 2, function () { D.homeUi.drawWorld(ctx, hvw, run.time || 0); });
+      });
+    }
     /* farm gates (farm-gates.js): in the world, drawn by depth like everything else */
     if (D.farmGates && run && !run.ended) {
       var gList = D.farmGates.list(run, nestList), gNear = D.farmGates.inReach(run, nestList), gcs = camSpan();
@@ -7952,7 +7999,7 @@
       enqueue(o.y, 2, function () {
         var tFlash = o.tamerInvuln > 0 && Math.floor(o.tamerInvuln / D.PLAYER.invulnFlash) % 2 === 0;
         ctx.save();
-        if (D.sprites.drawTamer) D.sprites.drawTamer(ctx, o.x, o.y, o.facing || 1, run.time, tFlash, o.moving && !o.downed, false, o.tdir || "side", info.tamerId || "junior", "ot" + o.id);
+        if (D.sprites.drawTamer) D.sprites.drawTamer(ctx, o.x, o.y, o.facing || 1, run.time, tFlash, o.moving && !o.downed, false, o.tdir || "side", info.tamerId || "junior", "ot" + o.id, D.outfits ? D.outfits.of(info.prof) : null);
         ctx.restore();
         if (o.pvpFlag) drawPvpFlag(Math.round(o.x), Math.round(o.y - 66));
         /* their profile name under them (drawn over grass and all: drawNameTags) */
@@ -8224,6 +8271,8 @@
       D.sprites.litTamers(ctx, d.dark > 0.02 ? d.dark : 0, run.time || 0);
       ctx.restore();
     }
+    /* 17z33: emotes and pings (emotes.js), bright at night too */
+    if (D.emotes) { ctx.save(); applyWorldCamera(ctx, camX, camY, worldShake[0], worldShake[1]); D.emotes.drawWorld(ctx, run, run.time || 0); ctx.restore(); }
     /* and the bright moves (fire, holy, lightning, ice) light the night the same way (17z33) */
     if (D.attackFx && D.attackFx.drawLights) {
       ctx.save(); applyWorldCamera(ctx, camX, camY, worldShake[0], worldShake[1]);
@@ -8819,6 +8868,7 @@
     }
     html += "<div class='pause-small'>Meals " + (run.foodEaten || 0) + "  \u00b7  Care mistakes " + (run.careMistakes || 0) + "  \u00b7  Faints " + (run.faints || 0) + "</div>";
     el.pauseCare.innerHTML = html;
+    if (D.pauseSheet) D.pauseSheet.render($("pause-sheet"), run);   /* 17z33: the cheat sheet (pause-sheet.js) */
     renderPauseExtra();
     var fxBtn = $("btn-fx");
     if (fxBtn) fxBtn.textContent = reducedFx ? "Effects: Reduced" : "Effects: Full";
@@ -8916,9 +8966,9 @@
     if (!grid || !D.cosmetics) return;
     var bitsEl = $("cosmetics-bits");
     if (bitsEl) bitsEl.textContent = D.cosmetics.currencyName() + " " + D.cosmetics.bits();
-    var html = "", kinds = ["title", "digivice", "farm"], ki, list, i, it, owned, eq, cls, price;
+    var html = "", kinds = ["outfit", "title", "digivice", "farm"], ki, list, i, it, owned, eq, cls, price;
     for (ki = 0; ki < kinds.length; ki++) {
-      html += "<h3 class='cosmetics-kind'>" + (kinds[ki] === "digivice" ? "Digivice" : kinds[ki] === "farm" ? "Farm backdrop" : "Titles") + "</h3>";
+      html += "<h3 class='cosmetics-kind'>" + (kinds[ki] === "digivice" ? "Digivice" : kinds[ki] === "farm" ? "Farm backdrop" : kinds[ki] === "outfit" ? "Tamer outfit" : "Titles") + "</h3>";
       html += "<div class='cosmetics-row'>";
       list = D.cosmetics.catalog({ kind: kinds[ki] });
       for (i = 0; i < list.length; i++) {
@@ -8926,8 +8976,10 @@
         owned = D.cosmetics.isUnlocked(it.id);
         eq = D.cosmetics.equipped(it.kind) === it.id;
         cls = "cosmetics-card" + (owned ? " is-owned" : "") + (eq ? " is-equipped" : "") + (it.legendary ? " is-legendary" : "");
-        price = it.legendary ? (owned ? "Found" : "Not for sale") : it.rank ? (owned ? "Earned" : "Tamer Rank " + it.rank) : (it.price ? (it.price + " DigiCoins") : "Free");
+        price = it.legendary ? (owned ? "Found" : "Not for sale") : it.earn ? (owned ? "Earned" : "\ud83d\udd12 " + it.earn) : it.rank ? (owned ? "Earned" : "Tamer Rank " + it.rank) : (it.price ? (it.price + " DigiCoins") : "Free");
         html += "<button type='button' class='" + cls + "' data-cid='" + it.id + "'>";
+        if (it.kind === "outfit") html += "<canvas class='cos-prev' width='60' height='72' data-outfit='" + it.id + "'></canvas>";
+        else if (it.col) html += "<i class='cos-dv' style='--a:" + it.col[0] + ";--b:" + it.col[1] + "'></i>";
         html += "<strong>" + it.name + "</strong>";
         html += "<span class='sub'>" + it.desc + "</span>";
         html += "<span class='cosmetics-price'>" + price + (eq ? " · Equipped" : (owned && !it.legendary ? " · Equip" : "")) + "</span>";
@@ -8936,6 +8988,12 @@
       html += "</div>";
     }
     grid.innerHTML = html;
+    /* 17z33: each outfit on your own tamer */
+    Array.prototype.forEach.call(grid.querySelectorAll("canvas.cos-prev"), function (cv) {
+      var c = cv.getContext("2d"); c.imageSmoothingEnabled = false;
+      try { c.save(); c.translate(30, 68); c.scale(0.78, 0.78); D.sprites.drawTamer(c, 0, 0, 1, 0, false, false, false, "down", selectedTamer || "junior", null, cv.getAttribute("data-outfit")); c.restore(); } catch (e) {}
+      if (!D.cosmetics.isUnlocked(cv.getAttribute("data-outfit"))) cv.classList.add("is-locked");
+    });
     var btns = grid.querySelectorAll(".cosmetics-card"), b;
     for (i = 0; i < btns.length; i++) {
       btns[i].addEventListener("click", function (ev) {
@@ -8944,6 +9002,8 @@
         if (!rec) return;
         if (D.cosmetics.isUnlocked(id)) {
           D.cosmetics.equip(id);
+        } else if (rec.earn) {
+          showNoticeToast("Earned, not sold: " + rec.earn);
         } else if (rec.rank) {
           showNoticeToast("Reach Tamer Rank " + rec.rank + " to earn this.");
         } else if (!rec.legendary) {
@@ -9359,7 +9419,7 @@
   }
 
   function showBranchEval() {
-    if (!run) return [];
+    if (!run || !debug) return [];                     /* dev only: it lists evolution requirements, which stay hidden */
     var list = nextEvoRules();
     var stats = evoStats();
     var picked = D.pickEvolution ? D.pickEvolution(run.form, stats) : null;
@@ -9545,6 +9605,8 @@
 
   /* ---------- Loop ---------- */
   function frame(now) {
+    /* 17z33: a phone's battery saver (phone.js) draws 30 frames a second */
+    if (D.frameCap && lastT && now - lastT < 1000 / D.frameCap - 3) { requestAnimationFrame(frame); return; }
     var workT0 = (typeof performance !== "undefined" && performance.now) ? performance.now() : 0;
     var dt = lastT ? (now - lastT) / 1000 : 0;
     lastT = now;
@@ -9576,6 +9638,7 @@
     tickShiny(dt);
     tickShinyMoment(dt);
     if (D.profile) D.profile.tick(run, state);
+    if (D.meta) D.meta.tick(run, state, enemies);
     if (D.turf) D.turf.tick(dt);
     if (D.worldEvents) D.worldEvents.tick(dt);
     if (D.modesUi) D.modesUi.tick(dt);
@@ -9652,8 +9715,9 @@
       }
       if (soft) { PERF.soft = true; PERF.i = 2; PERF.q = PERF.steps[2]; PERF.floor = PERF.steps.length - 1; }
     } catch (e) {}
-    if (PERF.soft && $("btn-gpu-help")) $("btn-gpu-help").style.display = "";
-    if (PERF.soft && D.gpuHelp) D.gpuHelp.maybeShow();
+    /* 17z33: Pause > Graphics help always there; the window itself decides when to open by itself (gpu-help.js) */
+    if ($("btn-gpu-help")) $("btn-gpu-help").style.display = "";
+    if (D.gpuHelp) D.gpuHelp.maybeShow(PERF.soft);
   }
   function perfSet(i) {
     PERF.i = i; PERF.q = PERF.steps[i]; PERF.wait = 3;
@@ -10079,6 +10143,9 @@
       askFarm();
     });
     if ($("hud-farm")) $("hud-farm").addEventListener("click", function () { askFarm(); });
+    /* 17z33: Report a bug (bug-report.js) */
+    ["btn-pause-bug", "btn-go-bug"].forEach(function (id) { if ($(id)) $(id).addEventListener("click", function () { if (D.bugReport) D.bugReport.open(); }); });
+    if ($("hud-emote")) $("hud-emote").addEventListener("click", function () { if (D.emotes) D.emotes.open(); });
     window.addEventListener("keydown", function (ev) {
       if (ev.repeat || debug || !(ev.key === "v" || ev.key === "V")) return;
       if (ev.target && /INPUT|TEXTAREA/.test(ev.target.tagName || "")) return;
@@ -10409,6 +10476,9 @@
     return { eggs: n, eggsTotal: list.length, bestTime: save.bestTime || 0, bestForm: save.bestForm || "", memTiers: mt, trophies: (save.trophies || []).length, rivalWins: (save.hub && save.hub.rivalWins) || 0 };
   };
   D.getState = function () { return state; };
+  D.localSimId = function () { return missionLocalId; };
+  D.cursorWorld = function () { var p = D.input && D.input.pointer; return p && p.inCanvas && run ? screenToWorldPt(p) : null; };
+  D.noticeToast = function (t, c) { if (state === "playing") { showNoticeToast(t, c); noticeToastTimer = 4; } };
   D.debugAction = debugAction;
   D.startRun = startRun;
   D.getMissionAuth = function () { return missionAuth; };

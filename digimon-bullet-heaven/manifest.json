@@ -1,0 +1,16 @@
+{
+  "name": "Digi Night",
+  "short_name": "Digi Night",
+  "description": "An open-world Digimon survival game.",
+  "start_url": "./?app=1",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#0b121c",
+  "theme_color": "#0b121c",
+  "icons": [
+    { "src": "assets/app/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "assets/app/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "assets/app/icon-maskable.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

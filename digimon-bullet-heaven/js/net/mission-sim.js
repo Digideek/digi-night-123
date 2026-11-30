@@ -157,7 +157,7 @@
     var reviver = p, before = p.reviveHold, out = R.tickHold(p, { dt: dt, held: held, data: this.data, ctx: this, reviver: reviver }), t;
     if (p.id === this.localId || !this.localId || this.players.length === 1) this.reviveHold = p.reviveHold || null;   /* the host's own bar (snapshot) */
     /* a friend picked up: back on its feet where it fell, Digimon and all (17z33; it used to stay "downed") */
-    if (out && out.completed && before && before.kind === "team" && (t = this.player(before.targetId)) && t.downed) {
+    if (out && out.completed && before && before.kind === "team" && (t = this.player(before.targetId)) && t.downed && !t.homeOut) {
       t.downed = false; t.downLeft = null; t.faint = 0;
       t.tamerHp = Math.max(1, Math.round((t.tamerMaxHp || 100) * ((this.data.PARTY_REVIVE && this.data.PARTY_REVIVE.tamerHpRatio) || 0.5)));
       t.monInvuln = Math.max(t.monInvuln || 0, 2); t.tamerInvuln = Math.max(t.tamerInvuln || 0, 2);
@@ -368,6 +368,8 @@
       blood: this._bloodClean(rec.blood),                                 /* a Hatchery partner's bloodline (hatchery.js) */
       vsRookie: typeof rec.vsRookie === "string" ? rec.vsRookie.slice(0, 40) : null,   /* Versus: the Rookie you start as */
       duel: this._duelClean ? this._duelClean(rec.duel) : null,                       /* Duel: your Hatchery Digimon as it is */
+      homePick: typeof rec.homePick === "string" ? rec.homePick.slice(0, 20) : null,  /* home-sim.js: their own home biome, or "free" */
+      homeGuard: rec.homeGuard && typeof rec.homeGuard === "object" ? rec.homeGuard : null,   /* home-sim.js: their stationed Hatchery Digimon */
       memory: Math.max(0, Math.min((this.data && this.data.MEMORY && this.data.MEMORY.max) || 3, Math.floor(+rec.memory || 0))),
       skillPoints: Math.max(0, Math.min((this.data && this.data.MEMORY && this.data.MEMORY.max) || 3, Math.floor(+rec.memory || 0))),
       xp: rec.xp || 0,
@@ -484,6 +486,8 @@
     this.rng = mulberry(this.seed);
     this.runMode = run.mode || this.runMode || "survival";   /* modes-sim.js; game.js always sends one */
     this.week = run.week || null;
+    if (this.setCurses) this.setCurses(run.curses || null);              /* curse-sim.js */
+    if (this.setHomeChoice) this.setHomeChoice(run.home || null, run.guardian || null);   /* home-sim.js */
     if (!this.player(localId)) {
       this.join({
         id: localId,
@@ -571,16 +575,36 @@
     for (i = 0; i < list.length && out.uses.length < max; i++) { id = list[i]; if (by[id] && by[id].kind === "cons" && out.uses.indexOf(id) < 0) out.uses.push(id); }
     out.use = out.uses[0] || null;
     if (out.uses.length < max && typeof raw.scroll === "string" && raw.scroll.length < 40) out.scroll = raw.scroll;
+    /* 17z33 (Isaac): the Digivice: a known model, and parts only as many of each kind as it has sockets */
+    var DV = this.data.DIGIVICE, mdl = null;
+    if (DV && raw.dv && typeof raw.dv === "object") for (i = 0; i < DV.models.length; i++) if (DV.models[i].id === raw.dv.model) mdl = DV.models[i];
+    if (mdl) {
+      var room = {}; mdl.slots.forEach(function (k) { room[k] = (room[k] || 0) + 1; });
+      out.dv = { model: mdl.id, parts: [] };
+      for (i = 0; i < (raw.dv.parts || []).length && i < 8; i++) { id = raw.dv.parts[i]; if (by[id] && by[id].kind === "part" && room[by[id].slot] > 0 && out.dv.parts.indexOf(id) < 0) { out.dv.parts.push(id); room[by[id].slot]--; } }
+    }
     return out;
   };
   /* everything its gear changes, as one set of numbers */
   MissionSim.prototype._gear = function (p) {
     if (p && p._gearMods) return p._gearMods;
-    var I = this.data && this.data.ITEMS, m = { elem: {}, burst: 1, magnet: 1, hp: 1, leech: 0, farm: 0, earlyXp: 1, earlyUntil: 0, shiny: 1, burstTime: 0, xp: 1, crop: 1 }, g = p && p.gear, ids, i, j, fx;
+    var I = this.data && this.data.ITEMS, m = { elem: {}, burst: 1, magnet: 1, hp: 1, leech: 0, farm: 0, earlyXp: 1, earlyUntil: 0, shiny: 1, burstTime: 0, xp: 1, crop: 1, dmg: 1, cd: 1, mspd: 1, guard: 1, crit: 0, regen: 0, hunger: 1 }, g = p && p.gear, ids, i, j, fx, fxs;
+    /* 17z33: a Hatchery Digimon's personality (hatch-life.js; data HATCH_LIFE.pers) works like gear */
+    var HL = this.data && this.data.HATCH_LIFE, pfx = null;
+    if (HL && p && p.pers) for (j = 0; j < HL.pers.length; j++) if (HL.pers[j].id === p.pers) pfx = HL.pers[j].fx;
+    if (pfx && !(I && g)) { g = { crest: [] }; }
     if (I && g) {
-      ids = (g.crest || []).concat(g.charm ? [g.charm] : [], g.uses || (g.use ? [g.use] : []));
-      for (i = 0; i < ids.length; i++) for (j = 0; j < I.list.length; j++) if (I.list[j].id === ids[i]) {
-        fx = I.list[j].fx || {};
+      ids = (g.crest || []).concat(g.charm ? [g.charm] : [], g.uses || (g.use ? [g.use] : []), (g.dv && g.dv.parts) || []);
+      fxs = [];
+      for (i = 0; i < ids.length; i++) for (j = 0; j < I.list.length; j++) if (I.list[j].id === ids[i]) fxs.push(I.list[j].fx || {});
+      if (pfx) fxs.push(pfx);
+      /* 17z33 (Isaac): the Digivice model's own buff (data.js DIGIVICE) */
+      var DV = this.data.DIGIVICE;
+      if (DV && g.dv && g.dv.model) for (j = 0; j < DV.models.length; j++) if (DV.models[j].id === g.dv.model && DV.models[j].fx) fxs.push(DV.models[j].fx);
+      for (i = 0; i < fxs.length; i++) {
+        fx = fxs[i];
+        if (fx.dmg) m.dmg *= fx.dmg; if (fx.cd) m.cd *= fx.cd; if (fx.mspd) m.mspd *= fx.mspd; if (fx.guard) m.guard *= fx.guard;
+        if (fx.crit) m.crit += fx.crit; if (fx.regen) m.regen += fx.regen; if (fx.hunger) m.hunger *= fx.hunger;
         if (fx.elem) m.elem[fx.elem] = 1.1;
         if (fx.burst) m.burst *= fx.burst; if (fx.magnet) m.magnet *= fx.magnet; if (fx.hp) m.hp *= fx.hp;
         if (fx.leech) m.leech += fx.leech; if (fx.farm) m.farm += fx.farm; if (fx.shiny) m.shiny *= fx.shiny; if (fx.burstTime) m.burstTime += fx.burstTime;
@@ -683,7 +707,8 @@
     /* ally passives: the one walking beside you, and any kept from DNA digivolving with one */
     s.damageMul *= PV.damage; s.cooldownMul *= PV.cooldown; s.monSpeedMul *= PV.monSpeed; s.magnetMul *= PV.magnet;
     var LB = this._lab(p), GR = this._gear(p);
-    s.damageMul *= LB.dmg * BP; s.magnetMul *= LB.magnet * GR.magnet;
+    s.damageMul *= LB.dmg * BP * GR.dmg; s.magnetMul *= LB.magnet * GR.magnet;
+    s.cooldownMul *= GR.cd; s.monSpeedMul *= GR.mspd;                  /* 17z33: Digivice parts */
     s.monSpeedMul *= LB.speed;
     if (p.shiny && p.shinyBoost) { var sb = 1 + p.shinyBoost; s.damageMul *= sb; s.monSpeedMul *= sb; s.cooldownMul /= sb; }   /* 17z33: a shiny is a little stronger in everything */
     /* 17z33 (Isaac): hunger and misery slow the partner and weaken its attacks a little at a time, down to a floor
@@ -695,7 +720,7 @@
     s.monSpeedMul *= 1 + trackSpd; s.trackSpeed = trackSpd;
     if (boots) { s.speedMul *= 1 + boots * ((SPD.boots && SPD.boots.per) || 0.06); s.boots = boots; }
     if (VB) { s.monSpeedMul *= 1 + VB.speed; s.cooldownMul /= 1 + VB.rate; s.damageMul *= 1 + VB.damage; s.magnetMul *= 1 + VB.magnet; }
-    s.allyMaxHp = PV.maxHp * LB.hp * GR.hp * (VB ? 1 + VB.hp : 1) * (1 + trHp); s.allyGuard = PV.guard * (VB ? 1 / (1 + VB.guard) : 1); s.allyCrit = PV.crit + trCrit; s.allyDodge = PV.dodge; s.allyRegen = PV.regen; s.allyBurst = PV.burst;
+    s.allyMaxHp = PV.maxHp * LB.hp * GR.hp * (VB ? 1 + VB.hp : 1) * (1 + trHp); s.allyGuard = PV.guard * (VB ? 1 / (1 + VB.guard) : 1) * GR.guard; s.allyCrit = PV.crit + trCrit + GR.crit; s.allyDodge = PV.dodge; s.allyRegen = PV.regen + GR.regen; s.allyBurst = PV.burst;
     /* status points (js/ro-stats.js): STR -> physical, INT -> special, AGI/DEX -> attack speed */
     s.physMul = (dv ? dv.physMul : 1) * (1 + trPhys);       /* 17z33: the punching bag */
     s.specMul = (dv ? dv.specMul : 1) * (1 + trSpec);       /* 17z33: the chalkboard */
@@ -704,6 +729,7 @@
     s.physCdMul = dv ? dv.delayMul : 1;
     s.specCdMul = dv ? dv.castMul : 1;
     p._statsKey = key; p.stats = s;
+    if (this._curseStats) this._curseStats(s);                           /* curse-sim.js */
     return s;
   };
 
@@ -1153,6 +1179,7 @@
     var lv = def.levels[Math.min(weapon.level || 1, def.maxLevel || def.levels.length) - 1] || def.levels[0];
     var oStats = owner && owner.stats;
     var dmgMul = (oStats && oStats.damageMul) || 1;
+    if (owner && owner.side && this.homes && this.homes.length && this._landDmg && this.player(owner.id) === owner) dmgMul *= this._landDmg(owner);   /* home-sim.js: your land, or deep in theirs */
     /* claws and bites are physical (Strength); everything else is special (Intelligence) */
     if (oStats) dmgMul *= (def.type === "arc" ? oStats.physMul : oStats.specMul) || 1;
     dmgMul *= weapon.bonus || 1;   /* skill levels between a move's power steps */
@@ -2112,6 +2139,7 @@
   };
 
   MissionSim.prototype._killEnemy = function (e, owner) {
+    if (this._homeKillNote) this._homeKillNote(e);                       /* home-sim.js: the stationed guardian's tally */
     if (this._warLossOf) this._warLossOf(e, owner);                   /* its biome feels the loss at the front */
     if (this._nestLoss) this._nestLoss(e);                            /* and its nest is one fewer */
     if (e.wev && this._wevDown) this._wevDown(e, owner);               /* a world event's boss is down (event-sim.js) */
@@ -2183,7 +2211,7 @@
     if (this.ally && this.ally.hp > 0) this._allyGain((this._enemies()[e.type] || { xp: 6 }).xp || 6);
     this._dropLoot(e);
     if (e.virus && this._virusPay) this._virusPay(e);
-    this.emit({ type: "kill", enemyId: e._id, enemyType: e.type, x: e.x, y: e.y, killer: p ? p.id : null, boss: !!e.boss, big: !!(e.boss || e.mega || e.lord), r: e.radius || 10, hp: Math.round(e.maxHp), virus: e.virus ? 1 : 0 });
+    this.emit({ type: "kill", enemyId: e._id, enemyType: e.type, x: e.x, y: e.y, killer: p ? p.id : null, boss: !!e.boss, big: !!(e.boss || e.mega || e.lord), r: e.radius || 10, hp: Math.round(e.maxHp), virus: e.virus ? 1 : 0, war: e.war ? 1 : 0, capt: e.capt ? 1 : 0, lord: e.lord ? 1 : 0, mega: e.mega ? 1 : 0 });
   };
 
   MissionSim.prototype._dropLoot = function (e) {
@@ -2899,6 +2927,7 @@
       var eFac = this._factionOf ? this._factionOf(e) : null;
       for (p = 0; p < this.players.length; p++) {
         var pl = this.players[p];
+        if (e.homeGuard && pl.hasTamer !== false) continue;           /* home-sim.js: a home's guards stand with the whole team */
         if (pl.atFarm || (eFac && this._trusts(pl, eFac))) continue;  /* away at the farm, or trusted (faction-sim.js): not a target */
         if (tamerSafe) {
           /* nothing to fight: mill around the nearest tamer instead */
@@ -3307,6 +3336,7 @@
     var p, pl, ci, cm, d, fac = this._factionOf ? this._factionOf(e) : null;
     for (p = 0; p < this.players.length; p++) {
       pl = this.players[p];
+      if (e.homeGuard && pl.hasTamer !== false) continue;             /* home-sim.js: a home's guards never bite the team */
       if (pl.atFarm || (fac && this._trusts(pl, fac))) continue;      /* away at the farm, or a biome that trusts you: no bite */
       var gdmg = dmg * this._dmgGap(e, pl);                            /* one above your level hits harder (data.js LEVELS) */
       if (pl.hasTamer && !this._tamer().invulnerable && e.hitCd <= 0 && dist2(e.x, e.y, pl.x, pl.y) < Math.pow(e.radius + tR, 2)) {
@@ -3555,17 +3585,17 @@
         var xi, xp2;
         for (xi = 0; xi < this.players.length; xi++) {
           xp2 = this.players[xi];
-          xp2.xp = (xp2.xp || 0) + (o.value || 0) * this._lab(xp2).xp * this._bloodXp(xp2) * this._gear(xp2).xp * (this.time < this._gear(xp2).earlyUntil ? this._gear(xp2).earlyXp : 1) * this._catchUp(xp2);
+          xp2.xp = (xp2.xp || 0) + (o.value || 0) * this._lab(xp2).xp * this._bloodXp(xp2) * this._gear(xp2).xp * (this._landXp ? this._landXp(xp2) : 1) * (this.time < this._gear(xp2).earlyUntil ? this._gear(xp2).earlyXp : 1) * this._catchUp(xp2);
           this._tryLevel(xp2);
           this._tamerXp(xp2, (o.value || 0) * this._lab(xp2).bxp);
         }
       } else {
-        p.xp = (p.xp || 0) + (o.value || 0) * this._lab(p).xp * this._bloodXp(p) * this._gear(p).xp * (this.time < this._gear(p).earlyUntil ? this._gear(p).earlyXp : 1) * this._catchUp(p);
+        p.xp = (p.xp || 0) + (o.value || 0) * this._lab(p).xp * this._bloodXp(p) * this._gear(p).xp * (this._landXp ? this._landXp(p) : 1) * (this.time < this._gear(p).earlyUntil ? this._gear(p).earlyXp : 1) * this._catchUp(p);
         this._tamerXp(p, (o.value || 0) * this._lab(p).bxp);
         this._tryLevel(p);
       }
     } else if (o.kind === "bits") {
-      p._bitFrac = (p._bitFrac || 0) + (o.value || 0) * this._lab(p).bits;
+      p._bitFrac = (p._bitFrac || 0) + (o.value || 0) * this._lab(p).bits * (this._homeOn && p.free && this.data.HOME ? this.data.HOME.free.bits : 1);   /* home-sim.js: a freelancer's pay */
       p.bits = (p.bits || 0) + Math.floor(p._bitFrac); p._bitFrac -= Math.floor(p._bitFrac);
     } else if (o.kind === "evo") {
       if (this._vsMeterAdd) this._vsMeterAdd(p, o.value || 1, true, o.x, o.y);   /* Versus: a cache's DIGIVOLVE orb */
@@ -3741,7 +3771,7 @@
   MissionSim.prototype._updateCare = function (p, dt) {
     var c = this._care(), egg = this._isEgg(p.form), hmax = c.happinessMax || 100, i, e, q, near;
     if (this.phase === "playing" && !egg) {
-      p.fullness = Math.max(0, (p.fullness || 0) - (c.fullnessDecayPerSec || 1.05) / this._lab(p).belly * dt);
+      p.fullness = Math.max(0, (p.fullness || 0) - (c.fullnessDecayPerSec || 1.05) / this._lab(p).belly * (this._curseK ? this._curseK("hungry") : 1) * (p.pers ? this._gear(p).hunger : 1) * dt);
     }
     /* 17z33: hunger is a need (slower and weaker when starving), happiness is how you treat it */
     var starving = this._hungerCheck(p);
@@ -3838,6 +3868,7 @@
     }
     this._updateSpawns(dt);
     if (this._updateModeRules) this._updateModeRules(dt);               /* Story, Night Siege, Versus (17z33) */
+    if (this._updateHome) this._updateHome(dt);                         /* your home: raids, guards, land (home-sim.js) */
     if (this._updateSpires) this._updateSpires(dt);                     /* black spires: the big one after its rumble (spire-sim.js) */
     if (this._updateVirus) this._updateVirus(dt);
     if (this._pvpProxyIn) this._pvpProxyIn();                          /* ...and for shots and ultimates landing */
@@ -3987,6 +4018,8 @@
       warEnd: this._warEndOut ? this._warEndOut() : null,
       wf: this._wfOut ? this._wfOut() : null,
       chron: this._chronOut ? this._chronOut(!!full) : undefined,        /* 17z33: the war chronicle, only when it changes */                             /* 17z33: raids, outposts, caravans (warfront-sim.js) */               /* 17z33: who rules, the Last Stand */
+      curses: this.curses || null,                                         /* curse-sim.js */
+      home: this._homeView ? this._homeView() : null,                      /* home-sim.js */
       lordsDown: (function (L) { var o = [], k; for (k in L || {}) if (L[k] === "dead") o.push(k); return o; })(this.lairs),   /* 17z33: for the war map */
       weather: weatherApi() ? weatherApi().snapshot(this) : (this.weather || null)
     };
@@ -4025,6 +4058,10 @@
   else if (root.DBH && root.DBH.installModes) root.DBH.installModes(MissionSim, { dist2: dist2, norm: norm });
   if (isNode) require("./event-sim.js")(MissionSim, { dist2: dist2, norm: norm });
   else if (root.DBH && root.DBH.installWorldEvents) root.DBH.installWorldEvents(MissionSim, { dist2: dist2, norm: norm });
+  if (isNode) require("./home-sim.js")(MissionSim, { dist2: dist2, norm: norm });
+  else if (root.DBH && root.DBH.installHome) root.DBH.installHome(MissionSim, { dist2: dist2, norm: norm });
+  if (isNode) require("./curse-sim.js")(MissionSim, { dist2: dist2, norm: norm });
+  else if (root.DBH && root.DBH.installCurses) root.DBH.installCurses(MissionSim, { dist2: dist2, norm: norm });
   ["story", "siege", "versus", "spire"].forEach(function (m) {
     var fn = { story: "installStory", siege: "installSiege", versus: "installVersus", spire: "installSpires" }[m];
     if (isNode) require("./" + m + "-sim.js")(MissionSim, { dist2: dist2, norm: norm });

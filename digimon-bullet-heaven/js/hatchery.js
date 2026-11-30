@@ -139,6 +139,8 @@
       else w = (b.kind === "standard" ? CFG.standard : CFG.other) * (1 + CFG.dietPull * (sh[f] || 0)) * (sky.indexOf(f) >= 0 ? CFG.skyPull : 1);
       out.push({ to: b.to, kind: b.kind || "standard", w: w });
     }
+    /* 17z33: how it's been looked after bends it too (hatch-life.js; never shown) */
+    if (D.hatchLife) out = D.hatchLife.rules.steer(e, out, { fam: fam, tree: tree, stageOf: stageOf, standard: CFG.standard });
     return out;
   }
   function grow(H, rng) {
@@ -148,6 +150,7 @@
     if (e.stage === 0) e.line = pick.line;
     e.form = pick.to; e.route.push(pick.to); e.stage += 1; e.now = {}; e.sky = {};
     res = { ok: true, grew: true, from: from, to: pick.to, stage: e.stage, hatched: e.stage === 1, kind: pick.kind, unlocked: null };
+    if (D.hatchLife) D.hatchLife.rules.grew(e, res);        /* 17z33: its personality settles, a new stage's care starts */
     if (e.stage === 3) { H.raised += 1; res.unlocked = e.line; }
     if (e.stage === 3) { H.rookies = H.rookies || {}; H.rookies[pick.to] = (H.rookies[pick.to] || 0) + 1; }   /* every Rookie raised here: Versus lets you bring it (vs-rookie.js) */
     return res;
@@ -173,12 +176,13 @@
     if (!ready(H)) return null;
     sh = share(e.fed);
     for (k in sh) if (k !== "plain" && sh[k] > 0.05) bias[k] = Math.round(sh[k] * 100) / 100;
+    var LF = D.hatchLife ? D.hatchLife.rules.forRun(e) : {};      /* 17z33: its personality and training */
     H.egg = null; H.used += 1; syncSlot(H);
     /* it carries its bloodline: every trait the line has earned so far (data.js BLOODLINE) */
     var BL = bloodOf(H);
     BL.gen += 1;
     BL.live = { gen: BL.gen, form: e.form, line: e.line, tier: e.tier, carried: copyTraits(BL.traits), at: Date.now() };
-    return { form: e.form, line: e.line, route: e.route.slice(), stage: e.stage, level: CFG.level[e.stage - 1] || 1, bias: bias, tier: e.tier, blood: { gen: BL.gen, traits: copyTraits(BL.traits) } };
+    return { form: e.form, line: e.line, route: e.route.slice(), stage: e.stage, level: CFG.level[e.stage - 1] || 1, bias: bias, tier: e.tier, blood: { gen: BL.gen, traits: copyTraits(BL.traits) }, pers: LF.pers || null, train: LF.train || null };
   }
 
   /* ---------- Expeditions (17z33, Isaac) ----------
@@ -352,6 +356,7 @@
     if (ready(H)) $("hatch-use").textContent = "Slot " + (H.sel + 1) + " is on the stand. Pick " + spName(e.form) + " on the run setup screen to take it into ONE run. It will not come back." + (traitTotal(bloodOf(H).traits) ? " It carries its bloodline's traits with it." : "");
     renderFed(e, max);
     renderBlood(H);
+    if (D.hatchLife) D.hatchLife.render(H);
     if (noteT <= 0) $("hatch-foot").textContent = "Runs pay data: one for every enemy you defeat, of its element, and a little plain data for time survived. What you feed it, and the sky when you do, shape what it becomes.";
   }
   function expText(x) {
@@ -442,7 +447,7 @@
       flash = 1.2;
       if (D.audio) D.audio.sfx("job");
       if (r.unlocked && D.unlockEgg) D.unlockEgg(r.unlocked);
-      say(r.hatched ? "It hatched! A " + spName(r.to) + "." : spName(was) + " digivolved into " + spName(r.to) + "!" + (r.unlocked ? "  Its egg line is yours now: you can pick that egg for any run." : ""));
+      say(r.hatched ? "It hatched! A " + spName(r.to) + ". Look after it: it gets hungry, tired and messy, and how you raise it shapes it." : spName(was) + " digivolved into " + spName(r.to) + "!" + (r.hatchOnly ? "  A form you can only raise in the Hatchery!" : "") + (r.unlocked ? "  Its egg line is yours now: you can pick that egg for any run." : ""));
       if (D.hub && D.hub.refresh) D.hub.refresh();
     } else if (D.uiSfx) D.uiSfx("ui");
     render();
@@ -470,6 +475,7 @@
       else { g = [3.2, 3, 2.6, 1.9][e.stage - 1] || 2; c.scale(g, g); S.drawPartner(c, e.form, 0, 0, 1, 1, tick, false, false, false); }
     } catch (err) {}
     c.restore();
+    if (D.hatchLife) D.hatchLife.paint(c, e, tick, dt);
     if (flash > 0) { flash -= dt; c.globalAlpha = Math.max(0, Math.min(1, flash)); c.fillStyle = "#ffffff"; c.fillRect(0, 0, cv.width, cv.height); c.globalAlpha = 1; }
   }
   function init() {
@@ -480,12 +486,18 @@
     document.addEventListener("keydown", function (e) { if (e.key === "Escape" && D.getState && D.getState() === "hatchery" && D.menu) { D.menu.go("title"); e.preventDefault(); } });
   }
   D.hatchery = {
-    rules: rules, render: render, paint: paint,
+    rules: rules, render: render, paint: paint, say: function (s) { say(s); },
     /* for the hub tile and the run setup screen */
-    state: function () { var H = store(); return { egg: H.egg, total: total(H), cost: cost(H), ready: ready(H), tier: H.egg ? tierDef(H.egg.tier) : null }; },
+    state: function () {
+      var H = store(), want = null;
+      /* 17z33: does anyone on the stands need you? (the hub tile's badge) */
+      if (H.visitor) want = "VISITOR";
+      else if (D.hatchLife) H.slots.forEach(function (s) { var e = s.egg, c; if (!want && e && e.stage >= 1) { c = D.hatchLife.rules.tick(e); if (c.hunger < 25 || c.mood < 25 || c.poop >= 2 || (c.energy < 15 && !c.asleep)) want = c.hunger < 25 ? "HUNGRY" : (c.poop >= 2 ? "MESSY" : (c.energy < 15 ? "TIRED" : "SAD")); } });
+      return { egg: H.egg, total: total(H), cost: cost(H), ready: ready(H), tier: H.egg ? tierDef(H.egg.tier) : null, want: want, hall: (H.hall || []).length };
+    },
     ready: function () { return ready(store()); },
     /* a run ended: bank what it paid. Returns what was paid, for the game over screen. */
-    bank: function (killsBy, seconds) { var H = store(), got = pay(killsBy, seconds); if (!D.profile || !D.profile.exists || !D.profile.exists()) return got; earn(H, got); keep(); return got; },
+    bank: function (killsBy, seconds) { var H = store(), got = pay(killsBy, seconds); if (D.hatchLife) got = D.hatchLife.boostPay(got); delete got._mul; if (!D.profile || !D.profile.exists || !D.profile.exists()) return got; earn(H, got); keep(); return got; },
     /* a run is starting with it: hand it over and clear the stand */
     take: function () { var H = store(), r = use(H); if (r) keep(); return r; },
     killWorth: killWorth, typeName: function (t) { return TYPE_NAME[t] || t; },

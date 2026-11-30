@@ -1,6 +1,8 @@
 /* Hidden 5-tier rarity / evolution layer.
  * Does not edit js/evolution-tree.js. Tiers are never shown to players.
  * Dev-only view: ?debug=1&tiers=1
+ * The host-authoritative game uses js/net/rarity-sim.js instead (its own deterministic clock); the two are kept
+ * apart on purpose. See the note at the top of that file.
  */
 (function (global) {
   "use strict";

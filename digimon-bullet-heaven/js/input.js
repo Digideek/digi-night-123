@@ -66,10 +66,14 @@
   /* Something on top (the tour) can take an input before the game sees it. */
   var gate = null;
   function setGate(fn) { gate = fn || null; }
+  /* 17z33: more gates (pad-nav.js); each sees the event after the tour's, and can swallow it */
+  var gates = [];
+  function addGate(fn) { if (fn) gates.push(fn); }
   function emit(name, detail) {
     var list = listeners[name] || [];
     var i;
     if (gate && name !== "source" && gate(name, detail)) return;
+    if (gates.length && name !== "source") { for (var gi = 0; gi < gates.length; gi++) if (gates[gi](name, detail)) return; }
     for (i = 0; i < list.length; i++) list[i](detail);
   }
 
@@ -127,6 +131,7 @@
     }
   }
 
+  var selAt = null, selWheel = false;
   function on(name, fn) {
     if (!listeners[name]) listeners[name] = [];
     listeners[name].push(fn);
@@ -245,13 +250,20 @@
     if (padEdge.start) { setSource("gamepad"); emit("pause"); }
     if (padEdge.x) { setSource("gamepad"); emit("capture"); }
     if (padEdge.y) { setSource("gamepad"); if (!reviveHoldEligible) emit("shop"); emit("interact"); }
-    if (padEdge.select) { setSource("gamepad"); emit("padButton", "select"); }
+    /* 17z33: View/Select: a tap is still "select" (Skills), sent when you let go; held, it's the emote wheel
+       (js/emotes.js) for as long as you hold it */
+    var selNow = pressed(8);
+    if (selNow && selAt == null) { selAt = Date.now(); selWheel = false; setSource("gamepad"); }
+    if (selNow && selAt != null && !selWheel && Date.now() - selAt > 280 && listeners.emoteWheel && listeners.emoteWheel.length && global.DBH && global.DBH.getState && global.DBH.getState() === "playing") { selWheel = true; emit("emoteWheel", true); }
+    if (!selNow && selAt != null) { if (selWheel) emit("emoteWheel", false); else emit("padButton", "select"); selAt = null; selWheel = false; }
     if (padEdge.lb) { setSource("gamepad"); emit("padButton", "lb"); emit("slotDelta", -1); }
     if (padEdge.rb) { setSource("gamepad"); emit("padButton", "rb"); emit("slotDelta", 1); }
     if (padEdge.lt) { setSource("gamepad"); emit("padButton", "lt"); }
     if (padEdge.rt) { setSource("gamepad"); emit("padButton", "rt"); }
     if (padEdge.l3) { setSource("gamepad"); emit("padButton", "l3"); }
     if (padEdge.r3) { setSource("gamepad"); emit("padButton", "r3"); }
+    /* 17z33: the direction too, for menus laid out in grids (pad-nav.js) */
+    if (padEdge.left || padEdge.right || padEdge.up || padEdge.down) emit("navDir", { dx: padEdge.left ? -1 : (padEdge.right ? 1 : 0), dy: padEdge.up ? -1 : (padEdge.down ? 1 : 0) });
     if (padEdge.left || padEdge.up) emit("nav", -1);
     if (padEdge.right || padEdge.down) emit("nav", 1);
 
@@ -679,6 +691,8 @@
     prompt: prompt,
     hint: hint,
     setGate: setGate,
+    addGate: addGate,
+    setSource: function (src) { setSource(src); },
     get padMenu() { return padMenu; },
     set padMenu(v) { padMenu = !!v; },
     applyGlyphs: applyGlyphs,

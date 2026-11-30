@@ -25,7 +25,7 @@ ok(I.list.every(x => x.name && x.text && x.fx && I.drop.rarity[x.rarity] != null
 ok(!I.list.some(x => /crit/i.test(x.text) && /guarantee|every first/i.test(x.text)), "no guaranteed-critical item");
 
 /* drops */
-let seq = [], si = 0; IT._rnd(() => seq[si++ % seq.length]);
+let seq = [], si = 0; IT._rnd(() => seq[si++ % seq.length]); IT._prnd(() => 1);   /* Digivice parts are tested in digivice-test.js */ IT.stash(); Object.keys(save.gear).forEach(k => delete save.gear[k]); save.dv.parts = {};   /* without the starter parts */
 const run = { time: 300 };
 seq = [0.9]; si = 0; IT.onEvent({ type: "kill", boss: true, killer: "me" }, "me", run);
 ok(IT.count() === 0, "a boss does not always drop (1 in 3)");

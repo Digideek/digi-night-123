@@ -58,12 +58,13 @@ function cleanUrl(u) {
 /* ------------------------------------------------------------------ */
 /* Static files                                                        */
 /* ------------------------------------------------------------------ */
+var bugs = require("./bugs-server.js");
 var MIME = {
   ".html": "text/html; charset=utf-8", ".js": "application/javascript; charset=utf-8",
   ".css": "text/css; charset=utf-8", ".json": "application/json; charset=utf-8",
   ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".gif": "image/gif",
   ".svg": "image/svg+xml", ".ico": "image/x-icon", ".webp": "image/webp",
-  ".wav": "audio/wav", ".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".txt": "text/plain; charset=utf-8",
+  ".wav": "audio/wav", ".mp3": "audio/mpeg", ".ogg": "audio/ogg", ".txt": "text/plain; charset=utf-8", ".md": "text/plain; charset=utf-8",
   ".woff2": "font/woff2", ".woff": "font/woff"
 };
 var TEXT = { ".html": 1, ".js": 1, ".css": 1, ".json": 1, ".svg": 1, ".txt": 1 };
@@ -149,13 +150,37 @@ function lanAddresses() {
 function info() {
   var n = 0, k;
   for (k in rooms) n += 1;
-  return { game: "digimon-bullet-heaven", online: true, port: PORT, lan: lanAddresses(), publicUrl: publicUrl || "", publicFrom: publicFrom, rooms: n, accounts: !!ACCOUNTS, boards: !!ACCOUNTS, accountsKept: !!(ACCOUNTS && accounts.persistent) };
+  return { game: "digimon-bullet-heaven", online: true, download: !!downloadTarget(), port: PORT, lan: lanAddresses(), publicUrl: publicUrl || "", publicFrom: publicFrom, rooms: n, accounts: !!ACCOUNTS, boards: !!ACCOUNTS, accountsKept: !!(ACCOUNTS && accounts.persistent) };
+}
+
+/* 17z33: where the desktop app's installer is, if anywhere */
+function downloadTarget() {
+  var u = process.env.DOWNLOAD_URL;
+  if (u && /^https?:\/\//.test(u)) return { url: u };
+  var dir = path.join(__dirname, "downloads"), best = null, bt = 0;
+  try {
+    fs.readdirSync(dir).forEach(function (n) {
+      if (!/\.(exe|msi|zip|dmg|AppImage)$/i.test(n)) return;
+      var st = fs.statSync(path.join(dir, n));
+      if (st.isFile() && st.mtimeMs > bt) { bt = st.mtimeMs; best = path.join(dir, n); }
+    });
+  } catch (e) { return null; }
+  return best ? { file: best } : null;
+}
+function sendDownload(req, res, file) {
+  var st;
+  try { st = fs.statSync(file); } catch (e) { return send(res, 404, "Not found"); }
+  res.writeHead(200, { "Content-Type": "application/octet-stream", "Content-Length": st.size, "Content-Disposition": "attachment; filename=\"" + path.basename(file).replace(/"/g, "") + "\"", "Cache-Control": "no-cache" });
+  if (req.method === "HEAD") return res.end();
+  fs.createReadStream(file).pipe(res);
 }
 
 var server = http.createServer(function (req, res) {
   var url = (req.url || "/").split("?")[0];
   var rel;
   try { rel = decodeURIComponent(url).replace(/^\/+/, ""); } catch (e) { return send(res, 400, "Bad request"); }
+  /* 17z33: bug reports from players (bugs-server.js) */
+  if ((rel.indexOf("api/bug") === 0 || rel === "bugs") && bugs.handle(req, res, rel, (req.url || "").split("?")[1] || "")) return;
   if (ACCOUNTS && rel.indexOf("api/account/") === 0 && accounts.handle(req, res, rel)) return;
   if (ACCOUNTS && rel.indexOf("api/board/") === 0 && boards.handle(req, res, rel)) return;
   if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "Method not allowed");
@@ -163,6 +188,14 @@ var server = http.createServer(function (req, res) {
     return send(res, 200, JSON.stringify(info()), { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
   }
   if (rel === "ws") return send(res, 426, "WebSocket only", { "Upgrade": "websocket" });
+  /* 17z33: the Windows app. DOWNLOAD_URL (a Railway variable, e.g. a GitHub release) wins; otherwise the newest
+   * installer in downloads/ beside this file */
+  if (rel === "download") {
+    var dt = downloadTarget();
+    if (!dt) return send(res, 404, "The Digi Night app isn't available for download on this server yet.", { "Content-Type": "text/plain; charset=utf-8" });
+    if (dt.url) return send(res, 302, "", { "Location": dt.url, "Cache-Control": "no-store" });
+    return sendDownload(req, res, dt.file);
+  }
   serveFile(req, res, rel);
 });
 

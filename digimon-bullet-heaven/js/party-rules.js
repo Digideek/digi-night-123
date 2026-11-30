@@ -122,6 +122,7 @@
 
   function isDownedUnit(u) {
     if (!u) return false;
+    if (u.ref && u.ref.homeOut) return false;            /* 17z33b: their home fell in a one-life run: out for good */
     return (u.hp || 0) <= 0 || (u.faint || 0) > 0;
   }
 
