@@ -254,15 +254,6 @@
     };
   }
 
-  /* ---------- drawing a ghost into a small canvas ---------- */
-  function paintGhost(cv, ghost) {
-    function go() {
-      var c = cv.getContext("2d");
-      c.imageSmoothingEnabled = false; c.clearRect(0, 0, cv.width, cv.height);
-      try { if (D.sprites && D.sprites.drawTamer) { c.save(); c.translate(cv.width / 2, cv.height - 4); c.scale(cv.width / 44, cv.width / 44); D.sprites.drawTamer(c, 0, 0, 1, 0, false, false, false, "down", ghost); c.restore(); } } catch (e) {}
-    }
-    go(); setTimeout(go, 400); setTimeout(go, 1500);
-  }
   /* a Digimon portrait; its sprite may still be loading, so it is tried a few times */
   function paintPic(cv, id) {
     var tries = 0;

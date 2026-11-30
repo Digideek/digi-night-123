@@ -152,11 +152,6 @@
     return id;
   }
 
-  function hashColor(id) {
-    var h = 0, i;
-    for (i = 0; i < id.length; i++) h = (h * 33 + id.charCodeAt(i)) >>> 0;
-    return "hsl(" + (h % 360) + ", 55%, 55%)";
-  }
 
   function genericWeapons() {
     if (D.WEAPONS.emberShot) return;
@@ -306,7 +301,6 @@
     if (role === "boss") { agi = Math.round(agi * 0.6); dex += 4; }
     return { lv: lv, flee: lv + agi, hit: lv + dex };
   }
-  function evadeOf(id, node, stageDisp, role) { return roStatsOf(id, node, stageDisp, role).flee; }
 
   function buildEnemy(id, entry) {
     var node = nodeOf(id) || { name: entry.name, attribute: entry.attribute, stageDisplay: entry.stageDisplay };

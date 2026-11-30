@@ -720,6 +720,17 @@
     return valueNoise(tx * 0.13, ty * 0.13, seed + 730) > 0.69;
   }
 
+  /* 17z33: where a line of telegraph poles stands: every POLE_GAP tiles along a few rows, in stretches, on open
+   * ground of a biome that has them (biomes.js poles) */
+  var POLE_GAP = 5;
+  function poleSpot(tx, ty) {
+    if (((tx % POLE_GAP) + POLE_GAP) % POLE_GAP !== 0) return false;
+    if ((((ty + (seed % 23)) % 23) + 23) % 23 !== 0) return false;
+    if (valueNoise(tx * 0.04, ty * 0.5, seed + 770) < 0.42) return false;
+    var m = materialAt(tx, ty), b = biomeDef(tx, ty);
+    if (!b || !b.poles || m === MAT.WATER || m === MAT.CLIFF || m === MAT.PATH || distT(tx, ty) < 9 || lairStone(tx, ty) || inRuin(tx, ty)) return false;
+    return true;
+  }
   function propKindAt(tx, ty, mat, d) {
     if (lairStone(tx, ty)) return mat === MAT.CLIFF ? null : "monolith";
     if (mat === MAT.WATER) return null;
@@ -730,6 +741,14 @@
       /* ruins: a patch of fallen stonework, on grass and across paths alike */
       if (inRuin(tx, ty)) {
         hr = hash2(tx, ty, seed + 720);
+        /* 17z33 (Isaac): most ruins are the Digital World's own junk: what the biome has dropped into it from the
+         * human world (phone booths, lamps, vending machines, a streetcar) or its marks (Black Gears, Control
+         * Spires, TV screens). One patch in three is still old stonework */
+        if (B && B.ruin && hash2(Math.floor(tx / 9), Math.floor(ty / 9), seed + 711) < 0.67) {
+          var rt = 0, ri;
+          for (ri = 0; ri < B.ruin.length; ri++) { rt += B.ruin[ri][1]; if (hr < rt) return B.ruin[ri][0]; }
+          return null;
+        }
         if (hr < 0.05) return "pillar";
         if (hr < 0.09) return "pillar_broken";
         if (hr < 0.115) return "wall";
@@ -738,6 +757,8 @@
     }
     if (mat === MAT.PATH) return null;
     if (d < 7.4) return null;
+    /* 17z33: power lines: telegraph poles in a row, wires running on to the next */
+    if (B && B.poles && poleSpot(tx, ty)) return poleSpot(tx + POLE_GAP, ty) ? "telepole_wire" : "telepole";
     var h = hash2(tx, ty, seed + 220);
     /* Sparse, clustered at the edges. A shrine or monolith can appear in a 1280 view. */
     var region = hash2((tx / 12) | 0, (ty / 12) | 0, seed + 230);
@@ -1398,7 +1419,10 @@
   }
 
   /* Props that stand in the way: half-width and depth of the foot each one blocks, in pixels. */
-  var SOLID = { pillar: [13, 13], pillar_broken: [13, 12], wall: [21, 13], boulder: [18, 15], spire: [11, 12], cache: [11, 9] };
+  var SOLID = { pillar: [13, 13], pillar_broken: [13, 12], wall: [21, 13], boulder: [18, 15], spire: [11, 12], cache: [11, 9],
+    /* 17z33: the Digital World's junk you can't walk through */
+    phonebooth: [11, 8], phonebooth_snow: [11, 8], phonebooth_sunk: [11, 8], vending: [12, 8], vending_blue: [12, 8], vending_snow: [12, 8], vending_vine: [12, 8],
+    streetcar: [46, 12], streetcar_sand: [44, 10], streetcar_vine: [46, 12], blackgear_big: [22, 9], darktower: [11, 9] };
   var USABLE = { spire: 1, cache: 1 };
   var propCache = new Map(), propCount = 0, used = {};   /* 17z33 (perf): a Map (number keys), like the caches above */
   function propAt(tx, ty) {

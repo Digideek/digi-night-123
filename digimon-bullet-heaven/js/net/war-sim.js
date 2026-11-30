@@ -198,16 +198,23 @@
      * tamer's side if they come close or hit it (returns null: chase as usual). */
     MissionSim.prototype._warAct = function (e, closest, dt) {
       var W = this._warCfg(), i, o, d, best = null, bd = W.seek * W.seek;
-      if (e.warAngry) return null;
+      if (e.warAngry) return this._feudAct ? this._feudAct(e, closest, dt) : null;   /* 17z33: angry, but the other side still gets it when it's nearer than you */
       if (closest < W.aggro * W.aggro || e.warHit) { e.warAngry = true; this.emit({ type: "fx", k: "alert", x: e.x, y: e.y - (e.radius || 10) - 10 }); return null; }
       e.vCd = Math.max(0, (e.vCd || 0) - dt);
       for (i = 0; i < this.enemies.length; i++) {
         o = this.enemies[i];
-        if (o === e || o.dead || !o.war || o.war === e.war) continue;
+        if (o === e || o.dead) continue;
+        if (o.war ? o.war === e.war : !(this._feudOn && this._feudOn() && this._feudFoes(e, o))) continue;   /* 17z33: and the other side's wild ones too */
         d = dist2(e.x, e.y, o.x, o.y);
         if (d < bd) { bd = d; best = o; }
       }
-      if (best) return best;
+      /* 17z33: one it can't get to (lava, a lake, a cliff between them) and getting no closer: it gives up on
+       * the fight after a while and goes home, instead of the squads piling up on either bank */
+      if (best) {
+        var bdd = Math.sqrt(bd);
+        if (e.wbD == null || bdd < e.wbD - 6 || bdd < (e.radius || 10) + (best.radius || 10) + 30) { e.wbD = bdd; e.wbT = 0; } else e.wbT = (e.wbT || 0) + dt;
+        if (!(e.wbT > (W.stall || 8))) { e.warIdle = 0; return best; }
+      }
       /* nobody left to fight: hold the ground it won, then wander off home */
       e.warIdle = (e.warIdle || 0) + dt;
       if (e.warIdle > W.holdFor) { e.dead = true; return null; }

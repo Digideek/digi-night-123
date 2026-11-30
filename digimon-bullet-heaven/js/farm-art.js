@@ -123,12 +123,6 @@
     if (!a) return null;
     var s = season();
     var pal = geo.pal || {};
-    /* Pre-tint palettes per season, 4 noise buckets each. */
-    function bucketed(base, kind) {
-      var out = [], k;
-      for (k = 0; k < 4; k++) out.push(rgb(seasonize(base, kind, (k + 0.5) / 4, s)));
-      return out;
-    }
     function one(base, kind) { return rgb(seasonize(base, kind, 0.5, s)); }
     function shade(c, f) { return f >= 0 ? [c[0] + (255 - c[0]) * f, c[1] + (255 - c[1]) * f, c[2] + (255 - c[2]) * f] : [c[0] * (1 + f), c[1] * (1 + f), c[2] * (1 + f)]; }
     /* smooth value noise: broad patches instead of per-pixel static */

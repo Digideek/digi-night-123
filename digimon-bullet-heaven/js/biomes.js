@@ -37,7 +37,8 @@
       ct0: "#6a8a4c", ct1: "#b8c878", ctHi: "#d0c090", ctLo: "#4a6038", rim: "#e8d8a8",
       face: ["#c4a878", "#8a6a48", "#6a5040", "#8a6a50", "#3a2a1c", "#5a4230", "#2a1c12"],
       mat: { cliff: 0.64, water: 0.70, path: 0.032 },
-      props: [["tree", 0.03], ["bush", 0.03], ["rock", 0.016], ["pebbles", 0.012], ["boulder", 0.006], ["stump", 0.006], ["log", 0.005], ["bits", 0.004]], flowers: true, tallgrass: true,
+      props: [["tree", 0.03], ["bush", 0.03], ["rock", 0.016], ["pebbles", 0.012], ["boulder", 0.006], ["stump", 0.006], ["log", 0.005], ["bits", 0.004], ["phonebooth", 0.0025], ["busstop", 0.0012], ["gear", 0.0015]], flowers: true, tallgrass: true,
+      ruin: [["phonebooth", 0.05], ["busstop", 0.012], ["streetlamp", 0.01], ["pebbles", 0.03]], poles: true,   /* 17z33: a field of telephone booths that don't work */
       deco: function (x, y, v) { return (x % 8 === 0 && y % 8 === 0) ? "#6c9a52" : null; },
       mini: ["#4a7a3a", "#8a6840", "#2f8a94", "#9aa868"] },
 
@@ -48,7 +49,8 @@
       ct0: "#4a6a40", ct1: "#7a9a58", ctHi: "#a8b878", ctLo: "#2f4a2c", rim: "#c8d8a0",
       face: ["#8a8a5a", "#5a5a3a", "#4a4030", "#5a5038", "#2a2218", "#3a3024", "#16120c"],
       mat: { cliff: 0.66, water: 0.69, path: 0.026 },
-      props: [["tree", 0.12], ["bush", 0.04], ["mushroom", 0.022], ["stump", 0.014], ["log", 0.012], ["rock", 0.01], ["boulder", 0.006], ["bits", 0.004]], flowers: true, tallgrass: true,
+      props: [["tree", 0.12], ["bush", 0.04], ["mushroom", 0.022], ["stump", 0.014], ["log", 0.012], ["rock", 0.01], ["boulder", 0.006], ["bits", 0.004], ["streetlamp_vine", 0.003], ["vending_vine", 0.0015]], flowers: true, tallgrass: true,
+      ruin: [["streetlamp_vine", 0.04], ["vending_vine", 0.02], ["streetcar_vine", 0.007], ["pebbles", 0.03]],   /* 17z33: street lamps among the trees, an overgrown streetcar */
       deco: function (x, y, v, h) { return h > 0.992 ? "#7affc8" : (h < 0.03 ? "#24482a" : null); },
       mini: ["#2f5a30", "#5e4a30", "#2a7a70", "#6a8a50"] },
 
@@ -59,7 +61,8 @@
       ct0: "#c89858", ct1: "#e8c080", ctHi: "#f8dca0", ctLo: "#a87840", rim: "#fff0c0",
       face: ["#e8c080", "#b88a50", "#a87040", "#b88050", "#6a4428", "#8a5a34", "#4a2c18"],
       mat: { cliff: 0.60, water: 0.78, path: 0.022 },
-      props: [["cactus", 0.024], ["pebbles", 0.02], ["rock", 0.014], ["pole", 0.008], ["gear", 0.008], ["boulder", 0.008]], flowers: false, tallgrass: false,
+      props: [["cactus", 0.024], ["pebbles", 0.02], ["rock", 0.014], ["gear", 0.008], ["boulder", 0.008], ["blackgear", 0.0015]], flowers: false, tallgrass: false,
+      ruin: [["gear", 0.04], ["streetcar_sand", 0.008], ["blackgear_big", 0.012], ["pebbles", 0.03]], poles: true,   /* 17z33: power lines over the sand, a buried streetcar, rusting gears */
       deco: function (x, y, v) {
         /* wind ripples; one variant has a chip half buried in the sand */
         if (v === 1 && x >= 5 && x <= 10 && y >= 6 && y <= 10) return (x === 5 || x === 10) ? (y % 2 ? "#e8c040" : "#c8a868") : (y === 6 ? "#4a5a6a" : "#2a3440");
@@ -74,7 +77,8 @@
       ct0: "#c8d8e8", ct1: "#f0f6fc", ctHi: "#ffffff", ctLo: "#a0b8d0", rim: "#ffffff",
       face: ["#f0f6fc", "#a8c0d8", "#7a94b0", "#8aa4c0", "#4a6080", "#5a7090", "#34486a"],
       mat: { cliff: 0.62, water: 0.66, path: 0.024 },
-      props: [["snowtree", 0.045], ["icecrystal", 0.016], ["snowrock", 0.016], ["boulder", 0.004]], flowers: false, tallgrass: false,
+      props: [["snowtree", 0.045], ["icecrystal", 0.016], ["snowrock", 0.016], ["boulder", 0.004], ["streetlamp_snow", 0.003], ["phonebooth_snow", 0.0015]], flowers: false, tallgrass: false,
+      ruin: [["phonebooth_snow", 0.035], ["streetlamp_snow", 0.03], ["vending_snow", 0.02], ["snowrock", 0.03]],   /* 17z33: a snowed-in street corner */
       deco: function (x, y, v, h) { return h > 0.985 ? "#8ae0ff" : (((x + y) % 16 === 0 && v === 2) ? "#c4d8ea" : null); },
       wdeco: function (x, y, h) { return ((x * 3 + y) % 13 === 0 || (x + y * 2) % 17 === 0) ? "#f4fbff" : null; },   /* cracks in the ice */
       mini: ["#e4eef6", "#a8c0d8", "#8ac8e8", "#b8cce0"] },
@@ -86,7 +90,8 @@
       ct0: "#5a6a44", ct1: "#8a9458", ctHi: "#a8b070", ctLo: "#3a4630", rim: "#c0c888",
       face: ["#8a8a5a", "#5a5a3c", "#4a4634", "#5a5440", "#26241c", "#383428", "#14120e"],
       mat: { cliff: 0.72, water: 0.56, path: 0.02 },
-      props: [["deadtree", 0.045], ["mushroom", 0.02], ["stump", 0.012], ["log", 0.012], ["rock", 0.008], ["bits", 0.006]], flowers: false, tallgrass: true,
+      props: [["deadtree", 0.045], ["mushroom", 0.02], ["stump", 0.012], ["log", 0.012], ["rock", 0.008], ["bits", 0.006], ["streetlamp", 0.003], ["tv_broken", 0.002]], flowers: false, tallgrass: true,
+      ruin: [["streetlamp", 0.035], ["phonebooth_sunk", 0.03], ["tv_broken", 0.025], ["pebbles", 0.03]],   /* 17z33: lamps still lit over the bog, a sinking phone booth */
       deco: function (x, y, v, h) { return h < 0.06 ? "#34422c" : (h > 0.99 ? "#b8f060" : null); },
       wdeco: function (x, y, h) { return h > 0.97 ? "#e8ffb0" : null; },   /* bubbles */
       mini: ["#4a5a38", "#6a5438", "#7ac82c", "#7a8450"] },
@@ -99,7 +104,8 @@
       face: ["#7a5a50", "#4a3838", "#3a2a2c", "#4a3434", "#1c1216", "#2a1c20", "#ff6a1a"],
       /* lava is solid (solidWater) and burns at its edge, so there is less of it and fewer walls: the crags stay passable */
       solidWater: true, mat: { cliff: 0.64, water: 0.69, path: 0.02 },
-      props: [["rock", 0.03], ["vent", 0.022], ["pebbles", 0.02], ["boulder", 0.012], ["deadtree", 0.008]], flowers: false, tallgrass: false,
+      props: [["rock", 0.03], ["vent", 0.022], ["pebbles", 0.02], ["boulder", 0.012], ["deadtree", 0.008], ["blackgear", 0.004], ["warnsign", 0.002]], flowers: false, tallgrass: false,
+      ruin: [["blackgear_big", 0.03], ["blackgear", 0.03], ["warnsign", 0.015], ["vent", 0.02]],   /* 17z33: Black Gears sunk in the rock */
       deco: function (x, y, v, h) {
         /* glowing cracks */
         var c = (v === 0 && (x === y || x === y + 1) && x > 3 && x < 12) || (v === 2 && x + y === 15 && x > 2 && x < 13) || (v === 4 && y === 9 && x > 4 && x < 11);
@@ -114,7 +120,8 @@
       ct0: "#4a5a6e", ct1: "#7a8ca0", ctHi: "#a8bcd0", ctLo: "#34424e", rim: "#d0e4f4",
       face: ["#a8bcd0", "#6a7c90", "#3a4856", "#4a5a6a", "#1a222c", "#26303c", "#3ae0ff"],
       mat: { cliff: 0.60, water: 0.66, path: 0.04 },
-      props: [["crystal", 0.018], ["server", 0.016], ["bitsc", 0.012], ["pebbles", 0.008], ["pole", 0.006]], flowers: false, tallgrass: false,
+      props: [["crystal", 0.018], ["server", 0.016], ["bitsc", 0.012], ["pebbles", 0.008], ["vending_blue", 0.003], ["tv_gate", 0.003], ["gear", 0.003]], flowers: false, tallgrass: false,
+      ruin: [["vending", 0.03], ["vending_blue", 0.02], ["tv_gate", 0.03], ["gear", 0.02]], poles: true,   /* 17z33: vending machines, power lines, TV screens that are gates */
       deco: function (x, y, v) {
         /* panel seams and glowing traces with solder nodes */
         if (v === 0 && ((y === 5 && x > 1 && x < 11) || (x === 10 && y > 4 && y < 13))) return (x === 2 && y === 5) || (x === 10 && y === 12) ? "#b8f8ff" : "#2ac8e8";
@@ -132,7 +139,8 @@
       ct0: "#3a2a58", ct1: "#5a3a88", ctHi: "#8a5ac8", ctLo: "#22143a", rim: "#c08aff",
       face: ["#8a5ac8", "#4a2a78", "#2e1a4e", "#3a2260", "#120822", "#1c0e30", "#ff5ae0"],
       mat: { cliff: 0.61, water: 0.64, path: 0.03 },
-      props: [["shard", 0.03], ["bitsc", 0.014], ["deadtree", 0.008], ["server", 0.004]], flowers: false, tallgrass: false,
+      props: [["shard", 0.03], ["bitsc", 0.014], ["deadtree", 0.008], ["server", 0.004], ["blackgear", 0.003], ["tv_static", 0.003]], flowers: false, tallgrass: false,
+      ruin: [["server", 0.03], ["blackgear_big", 0.02], ["tv_static", 0.03], ["shard", 0.03]],   /* 17z33: Black Gears, screens full of static (the Control Spires are the summoning spires, everywhere) */
       deco: function (x, y, v, h) {
         /* static and torn rows */
         if (v === 0 && y === 11 && x > 2 && x < 12) return x % 3 === 0 ? "#ff5ae0" : "#0a0410";

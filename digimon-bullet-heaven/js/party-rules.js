@@ -35,11 +35,6 @@
     return true;
   }
 
-  function monPos(m) {
-    if (!m) return null;
-    if (m.mx != null && m.my != null && (m.hasTamer || m.form)) return { x: m.mx, y: m.my };
-    return { x: m.x || 0, y: m.y || 0 };
-  }
 
   /* Party Digimon units: human partners, CPU teammates, optional mid-run ally. */
   function partyUnits(ctx) {

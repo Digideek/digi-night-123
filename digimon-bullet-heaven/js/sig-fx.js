@@ -418,19 +418,6 @@
     if (!HANDM) { HANDM = {}; HAND.forEach(function (row) { var sp = row.indexOf(" "); HANDM[row.slice(0, sp)] = row.slice(sp + 1).split("/"); }); }
     return HANDM[id] || null;
   }
-  function applyHand(R) {
-    var i, row, sp, id, v, r, keys = ["motif", "palName", "form", "trail", "impact"], j, lineN = {};
-    for (i = 0; i < HAND.length; i++) {
-      row = HAND[i]; sp = row.indexOf(" "); id = row.slice(0, sp); v = row.slice(sp + 1).split("/"); r = R[id];
-      if (!r) continue;
-      for (j = 0; j < v.length; j++) if (v[j] && v[j] !== "-") r[keys[j]] = v[j];
-      if (FORMS[r.kind] && FORMS[r.kind].indexOf(r.form) < 0) r.form = FORMS[r.kind][0];
-      r.hand = true;
-    }
-    /* colours again, so siblings in a line on the same palette still differ a little */
-    for (id in R) { r = R[id]; var k = r.line + "|" + r.palName; r.variant = lineN[k] || 0; lineN[k] = r.variant + 1; var P = palette(r.palName, r.variant); r.pal = P.pal; r.glow = P.glow; r.bits = P.bits; r.fam = FAM_OF_PAL[r.palName] || r.fam;
-      r.upright = !!UPRIGHT[r.motif]; r.spin = SPINS[r.motif] != null ? SPINS[r.motif] : 0; }
-  }
   function recipes() { return REC || build(); }
   function rec(id) { var R = recipes(); return R[id] || null; }
 

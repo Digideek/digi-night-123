@@ -112,10 +112,6 @@
     return pos;
   }
 
-  function isWalkable(x, y, rad) {
-    if (D.world && D.world.isRaised) return !D.world.isRaised(x, y, rad);
-    return true;
-  }
 
   function snapWalkable(x, y, rad, maxR, cross) {
     if (D.world && D.world.nearestWalkable) return D.world.nearestWalkable(x, y, maxR || 240, rad == null ? 8 : rad, cross);
@@ -886,30 +882,6 @@
     return snap;
   }
 
-  function syncMissionHost() {
-    if (!missionAuth || !run) return;
-    missionAuth.syncHost({
-      form: run.form,
-      hp: run.hp,
-      maxHp: run.maxHp,
-      tamerHp: run.tamerHp,
-      tamerMaxHp: run.tamerMaxHp,
-      fullness: run.fullness,
-      happiness: run.happiness,
-      bits: run.bits,
-      xp: run.xp,
-      xpNext: run.xpNext,
-      level: run.level,
-      weapons: run.weapons,
-      atkBoost: run.atkBoost,
-      hatchLeft: run.hatchLeft,
-      pendingLevels: pendingLevels
-    });
-    if (missionAuth.sim) {
-      missionAuth.sim.viewW = viewW;
-      missionAuth.sim.viewH = viewH;
-    }
-  }
 
   function replaceArr(dst, src) {
     dst.length = 0;
@@ -1598,7 +1570,6 @@
     }
   }
 
-  function hurtPlayer(dmg) { hurtTamer(dmg); }
 
   /* ---------- Weapons ---------- */
   function dmgMul() {
@@ -2041,16 +2012,6 @@
 
   /* ---------- Pickups & care ---------- */
 
-  function pickFoodType() {
-    var id, def, total = 0, roll;
-    for (id in D.FOOD) total += D.FOOD[id].dropWeight;
-    roll = Math.random() * total;
-    for (id in D.FOOD) {
-      roll -= D.FOOD[id].dropWeight;
-      if (roll <= 0) return id;
-    }
-    return "meat";
-  }
 
   function isFoodKind(kind) { return !!(D.FOOD && D.FOOD[kind]); }
 
@@ -2854,6 +2815,14 @@
       rivalToast("You beat " + rivalTitle(e) + "!  " + e.name + " carries it off to recover.  " + rivalScore(e) + ".", 6.5);
       burst(e.x, e.y, "#ff5aa8", 34, 320); burst(e.x, e.y, "#ffe27a", 18, 240);
       if (D.audio) D.audio.sfx("base");
+    } else if (e.type === "rival.fell") {
+      /* 17z33: beaten out in the wild by another biome's Digimon */
+      run.rivalWasDown = true;
+      if (rivalNear(e)) { addFloat(e.x, e.y - 56, "“" + rivalLine("down") + "”", "#ff9ad0"); burst(e.x, e.y, "#ff5aa8", 20, 240); }
+      rivalToast(e.name + "'s " + spName(e.form) + " was beaten" + (e.by ? " by a wild " + spName(e.by) : " out in the wild") + ". It's gone off to recover.", 5);
+    } else if (e.type === "rival.flee") {
+      /* 17z33: it met something it can't beat and is backing off */
+      if (rivalNear(e)) addFloat(e.x, e.y - 50, "Too strong! Fall back!", "#ff9ad0");
     } else if (e.type === "rival.won") {
       run.rivalBeatYou = { name: e.name, form: e.form, level: e.level };
       addFloat(run.mx, run.my - 60, "“" + rivalLine("won") + "”", "#ff9ad0");
@@ -3447,10 +3416,6 @@
     if (!rows.onscroll) rows.addEventListener("scroll", updateShopScrollHint);
     focusMenu();
     updateShopScrollHint();
-  }
-  function addFoodToCarry(kind, count) {
-    /* Legacy hook: shop food now packs into the farm bag. */
-    return addFoodToBag(kind, count);
   }
   function addFoodToBag(kind, count) {
     addToBag(kind, count || 1);
@@ -5354,13 +5319,7 @@
     return { ready: ready, parts: parts };
   }
 
-  function standardOrRecover() {
-    return null;
-  }
 
-  function neglectRule() {
-    return null;
-  }
 
   function applyForm(to, kind) {
     var prev = run.form;
@@ -7117,23 +7076,16 @@
           ctx.globalAlpha = 0.22 + 0.22 * a; ctx.fillStyle = j % 3 ? "#2a1c12" : "#4a3420";
           ctx.fillRect(Math.round((horiz ? ex + al : ex + off) - bw / 2), Math.round((horiz ? ey + off : ey + al) - bh / 2), bw, bh);
         }
-        /* the two sides' standards facing off across the line, once the push is real */
-        if (a >= 0.3) {
-          for (j = 0; j < 2; j++) {
-            var sl = (j ? 0.25 : -0.25) + (ph(f[0] + j, f[1] + k) - 0.5) * 0.15;
-            var mx2 = horiz ? ex + sl * span : ex, my2 = horiz ? ey : ey + sl * span;
-            drawStandard(mx2 + NB[k][0] * 52, my2 + NB[k][1] * 44 + 20, warColor(f[2]), t, f[0] + k + j, false);
-            drawStandard(mx2 - NB[k][0] * 52, my2 - NB[k][1] * 44 + 20, warColor(def), t, f[1] + k * 3 + j, false);
-          }
-        }
+        /* 17z33 (Isaac: "the flags planted along the border were kind of lame ... too many of them"): no more
+         * standards along the line. A front shows as churned ground, and as the fighting itself: squads
+         * meeting there all the time, and every biome's Digimon going for the other side's */
       }
     }
-    /* each side's standard where a battle formed up, for the length of the fight */
+    /* where a battle formed up, for the length of the fight */
     for (i = battles.length - 1; i >= 0; i--) {
       b = battles[i]; age = t - b.t;
       if (age > (b.life || 50) || age < -1) { battles.splice(i, 1); continue; }
-      if (Math.abs(b.x - camX) > cs.w / 2 + 80 || Math.abs(b.y - camY) > cs.h / 2 + 80) continue;
-      drawStandard(b.x, b.y, warColor(b.side), t, i * 1.7, true);
+      /* (17z33: no standard planted where a battle forms up: the captains carry theirs) */
     }
     ctx.restore();
   }
@@ -8304,23 +8256,37 @@
     }
   }
   /* which piece of music fits this moment (audio.js) */
-  var musicBossT = 0;
+  var musicBossT = 0, musicBiome = { cur: null, want: null, t: 0 };
   function tickMusic(dt) {
     if (!D.audio) return;
     var sc = null, amb = 0, i, e, big = false, t, wid, si, dn;
-    if (state === "title" || state === "tamer" || state === "setup" || state === "egg" || state === "lobby" || state === "join" || state === "bank" || state === "cosmetics" || state === "lab" || state === "hatchery") sc = "title";
+    if (!run) musicBiome.cur = null;
+    if (state === "title" || state === "tamer" || state === "setup" || state === "egg" || state === "lobby" || state === "join" || state === "bank" || state === "cosmetics" || state === "lab" || state === "hatchery") sc = state === "title" ? "title" : "town";
     else if (state === "farm") sc = "farm";
     else if (state === "brawl") sc = "boss";
-    else if (state === "gameover" || !run) sc = null;
+    else if (state === "shop") sc = "town";
+    else if (state === "gameover") sc = "rest";
+    else if (!run) sc = null;
     else {
       for (i = 0; i < enemies.length; i++) { e = enemies[i]; if (!e.dead && (e.boss || e.mega || (e.lord && e.hp < e.maxHp))) { big = true; break; } }
       if (run.rival && run.rival.state === "fight") big = true;
       if (big) musicBossT = 3; else if (musicBossT > 0) musicBossT -= dt;
       t = seasonTime();
       wid = run.weather && D.weather ? D.weather.canonicalId(run.weather.id) : "clear";
+      /* 17z33 (Isaac): each biome its own music, picked from where you stand; a border has to be crossed for
+       * a few seconds before the music changes, so walking along one doesn't flip it back and forth */
+      dn = D.seasons && D.seasons.dayInfo ? D.seasons.dayInfo(t) : { dark: 0 };
+      si = D.world && D.world.biomeAt ? D.world.biomeAt(run.x, run.y) : null;
+      si = si && typeof si === "object" ? si.id : si;
+      if (si && si !== musicBiome.want) { musicBiome.want = si; musicBiome.t = 0; }
+      musicBiome.t += dt || 0;
+      if (!musicBiome.cur || (musicBiome.want !== musicBiome.cur && musicBiome.t > 4)) musicBiome.cur = musicBiome.want;
       if (musicBossT > 0) sc = "boss";
+      else if (run.mode === "siege") sc = "siege";
+      else if (D.biomeInfoOff && D.biomeInfoOff()) sc = "boss";
       else if (wid === "eclipse") sc = "eclipse";
-      else if (D.seasons && D.seasons.dayInfo) { si = D.seasons.info(t); dn = D.seasons.dayInfo(t); sc = si.id + (dn.dark > 0.5 ? "_night" : ""); }
+      else if (musicBiome.cur && D.audio.TRACKS[musicBiome.cur]) sc = musicBiome.cur + (dn.dark > 0.5 && D.audio.TRACKS[musicBiome.cur].night ? "_night" : "");
+      else sc = "plains" + (dn.dark > 0.5 ? "_night" : "");
       if (D.weather && D.weather.wetness && run.weather) amb = D.weather.wetness(run);
     }
     D.audio.setScene(sc);

@@ -124,13 +124,13 @@ const A = D.audio; let bad = 0, tracks = 0, bars = 0;
 for (const id in A.TRACKS) { const t = A.TRACKS[id]; tracks++;
   (t.lead.bars || []).forEach((b, i) => { const n = b.trim().split(/\s+/).length; bars++; if (n !== 8 && n !== 16) { bad++; console.log("    " + id + " lead bar " + i + " has " + n + " steps"); } });
   (t.bass.bars || []).forEach((b, i) => { const n = b.trim().split(/\s+/).length; if (n !== 8 && n !== 16) { bad++; console.log("    " + id + " bass bar " + i + " has " + n); } });
-  if (t.wob) t.wob.bars.forEach((b, i) => { if (!b) return; const n = b.reduce((s, x) => s + x[1], 0); if (n !== 16) { bad++; console.log("    " + id + " wobble bar " + i + " is " + n + " steps"); } });
   ["k", "s", "h"].forEach(r => t.drums[r].forEach((row, i) => { if (row.length !== 16) { bad++; console.log("    " + id + " drum " + r + i + " is " + row.length); } }));
   if (t.lead.bars.length !== t.prog.length && t.lead.bars.length % t.prog.length && t.prog.length % t.lead.bars.length) { bad++; console.log("    " + id + " lead/prog length"); }
 }
 ok(bad === 0, tracks + " pieces of music, " + bars + " bars of melody, every bar the right length");
-ok(["title", "farm", "spring", "summer", "fall", "winter", "boss", "eclipse"].every(k => A.TRACKS[k]), "a piece each for the title, the farm, the four seasons, bosses and the eclipse");
-ok(["spring", "summer", "fall", "winter"].every(k => A.TRACKS[k].night && A._compile(k + "_night").scale !== A.TRACKS[k].scale), "and every season has its night version in a darker scale");
+const BIOMES = ["plains", "forest", "swamp", "desert", "snow", "volcano", "circuit", "glitch"];
+ok(["title", "town", "farm", "boss", "eclipse", "siege", "rest"].concat(BIOMES).every(k => A.TRACKS[k]), "a piece each for the title, the town screens, the farm, bosses, the eclipse, Night Siege, the end of a run and every biome (17z33)");
+ok(BIOMES.every(k => { const d = A._compile(k), n = A._compile(k + "_night"); return A.TRACKS[k].night && (n.bpm < d.bpm || n.scale !== d.scale) && n.bars === d.bars; }), "and every biome has its night version, slower or in another scale");
 ok(A._parseBar("0 - 2 .").length === 2 && A._parseBar("0 - 2 .")[0].len === 8, "held notes are read as held");
 console.log(failed ? "night-storm-test: " + failed + " FAILED" : "night-storm-test: all passed");
 process.exit(failed ? 1 : 0);

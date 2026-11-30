@@ -352,15 +352,6 @@
     root.classList.toggle("is-paused", !!paused);
   }
 
-  function portraitCanvas(f, size) {
-    size = size || 96;
-    var c = document.createElement("canvas");
-    c.width = size; c.height = size;
-    c.className = "pixelated brawl-cv";
-    c.setAttribute("aria-hidden", "true");
-    paintPortrait(c, f.form, 0, false);
-    return c;
-  }
 
   function spriteInkBox(ctx, w, h) {
     var data, i, x, y, a, minX = w, minY = h, maxX = -1, maxY = -1;

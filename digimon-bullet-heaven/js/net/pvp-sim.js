@@ -26,13 +26,6 @@
   function install(MissionSim, U) {
     var dist2 = U.dist2;
 
-    /* ---------- PvP ---------- */
-    MissionSim.prototype._trustedSet = function (p) {
-      var F = this.data.FACTIONS, out = [], k;
-      if (!F || !p || !p.trust) return out;
-      for (k in p.trust) if (p.trust[k] >= F.trusted) out.push(k);
-      return out;
-    };
     MissionSim.prototype._pvpFoes = function (a, b) {
       var A, B, i;
       if (!a || !b || a === b || !a.hasTamer || !b.hasTamer || a.atFarm || b.atFarm || a.away || b.away) return false;

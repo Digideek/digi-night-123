@@ -505,16 +505,6 @@
     }
   }
 
-  function paintSkyWash(ctx, vw, vh) {
-    var pal = skinPalette(farmSkin());
-    /* Soft sky wash at the top of the screen — camera and fence stay put. */
-    var sky = ctx.createLinearGradient(0, 0, 0, Math.min(vh * 0.38, 180));
-    sky.addColorStop(0, pal.sky0);
-    sky.addColorStop(0.7, pal.sky1);
-    sky.addColorStop(1, "rgba(0,0,0,0)");
-    ctx.fillStyle = sky;
-    ctx.fillRect(0, 0, vw, Math.min(vh * 0.38, 180));
-  }
 
   function camGesture() {
     var D = global.DBH;

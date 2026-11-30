@@ -2071,6 +2071,7 @@
     if (hitter && this._spares && this._spares(owner.id, e)) return false;
     if (hitter && this._trustHit) this._trustHit(hitter, e);
     if (e.war && owner && !owner.wild) e.warHit = true;               /* a soldier you hit turns on you (war-sim.js) */
+    if (owner && owner.wild) e.wildHurt = true; else if (owner) e.tamerHurt = true;
     if (rolled == null) {
       rolled = this._roll(e, owner && owner.id);
       if (!rolled) return false;
@@ -2117,6 +2118,7 @@
     /* the rival's kills are its own: its XP, nothing dropped for you */
     if (owner && owner.id === "rival" && this._rivalKill) return this._rivalKill(e);
     /* a wild Digimon's kill (an infected one's, or one fighting it off) is nobody's: nothing dropped */
+    if (owner && owner.wild && e.rival && this._rivalFell) { this._rivalFell(e, owner); return this._wildKill(e, owner); }   /* 17z33: beaten out in the wild */
     if (owner && owner.wild && this._wildKill) return this._wildKill(e, owner);
     if (e.rival && this._rivalDown) this._rivalDown(e, owner);
     e.dead = true;
@@ -2369,28 +2371,6 @@
     return d > 0 ? 1 + Math.min(L.dmgCapAbove, d * L.dmgPerLvAbove) : 1;
   };
 
-  /* Enemies arrive a few at a time (data.js PACING.group): each one that
-   * is due waits in a short queue, and when the group is full they all come
-   * in together at one spot. Returns how many were spawned just now. */
-  MissionSim.prototype._queueSpawn = function (type, room) {
-    var G = this.data.PACING && this.data.PACING.group, q, i, e0, e, n = 0, a, r, s2;
-    if (!G) { if (room > 0) { this.spawnEnemy(type); return 1; } return 0; }
-    q = this.spawnQueue = this.spawnQueue || [];
-    if (!this.groupNeed) this.groupNeed = G.min + Math.floor(this.rng() * (G.max - G.min + 1));
-    if (q.length < this.groupNeed) q.push(type);
-    if (q.length < this.groupNeed || room <= 0) return 0;
-    for (i = 0; i < q.length && n < room; i++) {
-      if (!e0) { e0 = e = this.spawnEnemy(q[i]); }
-      else {
-        a = this.rng() * Math.PI * 2; r = (0.4 + 0.6 * this.rng()) * G.spread;
-        s2 = this._snap(e0.x + Math.cos(a) * r, e0.y + Math.sin(a) * r, 12, 140);
-        e = this.spawnEnemy(q[i], { x: s2.x, y: s2.y });
-      }
-      if (e) n++;
-    }
-    this.spawnQueue = []; this.groupNeed = 0;
-    return n;
-  };
 
   MissionSim.prototype._updateSpawns = function (dt) {
     var wave = this._wave(this.time);
@@ -2949,7 +2929,7 @@
         var near = Math.min(closest, fbD);
         if (e.lord && this.data.LORD) PC = { aggro: this.data.LORD.aggro, wander: this.data.LORD.wander, idleSpeed: PC.idleSpeed, forgetAt: this.data.LORD.forgetAt };
         var LR = (this.data.LIVING && this.data.LIVING.routine) || {}, asleep = PK.task === "sleep", agR = PC.aggro * (asleep ? (LR.sleepAggro || 0.45) : nightAggro);
-        if (near < agR * agR || e.hp < e.maxHp) {
+        if (near < agR * agR || (e.hp < e.maxHp && !e.wildHurt) || e.tamerHurt) {   /* 17z33: a fight with another Digimon doesn't send its herd after you */
           PK.awake = true;
           this.emit({ type: "fx", k: "alert", x: e.x, y: e.y - (e.radius || 10) - 10 });
         } else if (near > PC.forgetAt * PC.forgetAt) {
@@ -3001,6 +2981,7 @@
       else if (e.foeT > 0 && this._wildFoe) bite = this._wildFoe(e, dt);
       else if (e.war && this._warAct) { bite = this._warAct(e, closest, dt); if (e.dead) continue; }
       else if (e.siege && this._siegeAct) bite = this._siegeAct(e, closest, dt, ax, ay);   /* Night Siege: the eggs, unless you're near */
+      else if (this._feudAct) bite = this._feudAct(e, closest, dt);                         /* 17z33: another biome's Digimon in reach (feud-sim.js) */
       if (bite) {
         milling = false; idle = !!bite.idle; ax = bite.x; ay = bite.y;
         /* 17z33 (Isaac: nemeses and infected Digimon piled up against water): a hunter that picks its own
@@ -3056,7 +3037,7 @@
       dmg = (def.damage || 7) * (e.z0 >= 2 ? 1 : (wave.dmgMul || 1)) * (e.dmgMul || 1) * wAtk * (e.st && e.st.daze && this.data.STATUS ? this.data.STATUS.holy.dealt : 1);
       if (bite && bite.fence != null) { if (bite.fence >= 0) this._siegeFenceBite(e, bite.fence, dmg, def); }
       else if (bite && bite.egg != null) { if (bite.egg >= 0) this._siegeBite(e, bite.egg, dmg, def); }
-      else if (bite) { if (!bite.wander) this._wildBite(e, bite, dmg * (e.war && this.data.WAR ? this.data.WAR.fightMul : 1), dt); }
+      else if (bite) { if (!bite.wander) this._wildBite(e, bite, dmg * (e.war && this.data.WAR ? this.data.WAR.fightMul : (e._feuding && this.data.FEUD ? this.data.FEUD.dmgMul : 1)), dt); }
       else this._contactHits(e, def, dmg, dt);
     }
     dt = baseDt;
@@ -4021,6 +4002,9 @@
   else if (root.DBH && root.DBH.installRival) root.DBH.installRival(MissionSim, { dist2: dist2, norm: norm });
   if (isNode) require("./virus-sim.js")(MissionSim, { dist2: dist2, norm: norm });
   else if (root.DBH && root.DBH.installVirus) root.DBH.installVirus(MissionSim, { dist2: dist2, norm: norm });
+  /* 17z33: every Digimon against every other biome (feud-sim.js) */
+  if (isNode) require("./feud-sim.js")(MissionSim, { dist2: dist2, norm: norm });
+  else if (root.DBH && root.DBH.installFeud) root.DBH.installFeud(MissionSim, { dist2: dist2, norm: norm });
   if (isNode) require("./pvp-sim.js")(MissionSim, { dist2: dist2, norm: norm });
   else if (root.DBH && root.DBH.installPvp) root.DBH.installPvp(MissionSim, { dist2: dist2, norm: norm });
   if (isNode) require("./faction-sim.js")(MissionSim, { dist2: dist2, norm: norm });

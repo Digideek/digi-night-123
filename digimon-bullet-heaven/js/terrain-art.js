@@ -156,19 +156,23 @@
     p.dots([[14, 13], [6, 21], [9, 6]], "#ffffff");
     return p.finish();
   }
+  /* 17z33 (Isaac: "I want them to look like the spires from 02"): a summoning spire is a Control Spire (a Dark
+   * Tower): a tall black obelisk, square and a little tapered, to a point, on a low plinth. Faces lit from the upper
+   * left like everything else; a thin cold sheen down one edge. Broken, it's snapped off halfway, the top lying beside it. */
   function spire(used) {
-    var p = new Painter(38, used ? 70 : 104), by = p.h - 4, top = used ? 26 : 3;
-    rockShape(p, 10, by, 0.6, "#2a2636", "#3a3448"); rockShape(p, 28, by, 0.55, "#2a2636", "#3a3448");
-    if (used) p.poly([[9, by], [11, top + 10], [15, top + 2], [19, top + 9], [23, top], [27, top + 12], [29, by]], "#3a3644");
-    else p.poly([[9, by], [11, 34], [19, top], [27, 34], [29, by]], "#1a1622");
-    p.poly(used ? [[11, by - 2], [13, top + 12], [17, top + 8], [18, by - 2]] : [[11, by - 2], [13, 36], [19, top + 6], [19, by - 2]], used ? "#4a4656" : "#2c2638");
-    if (used) { p.line(19, top + 10, 16, by - 14, "#17141e", 1, true); p.line(16, by - 14, 21, by - 6, "#17141e", 1, true); }
-    else {
-      /* runes that glow */
-      p.line(19, 14, 19, 22, "#d070ff", 1, true); p.dots([[19, 8], [19, 9]], "#f4c8ff");
-      p.line(16, 40, 22, 40, "#b048f0", 1, true); p.line(19, 36, 19, 46, "#b048f0", 1, true);
-      p.line(15, 58, 19, 54, "#b048f0", 1, true); p.line(19, 54, 23, 58, "#b048f0", 1, true); p.line(15, 58, 23, 58, "#8a30c8", 1, true);
-      p.dots([[17, 72], [21, 72], [19, 76], [17, 80], [21, 80]], "#d070ff");
+    var p = new Painter(44, used ? 76 : 108), by = p.h - 4, top = used ? 30 : 4, mid = 22;
+    p.rect(9, by - 5, 35, by, "#2a2832"); p.rect(11, by - 8, 33, by - 5, "#34323e");          /* the plinth */
+    if (used) {
+      p.poly([[13, by - 8], [14, top + 4], [18, top - 2], [22, top + 3], [26, top - 4], [30, top + 5], [31, by - 8]], "#1a1820");
+      p.poly([[14, by - 9], [15, top + 6], [18, top + 1], [21, top + 4], [21, by - 9]], "#2a2832");
+      p.line(22, top + 6, 19, by - 20, "#0c0b10", 1, true); p.line(19, by - 20, 24, by - 12, "#0c0b10", 1, true);
+      p.poly([[2, by - 2], [4, by - 8], [16, by - 12], [17, by - 6]], "#1a1820");                /* its top, fallen */
+    } else {
+      p.poly([[13, by - 8], [16, 22], [mid, top], [28, 22], [31, by - 8]], "#16141c");          /* the shadowed face */
+      p.poly([[14, by - 9], [17, 23], [mid, top + 4], [mid, by - 9]], "#2a2734");                /* the lit face */
+      p.line(mid, top + 4, mid, by - 9, "#3a3646", 1, true);                                    /* the edge between */
+      p.line(15, by - 12, 18, 26, "#5a5470", 1, true);                                          /* a cold sheen */
+      p.dots([[mid, top + 2], [mid, top + 3]], "#8a84a0");
     }
     return p.finish();
   }
@@ -214,6 +218,129 @@
     return p.finish();
   }
 
+
+  /* ---- 17z33 (Isaac: "more like they come from the Digimon world ... telephone booths and power lines and
+   * gears"): the Digital World of the first two anime is nature with bits of the human world dropped into it,
+   * copied in from the network: a beach of telephone booths that don't work, a streetcar in the woods, vending
+   * machines, street lamps; and its own marks: Black Gears, the black Control Spires, TV screens for gates.
+   * All drawn here, new, in the props' style. Snow and vine versions where a biome wants them. */
+  function snowCap(p, x0, x1, y) { p.poly([[x0 - 1, y + 2], [x0 + 1, y - 2], [(x0 + x1) / 2, y - 3], [x1 - 1, y - 2], [x1 + 1, y + 2]], "#f4fbff"); }
+  /* ivy: strands hanging down from the top, leaves along them, a clump at the foot */
+  function vines(p, x0, y0, x1, y1, seed) {
+    var x, y, len, k = 0, wob;
+    for (x = x0 + 1; x <= x1 - 1; x += 3 + Math.floor(hash(x, 0, seed) * 4)) {
+      len = (y1 - y0) * (0.3 + hash(x, 1, seed) * 0.7); k++;
+      for (y = y0; y < y0 + len; y++) {
+        wob = Math.round(Math.sin((y + x) * 0.5) * 0.8);
+        p.dot(x + wob, y, "#2c7434");
+        if (hash(x, y, seed + 2) < 0.28) { p.dot(x + wob + 1, y, "#56b24c"); p.dot(x + wob - 1, y + 1, "#3c9440"); }
+      }
+    }
+    for (x = x0; x <= x1; x++) if (hash(x, 5, seed) < 0.6) { p.dot(x, y1, "#3c9440"); p.dot(x, y1 - 1, hash(x, 6, seed) < 0.5 ? "#56b24c" : "#2c7434"); }
+  }
+  function phonebooth(kind) {
+    var p = new Painter(32, 66), by = 62, fr = kind === "snow" ? "#4a7a8a" : "#3a8a52", y;
+    p.rect(5, by - 3, 26, by, "#6a6a78");                                   /* its step */
+    p.rect(6, 12, 25, by - 4, fr);                                          /* the frame */
+    p.rect(8, 16, 23, by - 7, "#9fd0dc", true); p.rect(8, 16, 10, by - 7, "#d8f2f8", true);   /* glass, a glint down one side */
+    for (y = 24; y < by - 8; y += 11) p.line(8, y, 23, y, fr, 1, true);
+    p.rect(15, 22, 21, 30, "#5abf6a", true); p.rect(16, 23, 20, 25, "#1e2a24", true); p.dots([[16, 27], [18, 27], [20, 27], [16, 29], [18, 29], [20, 29]], "#e8fff0");  /* the phone */
+    p.line(14, 26, 13, 34, "#1e2a24", 1, true); p.ell(13, 35, 1.5, 2, "#5abf6a", true);       /* off the hook, dangling */
+    p.rect(4, 8, 27, 12, "#e8e4d8"); p.rect(10, 9, 21, 11, "#c83a3a", true);                  /* the roof and its red sign */
+    p.dots([[12, 10], [14, 10], [16, 10], [18, 10]], "#ffffff");
+    if (kind === "snow") { snowCap(p, 4, 27, 7); p.speckle(8, 16, 23, by - 8, "#ffffff", 0.18, 31); p.rect(5, by - 5, 26, by - 3, "#f4fbff"); }
+    if (kind === "sunk") { p.rect(3, by - 12, 28, by, "#3a4a2a"); p.rect(3, by - 12, 28, by - 11, "#6a7a3a", true); p.speckle(6, by - 26, 25, by - 13, "#5c6a3a", 0.25, 33); }
+    return p.finish();
+  }
+  function streetlamp(kind) {
+    var p = new Painter(30, 90), by = 86, c = "#3a3c48";
+    p.rect(9, by - 4, 17, by, "#4a4c58"); p.rect(12, 14, 14, by - 4, c);
+    p.line(13, 14, 15, 8, c, 2); p.line(15, 8, 22, 7, c, 2);               /* the arm */
+    p.poly([[18, 8], [26, 8], [24, 13], [20, 13]], "#4a4c58");               /* the hood */
+    p.rect(20, 13, 24, 15, "#fff2a8", true); p.dots([[21, 16], [22, 17], [23, 16]], "#fff8d8");   /* the bulb, lit */
+    if (kind === "snow") { p.poly([[17, 7], [21, 4], [27, 6], [27, 8], [17, 8]], "#f4fbff"); p.rect(9, by - 6, 17, by - 4, "#f4fbff"); }
+    if (kind === "vine") vines(p, 11, 40, 15, by - 4, 41);
+    return p.finish();
+  }
+  function vending(kind) {
+    var p = new Painter(36, 58), by = 54, body = kind === "blue" ? "#2a6ad0" : "#c8343c", y, x;
+    p.rect(5, 8, 30, by, body); p.rect(5, 5, 30, 9, "#e8e4d8");
+    p.rect(8, 12, 27, 30, "#1c2030", true);                                  /* the window of cans */
+    for (y = 14; y <= 26; y += 6) for (x = 9; x <= 25; x += 4) { p.rect(x, y, x + 2, y + 4, ["#ff6a5a", "#5ac8ff", "#ffd24a", "#7ce07a", "#ffffff"][(x + y) % 5], true); }
+    p.rect(8, 33, 27, 35, "#2a2e3a", true); p.dots([[9, 34], [12, 34], [15, 34], [18, 34], [21, 34], [24, 34]], "#7cf0c0");   /* the buttons */
+    p.rect(22, 38, 26, 42, "#9aa0b0", true); p.rect(9, 45, 26, 50, "#1c2030", true);   /* coin slot, the tray */
+    if (kind === "snow") { snowCap(p, 5, 30, 4); p.speckle(8, 12, 27, 30, "#e8f6ff", 0.3, 51); }
+    if (kind === "vine") { vines(p, 5, 5, 30, by, 53); p.poly([[3, 6], [8, 2], [12, 6]], "#3c9440"); }
+    return p.finish();
+  }
+  function streetcar(kind) {
+    var p = new Painter(110, 62), by = 58, x;
+    p.rect(8, 16, 101, 46, "#8a2a2a");                                       /* the body, maroon */
+    p.rect(8, 36, 101, 46, "#e8dcc0");                                       /* the cream band below */
+    p.rect(4, 10, 105, 16, "#5a4a44"); p.rect(10, 6, 99, 10, "#6a5a52");      /* the roof */
+    for (x = 14; x < 96; x += 14) { p.rect(x, 20, x + 9, 31, "#9fd0dc", true); p.line(x, 20, x, 31, "#d8f2f8", 1, true); }
+    p.rect(42, 4, 66, 7, "#e8dcc0"); p.dots([[46, 5], [50, 5], [54, 5], [58, 5], [62, 5]], "#8a2a2a");   /* the destination board */
+    p.ell(24, 49, 6, 6, "#2a2a30"); p.ell(86, 49, 6, 6, "#2a2a30"); p.dots([[24, 49], [86, 49]], "#8a8a96");   /* wheels */
+    p.rect(2, 44, 107, 46, "#4a4a52");
+    if (kind === "sand") { p.poly([[0, by], [6, 40], [30, 34], [60, 40], [84, 32], [108, 42], [109, by]], "#d8b878"); p.speckle(0, 32, 109, by, "#b8985a", 0.1, 61); }
+    else if (kind === "vine") { vines(p, 8, 6, 101, 46, 63); p.speckle(8, 6, 101, 16, "#56b24c", 0.3, 64); }
+    return p.finish();
+  }
+  function blackgear(size) {
+    var R = size === "big" ? 24 : 16, W = R * 2 + 14, p = new Painter(W, Math.round(R * 1.7) + 8), cx = W / 2, by = p.h - 4, cy = by - R * 0.55, k, a, tx, ty;
+    for (k = 0; k < 12; k++) {
+      a = k * Math.PI / 6; tx = cx + Math.cos(a) * (R + 2); ty = cy + Math.sin(a) * (R + 2);
+      if (ty > by) continue;
+      p.rect(Math.round(tx) - 3, Math.round(ty) - 3, Math.round(tx) + 3, Math.round(ty) + 3, "#2a2630");
+    }
+    p.ell(cx, cy, R, R, "#34303c"); p.ell(cx, cy, R * 0.62, R * 0.62, "#26222c"); p.ell(cx, cy, R * 0.28, R * 0.28, "#4a4654");
+    for (k = 0; k < 4; k++) { a = k * Math.PI / 2 + 0.4; p.line(cx + Math.cos(a) * R * 0.3, cy + Math.sin(a) * R * 0.3, cx + Math.cos(a) * R * 0.6, cy + Math.sin(a) * R * 0.6, "#4a4654", 2, true); }
+    p.rect(0, by - 2, W - 1, by + 4, "#2a2018");                             /* sunk into the ground */
+    p.rect(2, by - 4, W - 3, by - 2, "#4a3a2a");
+    p.dots([[cx - R * 0.5, cy - R * 0.7], [cx - R * 0.4, cy - R * 0.75]], "#8a86a0");
+    return p.finish();
+  }
+  function darktower() {
+    var p = new Painter(36, 132), by = 128;
+    p.rect(4, by - 6, 31, by, "#2a2630");
+    p.poly([[9, by - 6], [12, 16], [18, 2], [24, 16], [27, by - 6]], "#1e1c24");
+    p.poly([[12, by - 8], [14, 18], [18, 6], [18, by - 8]], "#2e2b36");      /* the lit face */
+    p.line(18, 8, 18, by - 8, "#3e3a48", 1, true);
+    p.dots([[16, 40], [16, 70], [16, 100]], "#4a4458");
+    return p.finish();
+  }
+  function tvscreen(kind) {
+    var p = new Painter(38, 36), by = 32, x, y;
+    p.rect(5, 6, 33, by - 2, "#5a5c6a"); p.rect(4, by - 2, 34, by, "#4a4c58");
+    p.rect(8, 9, 27, by - 6, kind === "gate" ? "#2a8ad8" : "#3a3c48", true);
+    if (kind === "gate") { for (y = 10; y < by - 6; y += 2) p.line(8, y, 27, y, "#58c8ff", 1, true); p.dots([[12, 13], [13, 13], [17, 18], [22, 15]], "#e8fbff"); }
+    else for (y = 9; y <= by - 6; y++) for (x = 8; x <= 27; x++) if (hash(x, y, kind === "broken" ? 71 : 73) < 0.45) p.dot(x, y, hash(x, y, 74) < 0.5 ? "#d8dce8" : "#8a8e9c");
+    if (kind === "broken") p.line(10, 11, 22, by - 8, "#1a1a20", 1, true);
+    p.dots([[30, 12], [30, 16]], "#9aa0b0"); p.line(12, 6, 8, 1, "#3a3c48", 1, true); p.line(24, 6, 29, 1, "#3a3c48", 1, true);   /* knobs, rabbit ears */
+    return p.finish();
+  }
+  function sign(kind) {
+    var p = new Painter(26, 58), by = 54;
+    p.rect(12, 14, 14, by, "#7a7c88");
+    if (kind === "bus") { p.ell(13, 10, 8, 8, "#2a6ad0"); p.ell(13, 10, 5, 5, "#e8e4d8"); p.rect(11, 8, 15, 12, "#2a6ad0", true); p.rect(8, 26, 18, 36, "#e8e4d8"); p.dots([[10, 28], [12, 28], [14, 28], [10, 31], [12, 31], [16, 31], [10, 34]], "#3a3c48"); }
+    else { p.poly([[13, 2], [24, 22], [2, 22]], "#f0c830"); p.poly([[13, 6], [20, 19], [6, 19]], "#2a2630"); p.rect(12, 9, 14, 15, "#f0c830", true); p.rect(12, 17, 14, 18, "#f0c830", true); }
+    return p.finish();
+  }
+  /* a telegraph pole; `wire`: the two wires run on to the next pole, `span` px to the right, sagging */
+  function telepole(span) {
+    var w = span ? span * 2 + 40 : 40, p = new Painter(w, 100), cx = Math.round(w / 2), c = "#6a4a2c", cv, g, k, x, y, t, y0;
+    p.rect(cx - 2, 8, cx + 1, 96, c); p.rect(cx - 13, 14, cx + 12, 17, c); p.rect(cx - 9, 26, cx + 8, 28, c);
+    p.dots([[cx - 11, 12], [cx - 11, 13], [cx + 10, 12], [cx + 10, 13], [cx - 7, 24], [cx - 7, 25], [cx + 6, 24], [cx + 6, 25]], "#d8e8f0");
+    p.line(cx - 1, 32, cx - 1, 92, "#4a3220", 1, true);
+    cv = p.finish();
+    if (!cv || !span) return cv;
+    g = cv.getContext("2d"); g.fillStyle = "#24202a";
+    for (k = 0; k < 2; k++) {
+      y0 = k ? 12 : 12; var x0 = cx + (k ? 10 : -11), x1 = x0 + span;
+      for (x = x0; x <= x1; x++) { t = (x - x0) / span; y = y0 + Math.round(Math.sin(t * Math.PI) * 10); g.fillRect(x, y, 1, 1); }
+    }
+    return cv;
+  }
   var DRAW = {
     tree: function () { return tree(["#2c7434", "#3c9440", "#56b24c", "#9ad868"]); },
     snowtree: function () { return tree(["#8fb0c4", "#cfe2ee", "#f4fbff", "#ffffff"], true); },
@@ -340,13 +467,26 @@
     icecrystal: function () { return crystalCluster(["#8cc8ec", "#c4ecff", "#6aa8d4", "#ffffff"], 34, 44); },
     shard: function () { return crystalCluster(["#5a3a8a", "#7a52b0", "#3a2460", "#ff8af0"], 30, 48); },
     bits: function () { return bitsCluster("#b8f060"); },
+    phonebooth: function () { return phonebooth(); }, phonebooth_snow: function () { return phonebooth("snow"); }, phonebooth_sunk: function () { return phonebooth("sunk"); },
+    streetlamp: function () { return streetlamp(); }, streetlamp_snow: function () { return streetlamp("snow"); }, streetlamp_vine: function () { return streetlamp("vine"); },
+    vending: function () { return vending(); }, vending_blue: function () { return vending("blue"); }, vending_snow: function () { return vending("snow"); }, vending_vine: function () { return vending("vine"); },
+    streetcar: function () { return streetcar(); }, streetcar_sand: function () { return streetcar("sand"); }, streetcar_vine: function () { return streetcar("vine"); },
+    blackgear: function () { return blackgear(); }, blackgear_big: function () { return blackgear("big"); },
+    darktower: function () { return darktower(); },
+    tv_gate: function () { return tvscreen("gate"); }, tv_static: function () { return tvscreen("static"); }, tv_broken: function () { return tvscreen("broken"); },
+    busstop: function () { return sign("bus"); }, warnsign: function () { return sign("warn"); },
+    telepole: function () { return telepole(0); }, telepole_wire: function () { return telepole(240); },
     bitsc: function () { return bitsCluster("#5af0ff"); }
   };
 
   var SPREAD = { tree: 1.3, snowtree: 1.3, deadtree: 0.9, rock: 0.75, snowrock: 0.75, boulder: 1.3, pebbles: 0, bush: 0.9, stump: 0.6, log: 1.1, pillar: 0.9, pillar_broken: 0.9, wall: 1.3,
     spire: 0.9, spire_used: 0.9, cache: 0.75, cache_used: 0.75, chest_bronze: 0.75, chest_silver: 0.75, chest_gold: 0.8, monolith: 0.9, shrine: 1.2, tallgrass: 0, meadow0: 0, meadow1: 0, meadow2: 0, meadow_burnt: 0, meadow_sprout: 0, tallgrass_burnt: 0, tallgrass_sprout: 0, flower: 0, flower2: 0,
-    mushroom: 0.6, cactus: 0.7, pole: 0.5, gear: 1.1, server: 0.9, vent: 1.0, crystal: 0.8, icecrystal: 0.8, shard: 0.7, bits: 0.5, bitsc: 0.5 };
-  var NOSEASON = { snowtree: 1, snowrock: 1, icecrystal: 1, crystal: 1, shard: 1, spire: 1, spire_used: 1, cache: 1, cache_used: 1, chest_bronze: 1, chest_silver: 1, chest_gold: 1, bits: 1, bitsc: 1, server: 1, vent: 1, cactus: 1, gear: 1, pole: 1, mushroom: 1, deadtree: 1, meadow_burnt: 1, tallgrass_burnt: 1 };
+    mushroom: 0.6, cactus: 0.7, pole: 0.5, gear: 1.1, server: 0.9, vent: 1.0, crystal: 0.8, icecrystal: 0.8, shard: 0.7, bits: 0.5, bitsc: 0.5,
+    phonebooth: 0.75, phonebooth_snow: 0.75, phonebooth_sunk: 0.6, streetlamp: 0.4, streetlamp_snow: 0.4, streetlamp_vine: 0.4, vending: 0.75, vending_blue: 0.75, vending_snow: 0.75, vending_vine: 0.75,
+    streetcar: 2.4, streetcar_sand: 1.6, streetcar_vine: 2.4, blackgear: 1.0, blackgear_big: 1.4, darktower: 0.8, tv_gate: 0.7, tv_static: 0.7, tv_broken: 0.7, busstop: 0.35, warnsign: 0.35, telepole: 0.5, telepole_wire: 0.5 };
+  var NOSEASON = { phonebooth: 1, phonebooth_snow: 1, phonebooth_sunk: 1, streetlamp: 1, streetlamp_snow: 1, vending: 1, vending_blue: 1, vending_snow: 1, streetcar: 1, streetcar_sand: 1,
+    blackgear: 1, blackgear_big: 1, darktower: 1, tv_gate: 1, tv_static: 1, tv_broken: 1, busstop: 1, warnsign: 1, telepole: 1, telepole_wire: 1,
+    snowtree: 1, snowrock: 1, icecrystal: 1, crystal: 1, shard: 1, spire: 1, spire_used: 1, cache: 1, cache_used: 1, chest_bronze: 1, chest_silver: 1, chest_gold: 1, bits: 1, bitsc: 1, server: 1, vent: 1, cactus: 1, gear: 1, pole: 1, mushroom: 1, deadtree: 1, meadow_burnt: 1, tallgrass_burnt: 1 };
 
   function canvas(kind) {
     if (cache[kind] !== undefined) return cache[kind];

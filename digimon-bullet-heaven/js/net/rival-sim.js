@@ -316,21 +316,44 @@
         else n = null;
       } else {
         if (rv.state === "fight") { rv.state = "hunt"; rv.fightT = 0; rv.calmT = R.calm || 0; this.emit({ type: "rival.lost", name: rv.name, form: rp.form, x: e.x, y: e.y }); }
-        /* hunting: the nearest wild Digimon, with its real moves */
+        /* hunting: the nearest wild Digimon, with its real moves.
+         * 17z33 (Isaac: "give him a good AI ... maybe he shouldn't fight the boss if he's not high enough level"):
+         * it sizes up the big ones first. A boss, Mega or lord it can beat it goes for gladly (they're worth the
+         * most); one it can't, it keeps clear of, backing off if it comes close. Badly hurt, it breaks off and
+         * gets clear of everything, and it gets its breath back when nothing's near. Bitten by a wild one, it
+         * turns on that one if it can take it, or gets away if it can't. */
+        var AI = R.ai || {}, threat = null, td = (AI.avoid || 380) * (AI.avoid || 380), low = rp.hp < rp.maxHp * (AI.lowHp || 0.3), anyNear = false, bitBy = e.feud != null ? this._enemyById(e.feud) : null;
         best = R.hunt * R.hunt;
+        if (bitBy && !bitBy.dead && !low && this._rivalCanBeat(rv, bitBy) && dist2(e.x, e.y, bitBy.x, bitBy.y) < R.hunt * R.hunt) { foe = bitBy; best = 0; }
         for (i = 0; i < this.enemies.length && !(rv.skipT > 0); i++) {
           p = this.enemies[i];
-          if (p.dead || p.rival || p.lord) continue;
+          if (p.dead || p.rival || p === foe) continue;
+          d = dist2(e.x, e.y, p.x, p.y);
+          if (d < 300 * 300 && (this._feudFoes ? this._feudFoes(e, p) || p.virus : true)) anyNear = true;
+          if (p.boss || p.mega || p.lord || p === bitBy) {
+            if (!this._rivalCanBeat(rv, p)) { if (d < td) { td = d; threat = p; } continue; }
+            if (low) continue;
+            d *= AI.bigPref || 0.7;
+          } else if (low) { if (d < 260 * 260 && d < td && (!this._feudFoes || this._feudFoes(e, p) || p.virus)) { td = d; threat = p; } continue; }
           if (R.shy) {                               /* the ones crowding a tamer are that tamer's: going for them would walk it straight to you */
-            for (k = 0, d = 0; k < this.players.length; k++) if (this.players[k].hasTamer && dist2(p.x, p.y, this.players[k].x, this.players[k].y) < R.shy * R.shy) { d = 1; break; }
-            if (d) continue;
+            var shy = 0;
+            for (k = 0; k < this.players.length; k++) if (this.players[k].hasTamer && dist2(p.x, p.y, this.players[k].x, this.players[k].y) < R.shy * R.shy) { shy = 1; break; }
+            if (shy) continue;
           }
-          d = dist2(e.x, e.y, p.x, p.y) * (p.boss || p.mega ? 2.5 : 1);     /* it would rather not pick the boss */
           if (d < best) { best = d; foe = p; }
         }
+        /* out of the fight, it gets its breath back */
+        if (!anyNear && !threat) e.hp = rp.hp = Math.min(rp.maxHp, rp.hp + rp.maxHp * (AI.regen || 0.03) * dt);
         for (i = 0; i < rp.weapons.length; i++) this._fireFrom(rp, dt, e.x, e.y, foe && dist2(e.x, e.y, foe.x, foe.y) <= Math.pow(this._weaponReach(rp.weapons[i]) + (foe.radius || 10), 2) ? foe : null, rp.weapons[i]);
         n = null;
-        if (foe) {
+        if (threat) {
+          /* something it can't take is close: back away from it, still shooting at whatever it can reach */
+          var ax0 = e.x - threat.x, ay0 = e.y - threat.y, al = Math.sqrt(ax0 * ax0 + ay0 * ay0) || 1;
+          var fx0 = e.x + ax0 / al * 320, fy0 = e.y + ay0 / al * 320;
+          n = this._steer(e, fx0, fy0, "rf" + Math.floor(fx0 / 144) + "," + Math.floor(fy0 / 144), dt);
+          if (rv.fleeSaid !== threat._id) { rv.fleeSaid = threat._id; this.emit({ type: "rival.flee", name: rv.name, form: rp.form, from: threat.type, x: Math.round(e.x), y: Math.round(e.y) }); }
+          e.facing = n.x < 0 ? -1 : 1;
+        } else if (foe) {
           d = Math.sqrt(dist2(e.x, e.y, foe.x, foe.y));
           want = reach > 110 ? reach * 0.6 : Math.max(22, reach * 0.5);
           if (d > want + 10) n = this._steer(e, foe.x, foe.y, "rival", dt);
@@ -394,6 +417,30 @@
     MissionSim.prototype._rivalTamerPlace = function (rv, x, y) {
       var spot = this._snap(x, y, 9, 360, 0);
       rv.tx = spot.x; rv.ty = spot.y;
+    };
+
+    /* could it win against this one? Its damage per second against that one's health, against that one's
+     * bite against its own health (a boss hits harder than its bite: AI.bigHit) */
+    MissionSim.prototype._rivalCanBeat = function (rv, o) {
+      var R = this.data.RIVAL, AI = R.ai || {}, rp = rv.p, s = rp.stats || this._stats(rp), dps = 0, i, w, def, lv, cd, od, bite;
+      for (i = 0; i < rp.weapons.length; i++) {
+        w = rp.weapons[i]; def = this._weaponDef(w.id) || {};
+        if (!def.levels || !def.levels.length) continue;
+        lv = def.levels[Math.min(w.level || 1, def.maxLevel || def.levels.length) - 1] || def.levels[0];
+        cd = Math.max(0.25, (lv.cooldown || 0.7) * Math.max(0.35, (s.cooldownMul || 1)));
+        dps += (lv.damage || 8) * (lv.count || 1) * (s.damageMul || 1) * ((def.type === "arc" ? s.physMul : s.specMul) || 1) / cd;
+      }
+      od = this._enemies()[o.type] || { damage: 7, contactCd: 0.7 };
+      bite = (od.damage || 7) * (o.dmgMul || 1) / (od.contactCd || 0.7) * (o.boss || o.mega || o.lord ? (AI.bigHit || 1.8) : 1);
+      return (o.hp / Math.max(1, dps)) < (rp.hp / Math.max(0.1, bite)) * (AI.margin || 0.6);
+    };
+    /* beaten out in the wild by another Digimon: off to lick its wounds, nothing dropped for anyone */
+    MissionSim.prototype._rivalFell = function (e, owner) {
+      var R = this.data.RIVAL, rv = this.rival, k = owner && owner.by != null ? this._enemyById(owner.by) : null;
+      if (!rv || rv.none || rv.eid !== e._id) return;
+      rv.eid = null; rv.state = "down"; rv.backAt = this.time + R.down.away * ((R.ai && R.ai.wildAway) || 0.5); rv.fightT = 0;
+      rv.p.hp = rv.p.maxHp * 0.5;
+      this.emit({ type: "rival.fell", name: rv.name, form: rv.p.form, by: k ? k.type : null, x: Math.round(e.x), y: Math.round(e.y) });
     };
 
     /* what the screen is told */

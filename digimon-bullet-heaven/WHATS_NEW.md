@@ -2,6 +2,50 @@
 
 ## What changed
 
+**Tidy-up.** I removed 19 pieces of code that nothing in the game used anymore, left behind by earlier reworks: the old field-food pickers, an old way of syncing the host, a couple of unused drawing helpers and an old spawn queue, among others. Nothing you play changes; all tests and a played run pass the same.
+
+**Summoning spires look like the Control Spires from Adventure 02.** The spires you break to call up a fight are now tall black obelisks, square and slightly tapered to a point, on a low plinth. A broken one is snapped off halfway with its top lying beside it. They still appear in every biome and work as before. The decorative black spires added in the last build are gone, so the only black towers are the ones you can use.
+
+**The biomes have the Digital World's odd things in them.** The Digital World of the first two anime is nature with pieces of the human world dropped into it, plus its own strange marks. The biomes now have them too, all newly drawn in the game's pixel style. Two in three ruin patches are now the biome's own junk instead of stone pillars (the rest are still old stonework), and the odd ones turn up on their own as well:
+- **Plains:** a field of telephone booths with the phones off the hook, bus stops, half-buried gears, and power lines of telegraph poles with wires sagging between them.
+- **Forest:** street lamps among the trees, a vine-covered vending machine, an overgrown streetcar.
+- **Desert:** power lines over the sand, a streetcar buried in a dune, rusting gears and big Black Gears.
+- **Snow:** a snowed-in street corner with a frosted phone booth, lamps with snow caps and a frozen vending machine.
+- **Swamp:** street lamps still lit over the bog, a phone booth sinking into the mud, broken TVs.
+- **Volcano:** Black Gears sunk in the rock, warning signs, and now and then a black Control Spire.
+- **Circuit:** red and blue vending machines, power lines, and glowing blue TV screens like the gates between worlds.
+- **Glitch:** Control Spires, Black Gears and TVs full of static.
+The phone booths, vending machines, streetcars, big gears and Control Spires block your way like the stone pillars do.
+
+**Every Digimon fights every other biome's.** Wild Digimon no longer walk past each other to get at you. Two Digimon from different biomes that come near each other fight: bosses, lords and Megas included. Infected (virus) Digimon fight everything, and everything fights them, even their own kind. A nemesis goes for anything not from its biome, and everything goes for it. A Digimon that gets bitten turns on whoever bit it. The winner heals some and gets a little tougher with each kill (up to 4). A kill between wild Digimon drops nothing for you.
+To keep it as hard as before, you still come first once you're close: a Digimon with you or your partner nearby goes for you, so a crowd on you stays a crowd on you. Out on the field, they brawl among themselves. A fight with another Digimon doesn't send its herd after you. None of this happens in Night Siege or Versus.
+**Constant war at the borders.** Squads meet at a front you can see twice as often (every 10–18 seconds instead of 28–46), they're bigger (4–6 a side), and up to 32 soldiers can be fighting at once. Soldiers also fight the other side's wild Digimon, and a soldier that's turned on you still fights the other side when they're nearer than you. A squad that can't reach the other one (lava or a lake between them) gives up and goes home instead of piling up on the bank.
+**The flags along the borders are gone.** There are no more standards planted along every front or where a battle forms up. A front now shows as churned ground and the fighting on it. Captains still carry a banner on their back.
+**A smarter rival.** It sizes up a boss, Mega or lord before taking it on. If it can win, it goes for it gladly. If it can't, it keeps clear and backs away if one comes close ("Too strong! Fall back!"). Bosses from another biome go for it when it passes, like for anything else. Badly hurt, it breaks off and gets clear, and it gets its breath back when nothing's near. When a wild Digimon bites it, it fights back if it can win, or gets away if it can't. If a wild Digimon beats it, you're told, it drops nothing and it's back sooner than when you beat it.
+
+**All new music, in the spirit of Digimon World on the PlayStation.** The old chiptune pieces are gone. Every piece is newly written and played on instruments built to sound like that game's: marimba, flute, ocarina, music box, kalimba, electric piano, plucked and bowed strings, slap bass, synth brass, choir, church organ, harpsichord, a lute and distorted guitar, all in a big hall reverb.
+- **Each biome has its own music,** picked from where you're standing (cross a border and it changes after a few seconds):
+  - **Plains:** breezy flute and guitar.
+  - **Forest:** calm, a bit mysterious, kalimba over a laid-back lo-fi beat.
+  - **Swamp:** a spooky graveyard bounce on harpsichord and organ.
+  - **Desert:** a lute over hand drums in an old eastern scale.
+  - **Snow:** an ice cathedral of music box and choir.
+  - **Volcano:** hard rock with brass and guitar.
+  - **Circuit lands:** machine-town funk with a synth lead and slap bass.
+  - **Glitch lands:** cold and eerie, with the old chip sounds.
+- **Every biome has a night version** that's slower and softer, on other instruments. The music no longer follows the seasons.
+- **The screens have their own music too:**
+  - **Title:** an adventure theme on brass and strings.
+  - **Menus, lobby and Jijimon's shop:** a cheerful, bouncy town tune.
+  - **Farm:** an ocarina tune.
+  - **End of a run:** a quiet piece.
+- **Fights:**
+  - **Bosses:** a fast rock battle theme.
+  - **Eclipse:** gothic organ and choir.
+  - **Night Siege:** a march to hold the walls by.
+  - **Versus and duels:** the battle theme.
+The war drums near a front and the softer music deep in your own land still work on top of all of it.
+
 **XP drops are shards of data now.** The green jewels are gone. Experience drops as small, lopsided, white-blue crystal splinters, about two-thirds the size of the old gem. There are six different shapes, so a pile never looks stamped out. Each has a pale lit face, a blue side, a deep blue underside, a white edge where the light catches, and a glitchy cut or two across it. On the field they sway a little, glow white-blue, glint now and then, and tiny square bits of data drift up off them and fade.
 
 **Digivolving plays a full animation.** When your partner digivolves, the game stops for a short anime-style scene (about 5 seconds). The world fades into a dark field of falling code. Your partner stands in a spotlight as "AGUMON digivolve to…" comes up and rings of code rise around it. It turns to light, its outline flickers between its old body and its new one faster and faster, and then there's a white flash. The new Digimon appears in full colour with light rays behind it, its name slams in ("WARGREYMON!") with its stage underneath, and sparks of data fly out. Warp, armor, DNA and dark digivolutions name themselves on screen. Click, tap, Space or Enter skips to the reveal, and a second press goes straight back to the game. With reduced effects on there's no flicker and no flash: the two outlines cross-fade instead. Hatching keeps its quick card.

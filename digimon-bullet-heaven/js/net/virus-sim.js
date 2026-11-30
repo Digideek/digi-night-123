@@ -124,6 +124,7 @@
       dx = t.x - e.x; dy = t.y - e.y; l = Math.sqrt(dx * dx + dy * dy) || 1;
       was = t.virus;
       this.hurtEnemy(t, dmg, dx / l, dy / l, 70, { wild: true, by: e._id }, 1);
+      if (!t.dead && this._feudHit) this._feudHit(t, e);             /* 17z33: it turns on whoever bit it (feud-sim.js) */
       if (t.dead || !v) return;
       /* it lived: it fights back, and from Champion up it may have caught it */
       if (!t.virus) { t.foe = e._id; t.foeT = V.fightBack; }
@@ -142,6 +143,7 @@
       e.dead = true; e.hp = 0;
       this.emit({ type: "kill", enemyId: e._id, enemyType: e.type, x: e.x, y: e.y, killer: "wild", boss: false, big: false, r: e.radius || 10, hp: Math.round(e.maxHp), virus: e.virus ? 1 : 0 });
       if (k && !k.dead && k.virus) this._virusFed(k);
+      else if (k && !k.dead && this._feudVet) this._feudVet(k);                              /* 17z33: the winner of a fight between biomes */
       if (k && !k.dead && k.nemesis && this._nemesisFed) this._nemesisFed(k, e);           /* nemesis-sim.js */
       else if (k && !k.dead && k.nemLead != null && this._nemesisFed) { var L = this._enemyById(k.nemLead); if (L && !L.dead) this._nemesisFed(L, e); }   /* its herd feeds it too */
     };

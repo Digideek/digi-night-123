@@ -269,6 +269,14 @@
    * swapped for a native of the biome the tamer is standing in, of the same
    * stage. The rest wander in from anywhere. */
   var REGION = { share: 0.7 };
+  /* 17z33 (Isaac): every Digimon fights every other biome's (js/net/feud-sim.js).
+   *   notice   how near another side's Digimon has to be for a fight to start; leash: how far it will chase one
+   *   scan     how often (s) it looks round      cell: the size of the lookup grid
+   *   focus    a tamer or partner within this comes first, as before
+   *   dmgMul   they bite each other at this share of what they'd do to you, so a fight lasts
+   *   vet      the winner of a kill heals `heal` of its health and, up to `max` kills, gets `hp` more health
+   *            and `dmg` more bite each time */
+  var FEUD = { notice: 300, leash: 480, scan: 0.5, cell: 320, focus: 210, dmgMul: 0.6, vet: { heal: 0.3, hp: 0.12, dmg: 0.06, max: 4 } };
   /* The caught ally: a helper, not a second partner.
    *   It throws one attack every `attackEvery` seconds at `damageMul`.
    *   It earns `xpShare` of the XP of everything defeated, levels up, and
@@ -454,7 +462,7 @@
       forest: { spring: 1.25, fall: 0.9 }, plains: { spring: 1.2, winter: 0.9 }, swamp: { fall: 1.3, summer: 0.9 }, circuit: {}
     },
     nightOwl: { glitch: 1.35 },
-    skirmishFirst: 40, skirmishEvery: [28, 46], skirmishNear: [380, 1100], squad: [3, 5], scatter: 70, maxUnits: 16,
+    skirmishFirst: 20, skirmishEvery: [10, 18], skirmishNear: [380, 1100], squad: [4, 6], scatter: 70, maxUnits: 32,   /* 17z33 (Isaac): "constant war" at the edges: twice as often, bigger, more at once */
     seek: 520, aggro: 150, holdFor: 25, fightMul: 0.45,   /* soldiers hit each other softer than they hit you, so a fight lasts long enough to watch */
     color: { plains: "#8ad84a", forest: "#2fb05a", desert: "#f0c860", snow: "#bfe8ff", swamp: "#a8e83a", volcano: "#ff6a2a", circuit: "#3ae0ff", glitch: "#d070ff" }
   };
@@ -996,6 +1004,11 @@
     nearField: 900, drift: { every: [14, 30], step: 620 },
     hunt: 460, sight: 290, giveUp: 640, calm: 40,
     hpMul: 3, pvp: 0.6,
+    /* 17z33 (Isaac): how it sizes up a fight. It takes on a boss, Mega or lord only if it would win with `margin`
+     * to spare (a big one hits `bigHit` times its bite), and prefers those (`bigPref`); one it can't beat it backs
+     * away from inside `avoid`. Under `lowHp` it breaks off and gets clear; with nothing near it heals `regen` a
+     * second. Beaten by a wild Digimon it's gone `wildAway` of its usual time. */
+    ai: { margin: 0.6, bigHit: 1.8, bigPref: 0.7, avoid: 380, lowHp: 0.3, regen: 0.03, wildAway: 0.5 },
     evo: { level: [3, 8, 15, 24, 34], time: [100, 220, 400, 600, 900] },
     farm: { every: 360, stay: 40, train: 3 },
     down: { away: 150, xpOrbs: 10, xpMul: 2, bits: 40, bitsPerWin: 15 },
@@ -1968,6 +1981,7 @@
     GROUND_STRIKE: GROUND_STRIKE,
     LORD: LORD,
     REGION: REGION,
+    FEUD: FEUD,
     ALLY: ALLY,
     SHINY: SHINY,
     BURST: BURST,

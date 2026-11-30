@@ -394,9 +394,6 @@
     return m.canvas;
   }
 
-  function bakePair(rows) {
-    return { norm: bake(rows, false), flash: bake(rows, true), w: rows[0].length, h: rows.length };
-  }
 
   function blit(ctx, canvas, x, y, facing, sx, sy) {
     if (!canvas) return;

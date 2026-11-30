@@ -153,7 +153,6 @@
     g.rrect(13, 6, 6, 4, 1, metal || "gold");
     g.px(14, 7, "glint");
   }
-  function gemShine(g, x, y) { g.px(x, y, "hl").px(x + 1, y, "glint").px(x, y + 1, "glint"); }
 
   /* ---------- the Items ---------- */
   var ITEM = {
