@@ -294,35 +294,38 @@
   function spName(id) { return (D.SPECIES && D.SPECIES[id] && D.SPECIES[id].name) || id || "?"; }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); }
   var fx = [], trainOpen = false, treatOpen = false, msg = "", msgT = 0;
-  var METERS = [["hunger", "Hunger", "#ff9a4a", "Full"], ["mood", "Mood", "#ff7ad0", "Happy"], ["energy", "Energy", "#7ad8ff", "Rested"]];
+  var METERS = [["hunger", "Hunger", "#ff9a4a", "Full", "🍖"], ["mood", "Mood", "#ff7ad0", "Happy", "💗"], ["energy", "Energy", "#7ad8ff", "Rested", "⚡"]];
+  /* build 50: the care buttons, big and each its own colour (icon, label) */
+  function actBtn(k, ico, label, cls, dis) { return "<button type='button' class='hl-act is-" + cls + "' data-hl='" + k + "'" + (dis ? " disabled" : "") + "><i aria-hidden='true'>" + ico + "</i><b>" + label + "</b></button>"; }
   function render(H) {
     var box = $("hatch-life"); if (!box || !H) return;
     var e = H.egg, c, h = "", L = C(), i, m, v, pd;
     if (!e || !(e.stage >= 1)) {
-      h = e ? "<p class='hl-egg'>Feed the egg data (on the right) to hatch it. Once it hatches you'll look after it here: feed it, play, train, clean up, put it to bed.</p>" : "";
+      h = "<h3 class='hl-title'>Care</h3>" + (e ? "<div class='hl-egg'><i aria-hidden='true'>🥚</i><p>Feed the egg data (on the right) to hatch it.</p><small>Once it hatches you'll look after it here: feed it, play, train, clean up, put it to bed.</small></div>" : "");
     } else {
       c = tick(e); pd = persDef(e.pers || persOf(e));
+      h += "<h3 class='hl-title'>Care</h3>";
       h += "<div class='hl-pers'>" + (pd ? "<b class='hl-ptag is-" + pd.id + "'>" + pd.name + "</b><span>" + esc(pd.text) + "</span>" : "<b class='hl-ptag'>Still finding itself</b><span>How you raise it decides its personality.</span>") + "</div>";
       h += "<div class='hl-meters'>";
-      for (i = 0; i < METERS.length; i++) { m = METERS[i]; v = Math.round(c[m[0]]); h += "<div class='hl-m" + (v < 20 ? " is-low" : "") + "' id='hl-m-" + m[0] + "'><span>" + m[1] + "</span><i><u style='width:" + v + "%;background:" + m[2] + "'></u></i><b>" + v + "</b></div>"; }
-      h += "<div class='hl-m" + (c.poop >= L.poopMax ? " is-low" : "") + "' id='hl-m-mess'><span>Mess</span><em>" + (c.poop ? new Array(c.poop + 1).join("💩") : "clean") + "</em></div></div>";
+      for (i = 0; i < METERS.length; i++) { m = METERS[i]; v = Math.round(c[m[0]]); h += "<div class='hl-m" + (v < 20 ? " is-low" : "") + "' id='hl-m-" + m[0] + "' style='--c:" + m[2] + "'><s aria-hidden='true'>" + m[4] + "</s><span>" + m[1] + "</span><b>" + v + "</b><i><u style='width:" + v + "%'></u></i></div>"; }
+      h += "<div class='hl-m is-mess" + (c.poop >= L.poopMax ? " is-low" : "") + "' id='hl-m-mess' style='--c:#b0d870'><s aria-hidden='true'>🧹</s><span>Mess</span><em>" + (c.poop ? new Array(c.poop + 1).join("💩") : "Spotless ✨") + "</em></div></div>";
       h += "<div class='hl-acts'>" +
-        "<button type='button' class='btn hl-act' data-hl='feed'>Feed</button>" +
-        "<button type='button' class='btn hl-act" + (treatOpen ? " is-open" : "") + "' data-hl='treats'>Treat ▾</button>" +
-        "<button type='button' class='btn hl-act' data-hl='clean'" + (c.poop ? "" : " disabled") + ">Clean</button>" +
-        "<button type='button' class='btn hl-act' data-hl='play'>Play</button>" +
-        "<button type='button' class='btn hl-act" + (trainOpen ? " is-open" : "") + "' data-hl='trainmenu'>Train ▾</button>" +
-        "<button type='button' class='btn hl-act' data-hl='sleep'>" + (c.asleep ? "Wake up" : "Sleep") + "</button></div>";
+        actBtn("feed", "🍖", "Feed", "feed") +
+        actBtn("treats", "🍬", "Treat ▾", "treat" + (treatOpen ? " is-open" : "")) +
+        actBtn("clean", "🧽", "Clean", "clean", !c.poop) +
+        actBtn("play", "⚽", "Play", "play") +
+        actBtn("trainmenu", "💪", "Train ▾", "train" + (trainOpen ? " is-open" : "")) +
+        actBtn("sleep", c.asleep ? "☀️" : "🌙", c.asleep ? "Wake up" : "Sleep", "sleep") + "</div>";
       if (trainOpen) {
         var cap = L.train.cap[Math.min(L.train.cap.length, e.stage) - 1] || 0;
         h += "<div class='hl-sub'><small>Trained " + trainTotal(e) + " / " + cap + " this stage</small>";
-        STATS.forEach(function (s) { h += "<button type='button' class='btn hl-mini' data-hl='train' data-arg='" + s + "' title='" + STAT_TEXT[s] + "'>" + STAT_NAME[s] + " <b>" + (c.train[s] || 0) + "</b></button>"; });
+        STATS.forEach(function (s) { h += "<button type='button' class='hl-mini' data-hl='train' data-arg='" + s + "' title='" + STAT_TEXT[s] + "'>" + STAT_NAME[s] + " <b>" + (c.train[s] || 0) + "</b></button>"; });
         h += "</div>";
       }
       if (treatOpen) {
         var any = false, b;
         h += "<div class='hl-sub'>";
-        for (b in L.treats.list) if ((H.treats || {})[b] > 0) { any = true; h += "<button type='button' class='btn hl-mini' data-hl='treat' data-arg='" + b + "' title='From " + esc(biomeName(b)) + "'>" + esc(L.treats.list[b][0]) + " <b>×" + H.treats[b] + "</b></button>"; }
+        for (b in L.treats.list) if ((H.treats || {})[b] > 0) { any = true; h += "<button type='button' class='hl-mini' data-hl='treat' data-arg='" + b + "' title='From " + esc(biomeName(b)) + "'>" + esc(L.treats.list[b][0]) + " <b>×" + H.treats[b] + "</b></button>"; }
         if (!any) h += "<small>No treats yet. Runs bring them home from the biomes you spend time in.</small>";
         h += "</div>";
       }

@@ -239,18 +239,67 @@
     for (x = x0; x <= x1; x++) if (hash(x, 5, seed) < 0.6) { p.dot(x, y1, "#3c9440"); p.dot(x, y1 - 1, hash(x, 6, seed) < 0.5 ? "#56b24c" : "#2c7434"); }
   }
   function phonebooth(kind) {
-    var p = new Painter(32, 66), by = 62, fr = kind === "snow" ? "#4a7a8a" : "#3a8a52", y;
-    p.rect(5, by - 3, 26, by, "#6a6a78");                                   /* its step */
-    p.rect(6, 12, 25, by - 4, fr);                                          /* the frame */
-    p.rect(8, 16, 23, by - 7, "#9fd0dc", true); p.rect(8, 16, 10, by - 7, "#d8f2f8", true);   /* glass, a glint down one side */
-    for (y = 24; y < by - 8; y += 11) p.line(8, y, 23, y, fr, 1, true);
-    p.rect(15, 22, 21, 30, "#5abf6a", true); p.rect(16, 23, 20, 25, "#1e2a24", true); p.dots([[16, 27], [18, 27], [20, 27], [16, 29], [18, 29], [20, 29]], "#e8fff0");  /* the phone */
-    p.line(14, 26, 13, 34, "#1e2a24", 1, true); p.ell(13, 35, 1.5, 2, "#5abf6a", true);       /* off the hook, dangling */
-    p.rect(4, 8, 27, 12, "#e8e4d8"); p.rect(10, 9, 21, 11, "#c83a3a", true);                  /* the roof and its red sign */
-    p.dots([[12, 10], [14, 10], [16, 10], [18, 10]], "#ffffff");
-    if (kind === "snow") { snowCap(p, 4, 27, 7); p.speckle(8, 16, 23, by - 8, "#ffffff", 0.18, 31); p.rect(5, by - 5, 26, by - 3, "#f4fbff"); }
-    if (kind === "sunk") { p.rect(3, by - 12, 28, by, "#3a4a2a"); p.rect(3, by - 12, 28, by - 11, "#6a7a3a", true); p.speckle(6, by - 26, 25, by - 13, "#5c6a3a", 0.25, 33); }
-    return p.finish();
+    /* build 52 (Isaac, with a photo of the Digimon Adventure booth): the Japanese booth from season 1: a thick orange
+     * roof slab, thin silver posts (doubled at the corners), glass you can see straight through, and inside a grey post
+     * carrying the green payphone (its handset hanging down its left side on a curly cord), a directory board angled
+     * at the top and a shelf with a blue phone book; a grey concrete slab underfoot. The glass is painted in marker
+     * colours and made see-through after (clear()), so the ground shows through it. */
+    var snow = kind === "snow", sunk = kind === "sunk";
+    var p = new Painter(38, 84), by = 80, x0 = 4, x1 = 25, bx = 33, top = 14, dep = 4, sv = "#d4d8e0", svd = "#9aa0aa";
+    var GL = "#a6d8e6", GS = "#7cb6c8", GLINT = "#e8faff";
+    p.poly([[1, by - 3], [5, by - 7], [36, by - 7], [36, by - 3], [33, by]], "#a8aab2");                 /* the concrete slab */
+    p.rect(1, by - 3, 32, by, "#8a8c96");
+    /* the glass: front, and the side going back */
+    p.rect(x0 + 1, top, x1 - 1, by - 6, GL, true);
+    p.poly([[x1 + 1, top], [bx - 1, top - dep], [bx - 1, by - 6 - dep], [x1 + 1, by - 6]], GS, true);
+    /* the back post through the glass, the centre post with the phone on it */
+    p.line(bx, top - dep, bx, by - 6 - dep, svd, 1, true);
+    p.rect(13, top + 3, 17, by - 7, "#b4b8c2", true); p.line(13, top + 3, 13, by - 7, "#d0d4dc", 1, true); p.line(17, top + 3, 17, by - 7, "#8a8e98", 1, true);
+    /* the directory board, angled under the roof */
+    p.poly([[8, top + 3], [22, top + 1], [22, top + 9], [9, top + 11]], "#4a5060", true);
+    p.line(10, top + 5, 20, top + 4, "#9ab8e8", 1, true); p.line(10, top + 7, 20, top + 6, "#e8ecf4", 1, true); p.line(10, top + 9, 18, top + 8, "#6a8ac8", 1, true);
+    /* the green payphone */
+    p.rect(12, top + 25, 20, top + 37, "#4ec83a", true); p.rect(12, top + 25, 20, top + 25, "#8ef070", true); p.rect(20, top + 26, 20, top + 37, "#2e8a2a", true);
+    p.rect(14, top + 27, 19, top + 32, "#9aa0a8", true);                                                 /* its silver face */
+    p.rect(15, top + 28, 19, top + 28, "#5a606c", true);                                                 /* the coin slot */
+    p.rect(15, top + 30, 19, top + 32, "#3a3e48", true); p.dots([[15, top + 30], [17, top + 30], [19, top + 30], [15, top + 32], [17, top + 32], [19, top + 32]], "#e8ecf4");   /* the keypad */
+    p.rect(16, top + 34, 18, top + 35, "#2a2e38", true);                                                 /* the card slot */
+    p.rect(9, top + 26, 10, top + 34, "#2a9a22", true); p.rect(9, top + 25, 11, top + 26, "#1e7a1a", true); p.rect(9, top + 34, 11, top + 35, "#1e7a1a", true);   /* the handset, hung down its left side */
+    p.dots([[10, top + 36], [9, top + 37], [10, top + 38], [9, top + 39], [10, top + 40], [11, top + 41], [12, top + 41]], "#2a2e38");   /* the curly cord */
+    /* the shelf and the blue phone book */
+    p.poly([[8, top + 47], [22, top + 47], [24, top + 49], [9, top + 49]], "#c8ccd4", true);
+    p.rect(11, top + 44, 18, top + 46, "#2e5ac8", true); p.rect(11, top + 44, 18, top + 44, "#6a9af0", true); p.dot(16, top + 45, "#ffffff");
+    /* glints on the glass */
+    p.line(x0 + 2, top + 36, x0 + 6, top + 28, GLINT, 1, true); p.line(x0 + 2, top + 42, x0 + 7, top + 32, GLINT, 1, true);
+    p.line(x1 + 2, top + 20, bx - 2, top + 10, GLINT, 1, true);
+    /* the frame: thin silver posts, doubled at the front corners; rails top and bottom */
+    p.rect(x0 - 1, top, x0, by - 5, sv); p.line(x0 + 1, top, x0 + 1, by - 5, svd, 1, true);
+    p.rect(x1, top, x1 + 1, by - 5, sv); p.line(x1 - 1, top, x1 - 1, by - 5, svd, 1, true);
+    p.line(x0, by - 5, x1, by - 5, sv, 1, true); p.line(x1, by - 5, bx, by - 5 - dep, svd, 1, true);
+    p.line(x0, top + 1, x1, top + 1, svd, 1, true);
+    /* the roof: a thick orange slab */
+    p.poly([[1, top - 3], [6, top - 9], [37, top - 9], [32, top - 3]], snow ? "#f4fbff" : "#ff8a5a");       /* its top */
+    p.poly([[32, top - 3], [37, top - 9], [37, top - 4], [32, top + 2]], "#c4441e");                       /* its side */
+    p.rect(1, top - 3, 31, top + 1, "#f05a2a");                                                            /* its front */
+    p.line(2, top - 2, 30, top - 2, "#ff9a6a", 1, true);
+    if (snow) {
+      p.dots([[3, top - 3], [9, top - 3], [10, top - 2], [22, top - 3], [27, top - 3]], "#f4fbff");
+      p.speckle(x0 + 1, top + 2, x1 - 1, by - 7, "#ffffff", 0.1, 31);
+      p.poly([[1, by], [3, by - 6], [10, by - 8], [20, by - 6], [30, by - 9], [36, by - 7], [36, by]], "#f4fbff");
+    }
+    if (sunk) {
+      p.poly([[0, by], [1, by - 16], [12, by - 18], [24, by - 15], [37, by - 20], [37, by]], "#3a4a2a");
+      p.line(1, by - 16, 37, by - 20, "#6a7a3a", 1, true); p.speckle(x0, by - 32, bx, by - 18, "#5c6a3a", 0.22, 33);
+    }
+    return clear(p.finish(), [[GL, snow ? 120 : 64], [GS, snow ? 140 : 96], [GLINT, 200]]);
+  }
+  /* make the pixels painted in the given marker colours see-through (alpha 0-255) */
+  function clear(cv, list) {
+    if (!cv) return cv;
+    var g = cv.getContext("2d"), img = g.getImageData(0, 0, cv.width, cv.height), d = img.data, i, k, m = list.map(function (e) { return [hx(e[0]), e[1]]; });
+    for (i = 0; i < d.length; i += 4) for (k = 0; k < m.length; k++) if (d[i] === m[k][0][0] && d[i + 1] === m[k][0][1] && d[i + 2] === m[k][0][2]) { d[i + 3] = m[k][1]; break; }
+    g.putImageData(img, 0, 0);
+    return cv;
   }
   function streetlamp(kind) {
     var p = new Painter(30, 90), by = 86, c = "#3a3c48";

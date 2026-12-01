@@ -6,6 +6,34 @@
   "use strict";
   var D = root.DBH = root.DBH || {};
   var NEWS = [
+    { id: "b55", when: "Nov 30", title: "A smaller egg on the menu",
+      items: [
+        "The egg on the main menu is a little smaller, so it sits more naturally with your tamer and the baby Digimon."
+      ] },
+    { id: "b54", when: "Nov 30", title: "A tidier main menu",
+      items: [
+        "On a computer screen, the four modes are now banners down the left, Hatchery, Eggs and Discoveries sit down the right, and the menu buttons are in a dock at the bottom.",
+        "Your egg, your tamer and the baby Digimon now stand in the open middle, where you can see them, instead of behind the buttons."
+      ] },
+    { id: "b53", when: "Nov 30", title: "The season 1 phone booth",
+      items: [
+        "The phone booths now match the ones from Digimon Adventure: an orange roof, thin silver posts, glass you can see right through, and the green payphone on a post inside, with its directory board and a blue phone book on the shelf."
+      ] },
+    { id: "b52", when: "Nov 30", title: "Real phone booths",
+      items: [
+        "The phone booths in the biomes now look like the real ones from the beach in the anime: a glass booth with a silver frame, a white roof with the green phone sign, and a lime-green payphone inside with its phone book.",
+        "The snowed-in and sunken booths got the same new look."
+      ] },
+    { id: "b51", when: "Nov 30", title: "No more giant hologram",
+      items: [
+        "Fixed: starting a new run after an earlier one could make your tamer hologram as big as the screen, slowly shrinking back to normal. It's the right size from the start now."
+      ] },
+    { id: "b50", when: "Nov 30", title: "A bigger, brighter Hatchery",
+      items: [
+        "The Hatchery now fills the whole screen: your Digimon on the left, its care in the middle, your data and bloodline on the right.",
+        "Feed, Treat, Clean, Play, Train and Sleep are big, colourful buttons with pictures, and Hunger, Mood, Energy and Mess are easy-to-read cards.",
+        "Everything on the screen is a bit bigger and rounder. On a phone, the care buttons come right under your Digimon."
+      ] },
     { id: "b49", when: "Nov 30", title: "Release tidy-up",
       items: [
         "On phones, the run timer now sits under the minimap, and the Home and Last Stand boxes are slimmer, so nothing covers the Warp button. Your war orders are in the menu's war map.",

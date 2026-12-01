@@ -3264,6 +3264,8 @@
     var S = tamerState[key], dx, dy, d, prev, cyc;
     if (!S) S = tamerState[key] = { x: x, y: y, dist: 0, f: facing, turnT: -9, lastT: t, lastFoot: -1 };
     dx = x - S.x; dy = y - S.y; d = Math.sqrt(dx * dx + dy * dy);
+    if (t < S.lastT - 0.5) { S.turnT = -9; S.trail = []; }      /* build 51: a new run restarts the clock, so forget the old turn (it made the
+                                                                   projection huge, shrinking back as the new clock caught up) */
     if (d > 80 || t < S.lastT - 0.5) d = 0;                       /* a teleport or a new run: no stride */
     S.x = x; S.y = y; S.lastT = t;
     if (moving) S.dist += d;
@@ -3313,7 +3315,7 @@
       ctx.restore();
     }
     var flip = (!usedNew || dir === "side") && facing < 0;
-    var turn = S ? Math.max(0, 1 - ((t || 0) - S.turnT) / 0.14) : 0;               /* a quick squash on a turn */
+    var turn = S ? Math.max(0, Math.min(1, 1 - ((t || 0) - S.turnT) / 0.14)) : 0;  /* a quick squash on a turn (never more than one full squash) */
     var squashX = (flash ? 1.08 : 1) * (1 - turn * 0.22), squashY = (flash ? 0.94 : 1) * (1 + turn * 0.06);
     var lean = moving && dir === "side" ? 0.09 : 0;                                    /* leaning into the glide */
     var seed = (key ? String(key).length * 1.7 : 0) + (x * 0.013);

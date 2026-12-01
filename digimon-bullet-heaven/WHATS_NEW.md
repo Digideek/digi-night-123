@@ -2,6 +2,54 @@
 
 ## What changed
 
+**A smaller egg on the menu (build 55).** Isaac: make the egg a little smaller.
+- On the main menu the egg (and its glow) is drawn at 75% of its old size (`js/title-scene.js`, `ek`). Its hill, your tamer and the babies are unchanged. The egg-pick screen keeps the full-size egg.
+
+**A tidier main menu (build 54).** Isaac: rework the mode screen to feel more consolidated (PokéBonk's menu as the reference, not a copy). He picked mockup C, with the egg and the Digimon visible instead of hidden behind the buttons.
+- **Wide screens** (at least 1200 × 620; `css/hub.css`, the build 54 block):
+  - **PLAY panel down the left:** the four modes as banners, each with its art on the left and its name and description on the right. The SOLO OR CO-OP / ONLINE ONLY tag sits on the art.
+  - **YOUR DIGIMON down the right:** Hatchery, Eggs and Discoveries.
+  - **Menu dock at the bottom right:** DigiBank, Cabinet, Lab, Items, Digivice, Badges, Digidex, League and How to Play, in two rows.
+  - The logo and the sky chip are centred over the open middle. The profile chip and the top-right buttons are unchanged.
+- **The egg scene** (`js/title-scene.js`): on this layout, the egg on its hill, your tamer and the two babies stand in the open gap between the panels. They're still the same size and still hanging out round the egg, just a little closer so the whole group fits. It follows the menu if the window is resized.
+- **Narrower windows and phones** keep the old layout. Below 1200 px the gap is too narrow for the egg scene.
+- Every button does the same as before; only where things sit changed. The mode cards' name and description are now wrapped together (`hub-mtxt`), which changes nothing in the old layout.
+
+**The season 1 phone booth (build 53).** Isaac sent a photo of the Digimon Adventure booth; build 52's booths didn't match it.
+- **Redrawn from the photo** (`js/terrain-art.js` phonebooth):
+  - a thick orange roof slab, and thin silver posts (doubled at the front corners)
+  - glass you can really see through: it is drawn see-through (new `clear()` helper), so the ground behind shows, with a few glints
+  - inside, a grey post carrying the green payphone: silver face, coin slot, keypad, and the handset hung down its left side on a curly cord
+  - a directory board angled under the roof, and a shelf with a blue phone book
+  - a grey concrete slab underfoot
+- **Snow:** a white roof, frosted glass and a drift at the foot. **Bog:** sinking into the mud.
+- Footprint unchanged. Build 52's green-roof version is gone.
+
+**Real phone booths (build 52).** Isaac: the phone booths didn't actually look like phone booths.
+- **Redrawn** (`js/terrain-art.js` phonebooth) as the Japanese public booth from File Island's beach, seen a little from the side so it reads as a box:
+  - a silver frame and a darker side panel going back
+  - a white roof slab with a green sign and a white handset symbol
+  - clear glass with diagonal glints, and a solid kick panel at the bottom
+  - the door handle
+  - inside: the lime-green payphone (handset across the top, small screen, keypad, coin slot, curly cord) on a shelf, with a yellow phone book under it
+- **Same new look** for the snowed-in booth (snow on the roof, frost on the glass, a drift at the foot) and the one sinking into the bog.
+- Slightly bigger than before (40 × 74 instead of 32 × 66). Its footprint (what you bump into) is unchanged.
+
+**Giant hologram fix (build 51).** Isaac: after picking a biome and spawning in, his hologram was as big as the screen and slowly shrank to normal.
+- **Cause:** each hologram remembers the run-clock time of its last turn, for the quick squash when it turns (`js/sprites.js`). A new run restarts the clock at 0, but that time wasn't forgotten, so the game thought the turn was still to come. The squash math then made the hologram huge, and it shrank as the new run's clock caught up with the old turn time.
+  - It only happened when you started a run after already playing one, without reloading the page. It affected every hologram (yours, friends', rival tamers).
+- **Fix:** a new run clears the remembered turn (and the afterimage trail), and the squash can never go past one normal squash.
+- **Checked:** turning at 10 minutes into one run and then starting another measured 1,352 px tall on build 50 and 84 px (normal) on build 51.
+
+**A bigger, brighter Hatchery (build 50).** Isaac: the care buttons should be bigger and more colourful, the info bigger and bubblier, and the screen should use the full width instead of feeling cluttered.
+- **Full screen:** the Hatchery uses the whole window (up to 1900 px wide) in three rounded panels: the stand (slots, your Digimon, its progress and diet), **Care** in its own middle column, and your data, treats and bloodline.
+  - Below 1240 px wide: stand and Care side by side, data underneath. On phones: one column, with Care straight under your Digimon.
+- **Care buttons:** Feed, Treat, Clean, Play, Train and Sleep are big candy-style buttons in a 3 × 2 grid, each with its own colour and picture (🍖 🍬 🧽 ⚽ 💪 🌙, ☀️ to wake). They lift on hover and press down on click, and they grow on taller screens. Clean greys out when there's nothing to clean.
+- **Meters:** Hunger, Mood and Energy are cards with an icon, a big number and a thick rounded bar. Mess shows the droppings or "Spotless". A low meter glows red.
+- **Bigger, rounder text and panels everywhere on the screen:** personality, the message (now a speech bubble), training and treat choices (pill buttons), slots, data rows, the fed bars, treats, bloodline notes and Hall of Fame.
+- **Before it hatches,** Care shows a bobbing egg and what to do.
+- Nothing about how care works changed; only how it looks. The old care styles were replaced rather than overridden, so no duplicate CSS was left behind.
+
 **Release tidy-up (build 49).**
 - **Phones:** the home box (build 46) and the war-orders box came after the phone layout, and on a phone they pushed down over the Warp button and the run timer.
   - Now, on phones only, the timer sits under the minimap.

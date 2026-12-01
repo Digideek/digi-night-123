@@ -208,7 +208,7 @@
   var cv = null, cx = null, layer = null, lx = null, eggTmp = null, ex2 = null;
   var W = 320, H = 180, S = 4, viewW = 1280, viewH = 720;
   var t = 0, lastNow = 0, phaseIdx = 0, phaseT = 0, lastLabel = "";
-  var mode = "off";
+  var mode = "off", gapT = 0, snug = false;   /* snug: the wide main menu, where the group stands a little closer round the egg */
   var cam = { eggX: 0.3, base: 0.78, k: 2, tamer: 1 }, camTo = { eggX: 0.3, base: 0.78, k: 2, tamer: 1 };
   var mix = {};
   var stars = [], clouds = [], drops = [], meteors = [], flies = [], petals = [], sparks = [], babies = [], motes = [];
@@ -301,8 +301,19 @@
 
   /* Where the egg sits for the current screen. In egg-pick mode it lines
    * up with the DOM stage box so the arrows and name plate frame it. */
+  /* the middle of the open gap on the wide main menu (hub.css sets --hub-wide on #hub), or 0 */
+  function hubGap() {
+    var hub = $("hub"), l, r;
+    if (!hub || !global.getComputedStyle || String(getComputedStyle(hub).getPropertyValue("--hub-wide")).trim() !== "1") return 0;
+    l = $("hub-modes"); r = hub.querySelector(".hub-tiles.is-small");
+    if (!l || !r) return 0;
+    l = l.getBoundingClientRect(); r = r.getBoundingClientRect();
+    if (!(l.width > 0 && r.width > 0 && r.left > l.right)) return 0;
+    return (l.right + r.left) / 2;
+  }
   function aim(snap) {
     var p = portrait();
+    snug = false;
     var r = null, st;
     if (mode === "egg") {
       st = $("egg-stage");
@@ -315,6 +326,12 @@
       camTo.tamer = 0;
     } else if (p) {
       camTo.eggX = 0.5; camTo.base = 0.47; camTo.k = 2; camTo.tamer = 1;
+    } else if (mode === "title" && (snug = !!hubGap())) {
+      /* build 54: the wide main menu has the modes down the left and Your Digimon down the right; the egg, the
+         tamer and the babies stand in the open gap between them (the group reaches further right than left) */
+      camTo.eggX = clamp((hubGap() - 10 * S) / viewW, 0.2, 0.8);   /* snug: tamer ~60 scene px left of the egg, babies ~80 right: centre the group */
+      camTo.base = viewH < 480 ? 0.86 : 0.8;
+      camTo.k = 2; camTo.tamer = 1;
     } else {
       camTo.eggX = viewW < 900 ? 0.25 : 0.3;
       camTo.base = viewH < 480 ? 0.86 : 0.8;
@@ -634,10 +651,12 @@
 
     /* glow */
     var pulse = 0.75 + 0.25 * Math.sin(t * 2.4);
-    var gr = Math.round(15 * k * 0.9);
-    cx.fillStyle = rgb(mix.glow, (mix.glowA * 0.28 * pulse).toFixed(3)); disc(cx, ex, ey - 15 * k, gr + 8);
-    cx.fillStyle = rgb(mix.glow, (mix.glowA * 0.4 * pulse).toFixed(3)); disc(cx, ex, ey - 15 * k, gr + 3);
-    cx.fillStyle = rgb(mix.glow, (mix.glowA * 0.55 * pulse).toFixed(3)); disc(cx, ex, ey - 15 * k, gr - 2);
+    /* build 55 (Isaac): on the main menu the egg is a little smaller (its hill, the tamer and the babies stay as they are) */
+    var ek = mode === "title" ? k * 0.75 : k;
+    var gr = Math.round(15 * ek * 0.9);
+    cx.fillStyle = rgb(mix.glow, (mix.glowA * 0.28 * pulse).toFixed(3)); disc(cx, ex, ey - 15 * ek, gr + 8);
+    cx.fillStyle = rgb(mix.glow, (mix.glowA * 0.4 * pulse).toFixed(3)); disc(cx, ex, ey - 15 * ek, gr + 3);
+    cx.fillStyle = rgb(mix.glow, (mix.glowA * 0.55 * pulse).toFixed(3)); disc(cx, ex, ey - 15 * ek, gr - 2);
 
     lx.clearRect(0, 0, W, H);
     cx.fillStyle = rgb(mix.soil, 0.75);
@@ -651,7 +670,7 @@
         b = babies[i];
         var scared = mix.storm > 0.5 || mix.eclipse > 0.5;
         var wide = W >= 170;
-        var home = wide ? (b.slot ? 88 : 50) : (b.slot ? -34 : 34);
+        var home = wide ? (snug ? (b.slot ? 66 : 38) : (b.slot ? 88 : 50)) : (b.slot ? -34 : 34);
         var target = scared ? (home > 0 ? 15 * k + 8 + b.slot * 14 : -(15 * k + 8)) : home + Math.sin(t * 0.23 + i * 2) * (wide ? 14 : 5);
         b.wait -= dt;
         if (b.wait <= 0) {
@@ -667,7 +686,7 @@
 
     /* tamer keeping watch */
     if (cam.tamer > 0.5 && mode !== "egg" && D.sprites && D.sprites.drawTamer && W >= 170) {
-      gx = Math.round(ex - 15 * k - 30);
+      gx = Math.round(ex - 15 * k - (snug ? 20 : 30));
       try { D.sprites.drawTamer(lx, gx, groundY(gx) - 3, 1, t, false, false, false, "side", (D.getSelectedTamer && D.getSelectedTamer()) || "junior"); } catch (err2) {}
     }
 
@@ -696,7 +715,7 @@
       lx.save();
       lx.translate(ex, ey + 3 - Math.round(hopY));
       lx.rotate(wob);
-      lx.drawImage(eggTmp, 0, 0, 96, 96, -48 * k, -84 * k, 96 * k, 96 * k);
+      lx.drawImage(eggTmp, 0, 0, 96, 96, Math.round(-48 * ek), Math.round(-84 * ek), Math.round(96 * ek), Math.round(96 * ek));
       lx.restore();
       if (info.locked) {
         /* padlock */
@@ -753,6 +772,7 @@
     cam.k = Math.abs(cam.k - camTo.k) < 0.03 ? camTo.k : lerp(cam.k, camTo.k, ease);
     cam.tamer = camTo.tamer;
     if (mode === "egg") { aim(false); syncEggPick(); }
+    else if (mode === "title" && (gapT += dt) > 0.5) { gapT = 0; aim(false); }   /* build 54: follow the menu if it reflows */
 
     drawSky();
     drawStars();

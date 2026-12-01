@@ -39,7 +39,7 @@
     return mains().map(function (m) {
       return '<button type="button" class="btn hub-tile is-mode is-' + m.id + '" id="hub-m-' + m.id + '" data-main="' + m.id + '" style="--mc:' + MAIN_ART[m.id] + '">' +
         '<span class="hub-tag">' + esc(m.tag) + '</span><canvas class="hub-art" id="hub-art-' + m.id + '" width="260" height="200"></canvas>' +
-        '<span class="hub-ttl" data-px="' + esc(m.name.toUpperCase()) + '"></span><span class="hub-cap">' + esc(m.blurb) + '</span></button>';
+        '<span class="hub-mtxt"><span class="hub-ttl" data-px="' + esc(m.name.toUpperCase()) + '"></span><span class="hub-cap">' + esc(m.blurb) + '</span></span></button>';
     }).join("");
   }
   /* a mode picked from the menu: Survival keeps whichever of its rules you last played; Versus is hosted */
