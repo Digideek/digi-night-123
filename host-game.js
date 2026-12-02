@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-/* Digi Night — home server for online play.
+/* Slime Time — home server for online play.
  *
  *   node host-game.js            serve the game + rooms on port 8080
  *   node host-game.js --tunnel   also start a Cloudflare quick tunnel (if
@@ -33,7 +33,7 @@ function opt(name, dflt) {
   return dflt;
 }
 
-var ROOT = path.resolve(process.env.GAME_ROOT || path.join(__dirname, "digimon-bullet-heaven"));
+var ROOT = path.resolve(process.env.GAME_ROOT || path.join(__dirname, "slime-time"));
 /* A web host hands the port over in PORT; at home it is 8080 unless you say otherwise. */
 var HOSTED = !!(process.env.PORT || process.env.RAILWAY_ENVIRONMENT || process.env.RENDER);
 var PORT = parseInt(opt("port", process.env.GAME_PORT || process.env.PORT || "8080"), 10) || 8080;
@@ -45,6 +45,10 @@ var publicFrom = publicUrl ? "option" : "";
 var accounts = require("./accounts-server.js");
 var boards = require("./boards-server.js");   /* leaderboards, the weekly map, faction seasons */
 boards.use(accounts);
+/* The hat shop (shop-server.js): real money, through Stripe. Sells only once STRIPE_SECRET_KEY and
+ * STRIPE_WEBHOOK_SECRET are set on the host; until then it shows the hats and takes no money. */
+var shop = require("./shop-server.js");
+shop.use(accounts);
 var ACCOUNTS = process.env.ACCOUNTS === "0" ? false : (HOSTED || process.env.ACCOUNTS === "1" || flag("accounts"));
 var MAX_ROOMS = 40, MAX_MEMBERS = 6, MAX_MSG = 512 * 1024, GRACE_MS = 90 * 1000;
 
@@ -150,7 +154,7 @@ function lanAddresses() {
 function info() {
   var n = 0, k;
   for (k in rooms) n += 1;
-  return { game: "digimon-bullet-heaven", online: true, download: !!downloadTarget(), port: PORT, lan: lanAddresses(), publicUrl: publicUrl || "", publicFrom: publicFrom, rooms: n, accounts: !!ACCOUNTS, boards: !!ACCOUNTS, accountsKept: !!(ACCOUNTS && accounts.persistent) };
+  return { game: "slime-time", online: true, download: !!downloadTarget(), port: PORT, lan: lanAddresses(), publicUrl: publicUrl || "", publicFrom: publicFrom, rooms: n, accounts: !!ACCOUNTS, boards: !!ACCOUNTS, accountsKept: !!(ACCOUNTS && accounts.persistent) };
 }
 
 /* 17z33: where the desktop app's installer is, if anywhere */
@@ -182,6 +186,7 @@ var server = http.createServer(function (req, res) {
   /* 17z33: bug reports from players (bugs-server.js) */
   if ((rel.indexOf("api/bug") === 0 || rel === "bugs") && bugs.handle(req, res, rel, (req.url || "").split("?")[1] || "")) return;
   if (ACCOUNTS && rel.indexOf("api/account/") === 0 && accounts.handle(req, res, rel)) return;
+  if (ACCOUNTS && rel.indexOf("api/shop/") === 0 && shop.handle(req, res, rel)) return;        /* the hat shop (shop-server.js) */
   if (ACCOUNTS && rel.indexOf("api/board/") === 0 && boards.handle(req, res, rel)) return;
   if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "Method not allowed");
   if (rel === "api/info") {
@@ -192,7 +197,7 @@ var server = http.createServer(function (req, res) {
    * installer in downloads/ beside this file */
   if (rel === "download") {
     var dt = downloadTarget();
-    if (!dt) return send(res, 404, "The Digi Night app isn't available for download on this server yet.", { "Content-Type": "text/plain; charset=utf-8" });
+    if (!dt) return send(res, 404, "The Slime Time app isn't available for download on this server yet.", { "Content-Type": "text/plain; charset=utf-8" });
     if (dt.url) return send(res, 302, "", { "Location": dt.url, "Cache-Control": "no-store" });
     return sendDownload(req, res, dt.file);
   }
@@ -406,7 +411,7 @@ function attach(conn) {
         if (n >= MAX_MEMBERS) return conn.send({ t: "error", why: "That game is full (6 players)." });
         room.seq += 1;
         id = "g" + room.seq;
-        room.members[id] = { conn: conn, name: cleanName(msg.name, "Tamer " + (room.seq + 1)), token: token, gone: 0 };
+        room.members[id] = { conn: conn, name: cleanName(msg.name, "Keeper " + (room.seq + 1)), token: token, gone: 0 };
       }
       conn.room = room; conn.id = id;
       conn.send({ t: "joined", code: room.code, you: id, host: room.hostId, back: !!back, players: roster(room) });
@@ -556,11 +561,12 @@ server.on("error", function (e) {
 server.on("listening", function () {
   var lan = lanAddresses();
   if (ACCOUNTS) console.log(accounts.persistent ? "Accounts are kept in " + accounts.dir : "WARNING: accounts are on but there is no Volume (RAILWAY_VOLUME_MOUNT_PATH / DATA_DIR). They are kept in " + accounts.dir + " and will be wiped by the next deploy.");
+  if (ACCOUNTS) console.log(shop.live() ? "The hat shop is OPEN: real payments through Stripe." : "The hat shop is closed (no STRIPE_SECRET_KEY / STRIPE_WEBHOOK_SECRET): it shows the hats and takes no money.");
   if (HOSTED) {
-    console.log("Digi Night is up on port " + PORT + (publicUrl ? "  ->  " + publicUrl : "") + ". Open the address your host gave this service.");
+    console.log("Slime Time is up on port " + PORT + (publicUrl ? "  ->  " + publicUrl : "") + ". Open the address your host gave this service.");
     return;
   }
-  console.log("\n  Digi Night — home server");
+  console.log("\n  Slime Time — home server");
   console.log("  -----------------------------------");
   console.log("  You (this computer):   http://localhost:" + PORT);
   if (lan.length) console.log("  Same Wi-Fi / network:  " + lan.join("   "));
@@ -573,7 +579,7 @@ server.on("listening", function () {
   if (!flag("no-open")) openBrowser("http://localhost:" + PORT);
 });
 if (!fs.existsSync(path.join(ROOT, "index.html"))) {
-  console.error("Game files not found at " + ROOT + "\nKeep host-game.js next to the digimon-bullet-heaven folder.");
+  console.error("Game files not found at " + ROOT + "\nKeep host-game.js next to the slime-time folder.");
   process.exit(1);
 }
 server.listen(PORT, HOST);

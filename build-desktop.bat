@@ -1,7 +1,7 @@
 @echo off
-rem Digi Night: builds the Windows app (Digi-Night-Setup.exe). Needs Node.js (https://nodejs.org) and the internet.
+rem Slime Time: builds the Windows app (Slime-Time-Setup.exe). Needs Node.js (https://nodejs.org) and the internet.
 rem The first time it asks for your game's web address (your Railway address) and remembers it.
-title Digi Night - build the Windows app
+title Slime Time - build the Windows app
 cd /d "%~dp0desktop-app"
 where node >nul 2>nul
 if errorlevel 1 (
@@ -21,13 +21,13 @@ echo Installing the build tools (the first time takes a few minutes)...
 call npm install
 if errorlevel 1 ( echo npm install failed. & pause & exit /b 1 )
 echo.
-echo Building Digi-Night-Setup.exe...
+echo Building Slime-Time-Setup.exe...
 call npx electron-builder --win nsis --x64
 if errorlevel 1 ( echo The build failed. & pause & exit /b 1 )
 if not exist "..\downloads" mkdir "..\downloads"
-copy /y "dist\Digi-Night-Setup.exe" "..\downloads\Digi-Night-Setup.exe" >nul
+copy /y "dist\Slime-Time-Setup.exe" "..\downloads\Slime-Time-Setup.exe" >nul
 echo.
-echo Done: desktop-app\dist\Digi-Night-Setup.exe  (a copy is in downloads\ for start-online.bat to serve)
+echo Done: desktop-app\dist\Slime-Time-Setup.exe  (a copy is in downloads\ for start-online.bat to serve)
 echo To offer it on your Railway site, see desktop-app\README.md
 explorer dist
 pause

@@ -1,4 +1,4 @@
-# Putting Digi Night on the web (always on, about $5 a month)
+# Putting Slime Time on the web (always on, about $5 a month)
 
 This puts the game at a web address that is always up. You and your friends open the
 link in any browser; nobody runs anything at home. The zip is already set up for it.
@@ -13,7 +13,7 @@ You do this once. It takes about 20 minutes.
 1. **Make a GitHub account** at https://github.com (free). GitHub holds the files; Railway reads them from there.
 2. **Install GitHub Desktop** from https://desktop.github.com and sign in with that account.
 3. **Unzip** the game somewhere it can stay, for example `Documents\digi-night`. You should see
-   `host-game.js`, `package.json` and the `digimon-bullet-heaven` folder side by side.
+   `host-game.js`, `package.json` and the `slime-time` folder side by side.
 4. In GitHub Desktop: **File > Add local repository**, pick that folder, and when it says it is not a
    repository yet, click **create a repository**. Leave the settings as they are and click **Create repository**.
 5. Click **Publish repository**. Keep **"Keep this code private" ticked**. Click **Publish**.
@@ -26,7 +26,7 @@ You do this once. It takes about 20 minutes.
 9. **Open that address.** That is your game. Bookmark it and send it to friends.
 
 **Playing together:** on the site choose **Online > Host a game**; the lobby gives an invite link that
-already uses the web address. Friends open it, pick a tamer and egg, and join.
+already uses the web address. Friends open it, pick a keeper and egg, and join.
 
 **Updating the game later:** unzip the new build over the same folder (replace everything), open
 GitHub Desktop, type a few words in the Summary box, click **Commit to main**, then **Push origin**.
@@ -59,7 +59,7 @@ Things to know:
 
 - **Saves:** on the web address they belong to the account (see above). Opened from your own computer
   without accounts, they live in that browser as before.
-- **Keep the repository private.** The game is an unofficial fan project using Digimon art; share the
+- **Keep the repository private.** The game is an unofficial fan project using slime art; share the
   link with friends rather than publishing the files.
 - Anyone who has the link can play. The host does not turn off when you close your browser.
 - To stop paying: delete the project in Railway, or cancel the plan.
@@ -85,9 +85,9 @@ window open while you play.
 
 ## 2. Make a room
 
-In the game: **Host Online** → pick your tamer and egg → the lobby shows a
+In the game: **Host Online** → pick your keeper and egg → the lobby shows a
 room code and an **invite link**. Copy it and send it. Friends who open it type
-a name, pick a tamer and egg, and land in your lobby. Press **Start Game** when
+a name, pick a keeper and egg, and land in your lobby. Press **Start Game** when
 you like; anyone who arrives later drops into the running game.
 
 ## 3. Friends outside your home
@@ -112,15 +112,15 @@ lobby (or start with `node host-game.js --public http://YOUR-PUBLIC-IP:8080`).
 
 ## How online play works
 
-- Up to 6 players. Everyone has their own tamer, egg and partner.
-- XP gems count for every tamer. More tamers means more enemies.
+- Up to 6 players. Everyone has their own keeper, egg and partner.
+- XP gems count for every keeper. More keepers means more enemies.
 - The fight does not stop for level-ups or the pause menu. You are safe from
   damage while you pick an upgrade.
-- The Digi Farm is a shared break: the fight stops, everyone tends their own
-  farm on their own screen, and it resumes when everyone is back.
-- Tamers cannot be hurt. Your partner is what the enemies go for. A partner
+- The Slime Ranch is a shared break: the fight stops, everyone tends their own
+  ranch on their own screen, and it resumes when everyone is back.
+- Keepers cannot be hurt. Your partner is what the enemies go for. A partner
   at 0 HP is down, not out: a teammate stands next to it and holds E (or the
-  Revive button) for 3 seconds. Downed partners also get back up after a farm
+  Revive button) for 3 seconds. Downed partners also get back up after a ranch
   visit. The run ends when every partner is down.
 - If a friend's connection drops or they reload, their partner waits about a
   minute; opening the invite link again puts them back in.
@@ -128,7 +128,7 @@ lobby (or start with `node host-game.js --public http://YOUR-PUBLIC-IP:8080`).
   partner still standing goes into the ring. Players whose partner is down bet on
   the winner, and one of them is picked at random to be revived into the
   fight (and stands back up in the field afterwards). Winnings go into each
-  player's own DigiBits.
+  player's own Goo Coins.
 - The host's browser tab runs the game. If the host closes it, the game ends.
 
 Options: `--port 8081`, `--public <address>`, `--tunnel`, `--no-open`.
@@ -144,4 +144,18 @@ Players can press **Report a bug** in the game: on the pause screen, the game-ov
 
 ## The Windows app (optional)
 
-Players can get Digi Night as a Windows app that uses their graphics card by itself, from the **Download app** button on the main screen. To build it and offer it, see `desktop-app/README.md` (short version: run `build-desktop.bat`, put `Digi-Night-Setup.exe` in a GitHub release, set `DOWNLOAD_URL` in Railway).
+Players can get Slime Time as a Windows app that uses their graphics card by itself, from the **Download app** button on the main screen. To build it and offer it, see `desktop-app/README.md` (short version: run `build-desktop.bat`, put `Slime-Time-Setup.exe` in a GitHub release, set `DOWNLOAD_URL` in Railway).
+
+
+## The hat shop (real money)
+
+The shop on the front screen sells hats through **Stripe**. It is built in, but it takes no money until you switch it on.
+
+1. Make a Stripe account (stripe.com) and finish its sign-up (your bank details, tax details).
+2. In Stripe: Developers, API keys. Copy the **Secret key** (`sk_live_...`). For a dry run use test mode's `sk_test_...` and Stripe's test cards.
+3. In Stripe: Developers, Webhooks, Add endpoint. URL: `https://<your game's address>/api/shop/webhook`. Events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded`. Copy its **Signing secret** (`whsec_...`).
+4. On Railway, in the service's Variables, set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` to those two, and redeploy. The log says "The hat shop is OPEN".
+5. The accounts Volume must be attached: what a player owns is kept in their account file. Without a Volume a redeploy wipes it.
+
+Prices are in `slime-time/js/hat-shop-data.js` (US cents). Refund from the Stripe dashboard; the hat is taken back when Stripe reports it.
+Players must be signed in to buy. Card details never touch this server: the buyer pays on Stripe's own page.

@@ -1,4 +1,4 @@
-/* Digi Night — leaderboards, the weekly map and faction seasons (Nov 20).
+/* Slime Time — leaderboards, the weekly map and faction seasons (Nov 20).
  * Lives beside accounts-server.js and needs an account: a run counts for the
  * boards only when a signed-in player sends it in.
  *
@@ -6,11 +6,11 @@
  *        rec is the end-of-run record (js/net/modes-sim.js _runRecord).
  *   POST /api/board/get     { token? }            -> { ok, week, boards, season, me }
  *   POST /api/board/back    { token, faction }    -> { ok, backing }   (once a week)
- *   POST /api/board/claim   { token }             -> { ok, bits, why } (last week's season reward)
+ *   POST /api/board/claim   { token }             -> { ok, drops, why } (last week's season reward)
  *
  * The boards (top BOARD_N each):
  *   level    highest job level reached in a run
- *   mega     fastest time to a Mega (seconds, lower is better)
+ *   emperor     fastest time to an Emperor (seconds, lower is better)
  *   time     longest run
  *   lords    most lords beaten in a run
  *   pvp      most PvP wins (all time, added up)
@@ -27,7 +27,7 @@
  * send in that week adds the land that biome had conquered by the end of it,
  * plus SEASON.pvp for each PvP win, to the biome's season total. When the
  * week turns, everyone who backed the winning biome can claim SEASON.reward
- * DigiBits once; backers of the rest get SEASON.thanks.
+ * Goo Coins once; backers of the rest get SEASON.thanks.
  *
  * Kept in one file, boards.json, next to the accounts (a Railway Volume).
  * Scores are checked against the run's own numbers (modes-sim.js score) and
@@ -38,7 +38,7 @@
 var fs = require("fs");
 var path = require("path");
 var crypto = require("crypto");
-var modes = require("./digimon-bullet-heaven/js/net/modes-sim.js");
+var modes = require("./slime-time/js/net/modes-sim.js");
 
 var VOLUME = process.env.DATA_DIR || process.env.RAILWAY_VOLUME_MOUNT_PATH || "";
 var FILE = path.join(VOLUME || path.join(__dirname, "data"), "boards.json");
@@ -47,7 +47,7 @@ var SEASON = { pvp: 3, reward: 600, thanks: 120 };
 var FACTIONS = ["plains", "forest", "desert", "snow", "swamp", "volcano", "circuit", "glitch"];   /* js/biomes.js DEFS */
 var BOARDS = {
   level:  { field: "level", low: false, label: "Highest level" },
-  mega:   { field: "megaAt", low: true, label: "Fastest Mega" },
+  emperor:   { field: "emperorAt", low: true, label: "Fastest Emperor" },
   time:   { field: "time", low: false, label: "Longest survival" },
   lords:  { field: "lords", low: false, label: "Most lords" },
   pvp:    { field: "pvpTotal", low: false, label: "PvP wins" },
@@ -59,6 +59,7 @@ var BOARDS = {
 };
 var SURVIVAL = ["open", "survival", "ranked", "weekly"];
 var db = null, accounts = null, lastSubmit = {};
+var ERA = 2;
 
 function load() {
   if (db) return db;
@@ -66,6 +67,8 @@ function load() {
   if (!db || typeof db !== "object") db = {};
   db.players = db.players || {};
   db.seasons = db.seasons || {};
+  /* the fresh start: records from before the game became Slime Time are dropped, once */
+  if (db.era !== ERA) db = { players: {}, seasons: {}, era: ERA };
   return db;
 }
 function persist() {
@@ -90,7 +93,7 @@ function cleanRec(r) {
     lords: num(r.lords, 0, 60),
     bosses: num(r.bosses, 0, 2000),
     pvp: num(r.pvp, 0, 500),
-    megaAt: r.megaAt ? num(r.megaAt, 1, 12 * 3600) : null,
+    emperorAt: r.emperorAt ? num(r.emperorAt, 1, 12 * 3600) : null,
     respawns: num(r.respawns, 0, 999),
     faction: FACTIONS.indexOf(r.faction) >= 0 ? r.faction : null,
     landBy: {},
@@ -106,7 +109,7 @@ function cleanRec(r) {
   /* what a run can plausibly reach in its time */
   var mins = out.time / 60;
   if (out.kills > 40 + mins * 120) return null;
-  if (out.megaAt && out.megaAt > out.time + 5) return null;
+  if (out.emperorAt && out.emperorAt > out.time + 5) return null;
   if (out.lords > 2 + mins / 6) return null;
   if (out.nights > 1 + out.time / 150) return null;                         /* a Night Siege day is 182 s */
   if (out.storyDone && out.time < 120) return null;
@@ -117,7 +120,7 @@ function cleanRec(r) {
 }
 function entry(key, name) {
   var d = load(), e = d.players[key];
-  if (!e) e = d.players[key] = { name: name, level: 0, megaAt: null, time: 0, lords: 0, pvpTotal: 0, ranked: 0, weeks: {}, backs: {}, claimed: {}, runs: 0 };
+  if (!e) e = d.players[key] = { name: name, level: 0, emperorAt: null, time: 0, lords: 0, pvpTotal: 0, ranked: 0, weeks: {}, backs: {}, claimed: {}, runs: 0 };
   e.name = name;
   e.storyTime = e.storyTime || null; e.nights = e.nights || 0; e.vsWins = e.vsWins || 0; e.duelWins = e.duelWins || 0; e.duelLosses = e.duelLosses || 0; e.tags = e.tags || {};
   e.weeks = e.weeks || {}; e.backs = e.backs || {}; e.claimed = e.claimed || {};
@@ -164,7 +167,7 @@ var HANDLERS = {
     var surv = SURVIVAL.indexOf(r.mode) >= 0;
     if (surv) {
       if (r.level > e.level) { e.level = r.level; placed.level = 1; }
-      if (r.megaAt && better(BOARDS.mega, r.megaAt, e.megaAt)) { e.megaAt = r.megaAt; placed.mega = 1; }
+      if (r.emperorAt && better(BOARDS.emperor, r.emperorAt, e.emperorAt)) { e.emperorAt = r.emperorAt; placed.emperor = 1; }
       if (r.time > e.time) { e.time = r.time; placed.time = 1; }
       if (r.lords > e.lords) { e.lords = r.lords; placed.lords = 1; }
       if (r.pvp) { e.pvpTotal += r.pvp; placed.pvp = 1; }
@@ -192,7 +195,7 @@ var HANDLERS = {
     for (id in BOARDS) boards[id] = { label: BOARDS[id].label, low: BOARDS[id].low, list: strip(top(id, week)) };
     if (acc) {
       e = load().players[acc.key];
-      me = { name: acc.name, bests: e ? { level: e.level, megaAt: e.megaAt, time: e.time, lords: e.lords, pvp: e.pvpTotal, ranked: e.ranked, weekly: (e.weeks[week] && e.weeks[week].weekly) || 0, runs: e.runs,
+      me = { name: acc.name, bests: e ? { level: e.level, emperorAt: e.emperorAt, time: e.time, lords: e.lords, pvp: e.pvpTotal, ranked: e.ranked, weekly: (e.weeks[week] && e.weeks[week].weekly) || 0, runs: e.runs,
         story: e.storyTime || null, nights: e.nights || 0, vsWins: e.vsWins || 0, duelWins: e.duelWins || 0, duelLosses: e.duelLosses || 0 } : null,
         backing: e ? e.backs[week] || null : null, places: {} };
       for (id in BOARDS) me.places[id] = placeOf(id, acc.key, week);

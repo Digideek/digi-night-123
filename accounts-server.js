@@ -1,4 +1,4 @@
-/* Digi Night — player accounts for the room server (host-game.js).
+/* Slime Time — player accounts for the room server (host-game.js).
  *
  * A username and a password, and the player's save kept on the server so it
  * follows them to any computer. No outside packages.
@@ -62,6 +62,12 @@ function byToken(token) {
   return acc;
 }
 function store(acc) { var th = acc._th; delete acc._th; writeJson(path.join(DIR, acc.key + ".json"), acc); acc._th = th; }
+/* the fresh start: a stored save from before the game became Slime Time (it lacks the mark) is deleted, not sent */
+function readSave(acc) {
+  var f = path.join(DIR, acc.key + ".save.json"), s = readJson(f);
+  if (s && s.dbh_era !== "2") { try { fs.unlinkSync(f); } catch (e) {} return null; }
+  return s;
+}
 function saveOk(s) {
   var k;
   if (s == null) return true;
@@ -106,7 +112,7 @@ var HANDLERS = {
     if (!acc || !passOk(acc, b.pass)) return [401, { reason: "Wrong username or password." }];
     token = newToken(acc); store(acc);
     if (tries[ip]) tries[ip].n = 0;
-    return [200, { ok: true, name: acc.name, token: token, rev: acc.rev || 0, save: readJson(path.join(DIR, acc.key + ".save.json")) }];
+    return [200, { ok: true, name: acc.name, token: token, rev: acc.rev || 0, save: readSave(acc) }];
   },
   me: function (b) {
     var acc = byToken(b.token);
@@ -116,7 +122,7 @@ var HANDLERS = {
   load: function (b) {
     var acc = byToken(b.token);
     if (!acc) return [401, { reason: "signed-out" }];
-    return [200, { ok: true, rev: acc.rev || 0, save: readJson(path.join(DIR, acc.key + ".save.json")) }];
+    return [200, { ok: true, rev: acc.rev || 0, save: readSave(acc) }];
   },
   save: function (b) {
     var acc = byToken(b.token);
@@ -124,7 +130,7 @@ var HANDLERS = {
     if (!saveOk(b.save) || !b.save) return [400, { reason: "That save could not be read." }];
     if ((b.rev | 0) !== (acc.rev || 0)) return [409, { reason: "stale", rev: acc.rev || 0 }];
     /* nothing changed: the count stays where it is, so other devices are not put out of date for nothing */
-    if (same(b.save, readJson(path.join(DIR, acc.key + ".save.json")))) return [200, { ok: true, rev: acc.rev || 0 }];
+    if (same(b.save, readSave(acc))) return [200, { ok: true, rev: acc.rev || 0 }];
     writeJson(path.join(DIR, acc.key + ".save.json"), b.save);
     acc.rev = (acc.rev || 0) + 1; acc.sessions[acc._th] = Date.now(); acc.savedAt = Date.now();
     store(acc);

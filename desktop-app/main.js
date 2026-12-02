@@ -1,4 +1,4 @@
-/* Digi Night desktop app (17z33, Isaac: "make it downloadable ... so it uses the graphics card on other people's
+/* Slime Time desktop app (17z33, Isaac: "make it downloadable ... so it uses the graphics card on other people's
  * computers instead of the poor one").
  *
  * The app is a window onto the live game (config.json "url": your Railway address), so it's always the newest
@@ -43,11 +43,11 @@ let win = null;
 function createWindow() {
   win = new BrowserWindow({
     width: 1366, height: 820, minWidth: 900, minHeight: 560, backgroundColor: "#05060e", show: false,
-    title: "Digi Night", icon: path.join(__dirname, "build", "icon.png"), autoHideMenuBar: true,
+    title: "Slime Time", icon: path.join(__dirname, "build", "icon.png"), autoHideMenuBar: true,
     webPreferences: { preload: path.join(__dirname, "preload.js"), contextIsolation: true, nodeIntegration: false, backgroundThrottling: false }
   });
   Menu.setApplicationMenu(null);
-  win.webContents.setUserAgent(win.webContents.getUserAgent() + " DigiNightDesktop/" + app.getVersion());
+  win.webContents.setUserAgent(win.webContents.getUserAgent() + " SlimeTimeDesktop/" + app.getVersion());
   win.once("ready-to-show", () => win.show());
   /* links that leave the game (GitHub, settings pages, anything else) open outside */
   const own = (u) => { try { return GAME_URL && new URL(u).origin === new URL(GAME_URL).origin; } catch (e) { return false; } };

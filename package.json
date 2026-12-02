@@ -1,8 +1,8 @@
 {
-  "name": "digi-night",
-  "version": "2026.11.30",
+  "name": "slime-time",
+  "version": "2026.12.01",
   "private": true,
-  "description": "Digi Night: the game's files and its room server for online play.",
+  "description": "Slime Time: the game's files and its room server for online play.",
   "scripts": {
     "start": "node host-game.js --no-open"
   },

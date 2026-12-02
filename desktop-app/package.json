@@ -1,8 +1,8 @@
 {
-  "name": "digi-night-desktop",
-  "productName": "Digi Night",
+  "name": "slime-time-desktop",
+  "productName": "Slime Time",
   "version": "1.0.0",
-  "description": "Digi Night as a Windows app: the online game in its own window, on your graphics card.",
+  "description": "Slime Time as a Windows app: the online game in its own window, on your graphics card.",
   "main": "main.js",
   "private": true,
   "scripts": {
@@ -14,12 +14,12 @@
     "electron-builder": "latest"
   },
   "build": {
-    "appId": "com.diginight.app",
-    "productName": "Digi Night",
-    "artifactName": "Digi-Night-Setup.${ext}",
+    "appId": "com.slimetime.app",
+    "productName": "Slime Time",
+    "artifactName": "Slime-Time-Setup.${ext}",
     "directories": { "output": "dist", "buildResources": "build" },
     "files": ["main.js", "preload.js", "offline.html", "config.json", "build/icon.png"],
     "win": { "target": "nsis", "icon": "build/icon.png" },
-    "nsis": { "oneClick": true, "perMachine": false, "createDesktopShortcut": true, "createStartMenuShortcut": true, "shortcutName": "Digi Night" }
+    "nsis": { "oneClick": true, "perMachine": false, "createDesktopShortcut": true, "createStartMenuShortcut": true, "shortcutName": "Slime Time" }
   }
 }

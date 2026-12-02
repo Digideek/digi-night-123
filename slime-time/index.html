@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#0b121c">
+  <!-- 17z33: installable on phones (js/phone.js) -->
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="assets/app/apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Slime Time">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='7' fill='%23f0a030'/%3E%3Ccircle cx='10' cy='7' r='1.2' fill='%231a3a20'/%3E%3C/svg%3E">
+  <title>Slime Time</title>
+  <link rel="stylesheet" href="css/style.css">
+  <link rel="stylesheet" href="css/title.css">
+  <link rel="stylesheet" href="css/hub.css">
+  <link rel="stylesheet" href="css/touch.css">
+  <link rel="stylesheet" href="css/phone.css">
+</head>
+<body>
+  <div id="app">
+    <canvas id="game"></canvas>
+    <canvas id="title-scene" aria-hidden="true"></canvas>
+    <div id="webgl-unsupported" hidden role="alert">
+      <div class="webgl-msg">
+        <h1>WebGL is required</h1>
+        <p>This game draws the world with WebGL. Your browser did not provide a WebGL context, so the mission, ranch, and brawl views cannot start. Try a current desktop or mobile browser with hardware acceleration enabled. There is no Canvas 2D fallback for the main view.</p>
+        <p id="webgl-unsupported-reason"></p>
+      </div>
+    </div>
+    <div id="webgl-restore" hidden>Restoring graphics…</div>
+    <div id="vignette"></div>
+    <div id="secret-veil" aria-hidden="true"></div>
+
+    <div id="hud">
+      <div class="hud-top">
+        <div class="hud-left">
+          <div class="bars">
+            <div class="bar-row" id="bar-row-keeper" hidden style="display:none"><span class="bar-label" data-ico="hp" id="bar-label-keeper">You</span><div class="bar bar-keeper is-vital" id="bar-keeper"><i></i><span class="bar-num" id="bar-num-keeper">0/0</span></div></div>
+            <div class="bar-row" id="bar-row-hp" hidden style="display:none"><span class="bar-label" data-ico="hp" id="bar-label-hp">Pal</span><div class="bar bar-hp is-vital" id="bar-hp"><i></i><span class="bar-num" id="bar-num-hp">0/0</span></div></div>
+            <div class="bar-row"><span class="bar-label" data-ico="xp" id="bar-label-xp">XP</span><div class="bar bar-xp" id="bar-xp"><i></i></div></div>
+            <div class="bar-row"><span class="bar-label" data-ico="food" id="bar-label-food">Eat</span><div class="bar bar-full" id="bar-full"><i></i></div></div>
+            <div class="bar-row"><span class="bar-label" data-ico="joy" id="bar-label-joy">Joy</span><div class="bar bar-happy" id="bar-happy"><i></i></div></div>
+          </div>
+          <div class="carry-row" id="carry-row"></div>
+          <button type="button" id="skills-chip" hidden aria-label="Skill tree (K)"><span id="skills-chip-text">Job Lv 1</span><b id="skills-chip-badge" hidden></b></button>
+          <button type="button" id="stats-chip" hidden aria-label="Keeper stats (T)"><span id="stats-chip-text">Keeper Lv 1</span><b id="stats-chip-badge" hidden></b></button>
+          <button type="button" id="burst-chip" hidden title="Warp burst, or an Emperor's ultimate (R)"><span id="burst-chip-text">Warp 0%</span></button>
+          <div id="ally-chip" hidden></div>
+          <div class="evo-strip" id="evo-strip"></div>
+          <div class="mood-strip" id="mood-strip"></div>
+        </div>
+        <div class="hud-right">
+          <div class="hud-buttons">
+            <button type="button" id="btn-capture" data-glyph-title="capture" data-glyph-label="Recruit" title="Recruit (E)" hidden>Recruit</button>
+            <span class="hud-snd">
+              <button type="button" id="btn-music" title="Music is on">♫</button>
+              <button type="button" id="btn-mute" title="Sound is on">♪</button>
+            </span>
+            <button type="button" id="btn-pause" data-glyph-title="pause" data-glyph-label="Pause" title="Pause">❚❚</button>
+          </div>
+          <div class="minimap-wrap" id="minimap-wrap">
+            <canvas id="minimap" width="168" height="168" aria-label="Minimap"></canvas>
+          </div>
+          <div class="chip chip-season" id="hud-season" data-season="spring"><b id="hud-season-year">Year 1</b> · <span id="hud-season-name">Spring</span><i id="hud-season-bar"></i></div>
+          <div class="trust-box" id="hud-trust" hidden></div>
+          <div class="side-box" id="hud-side" hidden title="Your side in the turf war. Click (or M) for the war map; Pause > Your side to change"></div>
+          <div class="chip chip-bits" id="hud-bits">0 Drops</div>
+          <div class="chip" id="hud-timer">00:00</div>
+          <button type="button" class="chip chip-farm" id="hud-farm" hidden title="The way to the nearest ranch gate. Walk up to it and press E.">Ranch gate</button>
+          <button type="button" class="chip chip-emote" id="hud-emote" hidden title="Emotes and pings: tap C to point, hold C for the wheel (controller: hold View)">Emote [C]</button>
+          <button type="button" class="chip chip-pvp" id="hud-pvp" hidden title="PvP flag (V): when two keepers both have it up, their partners fight. Lowering it takes 10 seconds.">PvP off [V]</button>
+          <div class="chip" id="hud-weather" hidden></div>
+          <div class="chip" id="hud-level" hidden style="display:none">Lv 1</div>
+          <div class="chip" id="hud-kills">0 KOs</div>
+          <div class="chip" id="hud-capture">Capture 0 KOs: Seedling 0/15</div>
+          <div class="chip" id="hud-form">Plub</div>
+        </div>
+      </div>
+      <div class="hud-bottom">
+       <div class="hud-bottom-left">
+        <div class="bag-row" id="bag-row"></div>
+        <div id="prompt-bar" hidden data-source="keyboard">
+          <span data-glyph="move" data-glyph-label="Move"></span>
+          <span data-glyph="aim" data-glyph-label="Aim"></span>
+          <span data-glyph="interact" data-glyph-label="Interact / ranch gate"></span>
+          <span data-glyph="send" data-glyph-label="Send partner"></span>
+          <span data-glyph="burst" data-glyph-label="Warp"></span>
+          <span data-glyph="inv" data-glyph-label="Bag"></span>
+          <span data-glyph="pause" data-glyph-label="Pause"></span>
+        </div>
+       </div>
+      </div>
+    </div>
+
+    <div id="desperation-banner">Desperation</div>
+    <div id="capture-toast"></div>
+
+    <div id="revive-prompt" hidden>
+      <div class="revive-label" id="revive-label">Hold to revive</div>
+      <div class="revive-bar"><i id="revive-bar-fill"></i></div>
+    </div>
+    <button type="button" id="btn-revive" hidden>Hold to Revive</button>
+    <div id="skills-panel" hidden>
+      <div class="stats-head"><b id="skills-title">Skills</b><button type="button" id="skills-close" aria-label="Close">&times;</button></div>
+      <div class="stats-points" id="skills-points">Skill points: 0</div>
+      <div id="skills-rows"></div>
+      <div class="stats-foot">Each job level gives one skill point and three cards. Take a card to learn or raise that skill, or skip and put the point into something you already know. A bigger move needs the smaller one of its kind at Lv 7. Only equipped moves fire: 2 as a Sprout or Squire, 3 as a Knight, 4 from Baron (+1 with the Lab's Move Slot). Swap them with Equip and Unequip.</div>
+    </div>
+    <div id="stats-panel" hidden>
+      <div class="stats-head"><b id="stats-title">Keeper Lv 1</b><button type="button" id="stats-close" aria-label="Close">&times;</button></div>
+      <div class="stats-xp"><i id="stats-xp-fill"></i></div>
+      <div class="stats-points" id="stats-points">0 points to spend</div>
+      <div class="stats-dv" id="stats-dv"></div>
+      <div id="stats-rows"></div>
+      <div class="stats-foot">Base level is your own: it gives status points. Job level is your slime: it gives moves. The green + is free bonus: from levelling up, morphing and ranch training (every 10 Offense gives STR and DEX, Intelligence gives INT and LUK, Agility gives AGI, Bond gives VIT). Each station also does its own small thing: the punching bag makes physical moves stronger, the chalkboard special moves, the track makes your partner faster, and playing adds a little health, luck and happiness. A stat costs more the higher it is. Everything resets when the run ends. T to close.</div>
+    </div>
+    <div id="evo-offer" hidden>
+      <div class="evo-offer-title" id="evo-offer-title">Ready to morph!</div>
+      <div class="evo-offer-sub" id="evo-offer-sub"></div>
+      <div class="evo-offer-row">
+        <button type="button" id="btn-evo-yes"><kbd>Y</kbd> Morph</button>
+        <button type="button" id="btn-evo-no"><kbd>N</kbd> Not yet</button>
+      </div>
+    </div>
+    <button type="button" id="dna-hint" hidden></button>
+    <div id="dna-box" hidden>
+      <div class="evo-offer-title" id="dna-title">Merge morph</div>
+      <div class="evo-offer-sub" id="dna-sub"></div>
+      <div class="evo-offer-row" id="dna-row"></div>
+    </div>
+    <div id="feed-menu" hidden>
+      <div class="feed-title">Feed <span>pick a number or tap &middot; F to close</span></div>
+      <div id="feed-menu-list"></div>
+    </div>
+
+    <div id="joystick">
+      <div id="joy-base"></div>
+      <div id="joy-knob"></div>
+    </div>
+
+    <div id="title-screen" class="screen is-on">
+      <div id="title-panel" class="title-layout">
+        <header class="title-brand">
+          <canvas id="title-logo" width="352" height="120" aria-label="Slime Time"></canvas>
+          <h1 class="wordmark">SLIME TIME</h1>
+          <p class="title-tag">Raise it. Feed it. Outlast the seasons.</p>
+        </header>
+        <div class="title-sky" id="title-sky" aria-live="off"><span class="title-sky-dot"></span><span id="title-sky-name" data-px="CLEAR DAY"></span></div>
+        <nav class="title-menu" aria-label="Main menu">
+          <div class="title-invite" id="title-invite" hidden>
+            <span id="title-invite-text">You've been invited to a game.</span>
+          </div>
+          <button type="button" class="btn px-btn px-primary" id="btn-start" data-px="START RUN">Start Run</button>
+          <div class="title-row">
+            <button type="button" class="btn px-btn px-online" id="btn-online-host" data-px="HOST ONLINE">Host Online</button>
+            <button type="button" class="btn px-btn px-online" id="btn-online-join" data-px="JOIN GAME">Join Game</button>
+          </div>
+          <div class="title-row">
+            <button type="button" class="btn ghost px-btn" id="btn-cabinet" data-px="CABINET">Cabinet</button>
+          </div>
+          <div class="title-row">
+            <button type="button" class="btn ghost px-btn" id="btn-log" data-px="EVO LOG" aria-label="Morph Log">Morph Log</button>
+            <button type="button" class="btn ghost px-btn" id="btn-help" data-px="HOW TO PLAY">How to Play</button>
+          </div>
+          <div class="party-option" id="party-cpu" data-count="0">
+            <div class="party-option-row">
+              <span class="party-option-label">CPU teammates</span>
+              <div class="party-stepper">
+                <button type="button" class="btn ghost party-step" id="btn-cpu-minus" aria-label="Fewer CPU teammates">−</button>
+                <strong id="cpu-count">0</strong>
+                <button type="button" class="btn ghost party-step" id="btn-cpu-plus" aria-label="More CPU teammates">+</button>
+              </div>
+            </div>
+            <p class="party-you" hidden><span id="party-you-name">You</span></p>
+          </div>
+          <div class="title-foot">
+            <span class="chip" id="title-goocoins" data-goocoins>Goo Coins 0</span>
+            <span class="title-hint">Tap the egg</span>
+          </div>
+        </nav>
+        <div class="starters" id="starter-row"></div>
+        <div class="how-to" id="help-box" hidden>
+          <button type="button" class="px-close" id="btn-help-close">Close</button>
+          <p><b>Four ways to play:</b> <b>Story</b> (solo or with friends): Old Glop gives you one goal at a time and teaches you the whole game; the rest of the world opens up as you go. <b>Survival</b>: everything on, with four sets of rules: Open World (with friends, a fallen keeper can be revived where they fell before their timer runs out: 45 s, then 20 s longer each time; too late and they start over as an egg near the start; everyone down ends the run; alone, one life), One Life, Ranked (one life, no CPU partners) and the Weekly Map (the same world for everyone that week). <b>Night Siege</b>: grow by day; at night, waves come for the Eggs in the nest till dawn. Wood drops only here (your wood shows next to your Drops): by day, hold E at a spot round the nest to build a fence (3 wood and 10 Drops). Some nights are special (swarm, flyers, a giant, raiders), and it never ends: how many nights can you hold? <b>Versus</b> (online): seven minutes to race a real player to Emperor, each starting as a Knight, then everyone fights in the arena, best of three. <b>Duel</b> (under Versus): your Hatchery slimes, straight into the arena, nothing lost and nothing earned.</p>
+          <p><b>Two kinds of level:</b> your partner's <b>job level</b> (the Job Lv chip) gives a skill point each time: press K to learn a new move or make one stronger. Your <b>base level</b> (the Base Lv chip) gives stat points: press T to raise STR (claws and bites), INT (special moves), VIT (health and defence), AGI (speed and dodging), DEX (landing hits) or LUK (criticals and lucky morphs).</p>
+          <p><b>Equipped moves:</b> your partner can learn many moves but only uses the ones equipped: 2 as a Sprout or Squire, 3 as a Knight, and 4 from Baron up. The Lab's Move Slot adds one more at every stage. Swap them any time in Skills (K): Equip and Unequip on each learned move, and with every slot full you pick which one to swap out. A move learned with every slot full waits there until you swap it in, and a bigger move of the same kind takes its smaller one's slot by itself. Every move goes to Lv 10, and a bigger move needs the one before it at Lv 7 (Singe Blob needs Ember Lob at 7). The squares at the bottom right are your equipped moves: full colour when ready, grey with a clock-like sweep while recharging. Orbits never wait.</p>
+          <p><b>World events and spectating:</b> now and then a blight outbreak, a Gloom surge or a rampaging Emperor hits the map, with a warning first. Everyone is paid when it falls, whatever side they're on. Alone they're rare, but with friends in the run the first comes 5 to 10 minutes in and then one every 15 to 25 minutes, and each extra keeper who comes adds 20% to everyone's pay (up to 60%). Online, if you're down and waiting for a revive, you watch a friend who's still up: left / right switches between them and your own spot.</p>
+          <p><b>Zoom:</b> the mouse wheel (or a pinch on a phone) zooms in steps, and only stops where the pixel art comes out sharp: 100% and 200% on most screens (on a 150% Windows screen, 133% and 200%; on a phone or Retina screen, 100%, 150% and 200%). One more step out gives a wide view to see more, which is a little soft. Hold Ctrl to zoom at the ranch.</p>
+          <p><b>Damage numbers:</b> every hit shows its own number. A gold CRIT! is a critical hit, an up arrow means the foe is weak to that move's element and takes extra, a down arrow means it resists, and MISS means it dodged. Your own partner's hurts show no numbers.</p>
+          <p><b>The League</b> (log in on the online server): a board for every mode: Survival (Weekly, Ranked, Level, Fastest Emperor, longest Survival, Lords, PvP), Story (fastest finish), Night Siege (most nights) and Versus (matches won), with your Duel record beside them. Every entry shows the slime it was done with and its Hatchery generation. Back a biome in the faction season, and if it takes the most land that week, its backers are paid.</p>
+          <p><b>The turf wars (the heart of it):</b> the biomes are at war, and every border is a front line that really moves. Early in a run a little slime asks which side you're on; pick one (or later, from the pause menu) and help it take over. You can only be friends with one biome at a time: if you haven't picked, every biome you help warms to you, and the first one you win over all the way (to trusted) becomes your side while the rest go back to neutral. Switching sides drops the old one back to neutral too. The moment you're on a side, its slime leave you alone and your attacks pass straight through them. Hunt its enemies at the front and take down rival biomes' lords: its slime come to trust you more and more, until they ally with you (they fight at your side). Your side's share of the land shows under the minimap; when it holds most of the land around the start, the war is yours. Or skip all that, head off in any direction and see how long you can survive.</p>
+          <p><b>World events:</b> once in a while (most runs have none, now and then two) something happens that everybody on the map can team up on, whatever side they're on: a blight outbreak with a Patient Zero to hunt down, a Gloom rift that turns the land round it to Glitch until its Surge Lord falls, or an Emperor on the rampage. You get a warning and a marker on the minimap; beat it in time and everyone is paid.</p>
+          <p><b>Move</b> with WASD or arrow keys, a left stick / D-pad, or the floating stick on a phone.</p>
+          <p><b>Attacks fire on their own.</b> You are the slime. After you pick an Egg, the run starts with you as that egg. It hatches after 8 seconds, and the enemies arrive right before it does. You steer; your moves fire on their own. Click (or tap) an enemy to send your partner after it. Collect teal XP gems and food; food goes in your bag and you feed your partner at the Slime Ranch.</p>
+          <p><b>Care:</b> hunger mainly drains during battle, and only a faint trickle on the <b>Slime Ranch</b> (tunable, default 0.05×). It does not drain in a brawl, and an empty belly has no combat penalties. Feeding is farm-only. Leaving the ranch hungry without having fed (a refused meal does not count against you) is a care mistake. Shop food, vitamins, medicine, toys, and evolution items go to your ranch bag. In battle, defeated foes drop instant ground heals — walk over the green cross to recover. Meals don't heal: vegetables from the garden each give a small lasting boost instead (speed, attack rate, damage, pickup range, defence or max health).</p>
+          <p><b>Morphing</b> needs a level plus feeding, happiness, and health thresholds (shown in the HUD). Neglect can branch into Volmar; good care can still recover.</p>
+          <p><b>High happiness</b> speeds up attacks and can add extra projectiles. Below 25% HP you enter <b>Desperation</b> — stronger, but you take more damage and drain joy.</p>
+          <p><b>Drops and shop:</b> defeated foes drop Drops. Old Glop comes by now and then out in the world, and lives in the cottage at the ranch: walk up to him and press E to shop. That's the only way in. Prices of the same item go up each time you buy it in a run.</p>
+          <p><b>Capture:</b> KOs fill a charge on the HUD. A Goo Chip only works on a weakened non-boss (25% HP or less) once that charge meets the target's stage (Seedling 15, Squire 25, Knight and Emperor 40, Baron 70, Warden 90, King 120). A try — success or fail — resets the charge to 0. Press C (gamepad X, or the Capture button) near a marked foe. A captured slime joins you as an ally for the rest of that run.</p>
+          <p><b>Survivor brawl:</b> after a level-up (every level by default, or every 3 — tunable), a short brawl can break out on the same top-down field for up to 6 fighters. CPU teammates are optional lone slime (0–5, default none) with no keeper. With fewer than two fighters the brawl is skipped (or a short solo bonus, if you turn that on). When two or more are in, survivors fight; if anyone is down, exactly one random downed fighter is revived; if everyone survived, no revive. Dead players (up to 5) bet on the winner. Odds show first. Wins and correct bets pay persistent Goo Coins. It doesn't change your run's combat outcome.</p>
+          <p><b>The Slime Ranch</b>: walk into a Ranch gate (north of the start, or beside any nest your side holds) and press E. Stay as long as you like: there's no time limit, but the world, and your friends, carry on without you. To leave, walk to the glowing WORLD gate at the bottom of the ranch and press E. Status (T), Skills (K) and the bag (I) all work there. Feed, pet, and train. Three stations are short mini games: the punching bag (Power Strike: press E on the gold mark, Offense), the chalkboard (Pattern Recall: repeat the shapes, Intelligence) and the running track (Rockfall Run: your partner runs laps; switch lanes with E or A / D to dodge rocks and hurdles, Agility). The play station builds bond. The line under each sign says what a session gives right now, and the better you play (Okay, Good, Great, Perfect) the more you get. A brawl that comes due around a ranch visit plays first, then the ranch opens.</p>
+          <p><b>Battle clock:</b> counts up from 00:00. The seasons change about every 8 minutes (Spring, Summer, Fall, Winter, then a new year), and every season that passes makes enemies tougher.</p>
+          <p><b>The Hatchery:</b> every enemy you defeat pays one glob of goo of its element, and every minute survived pays a little plain data. On the title screen, feed that goo to an egg in the Hatchery. It hatches, then morphs as far as Baron. What it becomes depends on what you fed it and on the sky when you fed it, and is never certain. Raise one to Knight and its egg line is yours to pick for any run: that is the only way to open a line.</p>
+          <p><b>Hatchery slots and bloodlines:</b> there are three slots, each with its own egg and its own family, all fed from one pool of goo (you choose where it goes). Take a slot's slime into a run in place of an egg: it starts at its stage, and a new egg of its bloodline waits when you come back. How it did decides the line's traits, which every later generation carries (extra stats, power, quicker learning, a head start on skills, a better shiny chance): reaching Emperor earns 2, and a great run (a King, a long run, 6 nights held, or the story finished) earns 1. But if it falls, the line pays: as a King it loses 1 trait level, as a Baron or Warden 3, and as a Knight or younger the whole bloodline is erased. An Emperor that falls dies a hero and still earns. In Night Siege, losing every egg counts as a fall. The Duel mode takes it into the arena as it is, with nothing to lose.</p>
+          <p><b>Expeditions:</b> while you play, the hatched slime you left at home in the other slots go exploring as a team, and bring back goo, coins, sometimes an item, and now and then a map to a rare egg. The longer the run, the more they find.</p>
+          <p><b>The horde:</b> wild slimes can follow you and fight for you. Open the Status window (T) and spend status points on a horde slot instead of a stat: up to 6 slots, each costing a little more. With room free, a wild slime you beat doesn't vanish: it lies where it fell for 14 seconds with a ring running down. Walk up and press E and it joins. A small slime takes 1 slot, a Knight 2, a Baron 3, and so on up, and you can never recruit one of a higher rank than your partner. Bosses, Crowned slimes, infected slimes, nemeses and rival keepers' partners can't be recruited. Wild slimes fight back at your horde, and one that falls is gone, with its room free for the next. Let one go from the Status window to make room. Once you hold a slot, level-up cards for the horde can come up: Small Fry, Big Bruisers, Thick Skins and Room for More.</p>
+          <p><b>E interacts:</b> one key for everything you walk up to. Old Glop's shop, a pylon or a cache, a slime you defeated that you can recruit, a DNA partner. <b>F</b> feeds.</p>
+          <p><b>R:</b> when the meter is full, your partner surge morphs for a few seconds. An Emperor has nothing to warp into, so R fires its <b>ultimate</b> instead: its signature move, once, across most of the screen. An Emperor cannot use that move any other way.</p>
+          <p><b>Controls:</b> keyboard, controller and touch all work, and the on-screen hints switch to whatever you used last. <b>Keyboard:</b> WASD to move your slime, click a slime to aim at it, E interact (and enter a ranch gate), F feed (at the ranch), R warp / ultimate, K skills, T status, I bag (read what you carry, throw things away), V PvP flag, Esc pause. <b>Controller:</b> left stick moves, right stick aims and RT sends your partner (or, with no enemy that way, attacks the ground there), Y interact, X catch, LB feed, RB warp / ultimate, LT ranch, View skills, R3 status, L3 PvP flag, Start pause; in the small windows (level-up cards, morph, feed, status) the D-pad picks, A chooses and B closes. At the ranch LB / RB pick bag slots. Hold E / F (gamepad Y, or the on-screen Revive button) to revive: in a solo run you get one self-revive per round after a fatal hit; in a CPU or multi-player party, hold near a downed teammate when at least two members are still standing. Rescue closes when a brawl starts. Battle weather can shift on its own after the egg hatches — Eclipse packs the field, Clay Plunge is a richer fight. The name shows on the HUD when a front is active. <b>Touch:</b> put your thumb anywhere low on the left and a stick appears under it; tap a slime to send your partner; the round buttons on the right are Warp and (when something is in reach) Ranch / Shop / Use / Catch / DNA. The ranch is a glowing Ranch gate in the middle of the start area, plus one at every nest your side has taken over: walk up to one to go in; the ☰ button holds Skills, Status, Shop, the PvP flag, sound and your run's numbers. <b>PvP</b> only happens when you and the other keeper both raise the PvP flag (V, L3 or the ☰ menu); then your slime fights theirs by itself, just like a wild one. <b>Clicking</b> only ever picks a target or moves your slime: click (or tap) a slime to send yours after it, or open ground to call it there. <b>Right-click</b> the ground (touch: hold your finger on it; controller: RT with no enemy that way) and your slime attacks that spot for 3 seconds: a Fire slime sets grass alight, an Ice one freezes water into a bridge, a Water one puts fires out. WASD (or the stick) always walks your keeper, in a PvP fight too: the slime do the fighting.</p>
+        </div>
+      </div>
+    </div>
+
+    <div id="keeper-screen" class="screen">
+      <div class="panel" id="keeper-panel">
+        <h2 class="px-head"><span data-px="CHOOSE YOUR KEEPER"></span></h2>
+        <p class="sub">Pick your projection: how you appear in the Mire.</p>
+        <div class="keeper-grid" id="keeper-row"></div>
+        <div class="row center">
+          <button type="button" class="btn px-btn px-primary" id="btn-keeper-start" data-px="NEXT">Next</button>
+          <button type="button" class="btn ghost px-btn" id="btn-keeper-back" data-px="BACK">Back</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="egg-screen" class="screen">
+      <div class="panel" id="egg-panel">
+        <h2 class="px-head"><span data-px="YOUR EGGS"></span></h2>
+        <p class="sub">Every egg line, opened or not. Swipe or use the arrows. Tap the egg to say hello.</p>
+        <div class="keeper-grid egg-grid" id="egg-row"></div>
+        <div class="row center">
+          <button type="button" class="btn px-btn" id="btn-egg-all">See all eggs</button>
+          <button type="button" class="btn px-btn px-primary" id="btn-egg-start" data-px="START" hidden>Start</button>
+          <button type="button" class="btn px-btn px-primary" id="btn-egg-back" data-px="DONE">Done</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="lobby-screen" class="screen">
+      <!-- Nov 20: one screen for picking and inviting (js/online-ui.js) -->
+      <div class="lobby2" id="lobby-panel">
+        <div class="lobby2-top">
+          <button type="button" class="btn hub-mini lobby2-back" id="btn-lobby-leave" data-px="LEAVE">Leave</button>
+          <h2 class="lobby2-head"><span id="lobby-title" data-px="YOUR ROOM"></span></h2>
+          <div class="lobby2-code" title="Room code"><small>ROOM</small><span class="lobby-code" id="lobby-code" data-px="----"></span></div>
+        </div>
+        <div class="lobby2-main">
+          <section class="lobby2-me">
+            <canvas id="lobby-stage" width="360" height="250"></canvas>
+            <div class="lobby2-pick">
+              <button type="button" class="btn lobby2-arrow" id="lobby-keeper-prev" aria-label="Previous projection">&lsaquo;</button>
+              <div class="lobby2-pickname"><small>PROJECTION</small><b id="lobby-keeper-name">Cyan</b></div>
+              <button type="button" class="btn lobby2-arrow" id="lobby-keeper-next" aria-label="Next projection">&rsaquo;</button>
+            </div>
+            <div class="lobby2-pick">
+              <button type="button" class="btn lobby2-arrow" id="lobby-egg-prev" aria-label="Previous egg">&lsaquo;</button>
+              <div class="lobby2-pickname"><small>EGG</small><b id="lobby-egg-name">Plub Line</b></div>
+              <button type="button" class="btn lobby2-arrow" id="lobby-egg-next" aria-label="Next egg">&rsaquo;</button>
+            </div>
+            <div class="lobby2-pick" id="lobby-home-row" hidden>
+              <button type="button" class="btn lobby2-arrow" id="lobby-home-prev" aria-label="Previous home">&lsaquo;</button>
+              <div class="lobby2-pickname"><small>YOUR HOME</small><b id="lobby-home-name">Jelly Plains</b></div>
+              <button type="button" class="btn lobby2-arrow" id="lobby-home-next" aria-label="Next home">&rsaquo;</button>
+            </div>
+            <p class="lobby2-blurb" id="lobby-egg-blurb"></p>
+            <label class="lobby2-name"><small>NAME</small><input type="text" id="lobby-name" maxlength="14" autocomplete="off" spellcheck="false"></label>
+          </section>
+          <section class="lobby2-side">
+            <div class="lobby2-invite" id="lobby-invite">
+              <button type="button" class="btn lobby2-copy" id="btn-lobby-copy"><b>COPY INVITE LINK</b><span id="lobby-link-short"></span></button>
+              <button type="button" class="btn lobby2-share" id="btn-lobby-share" hidden>Share</button>
+              <input type="text" id="lobby-link" readonly value="" aria-label="Invite link" class="lobby2-linkfield">
+              <p class="lobby-note" id="lobby-note"></p>
+            </div>
+            <h3 class="lobby2-sub"><span id="lobby-sub">Keepers</span><small id="lobby-count"></small></h3>
+            <div class="lobby2-players" id="lobby-players" aria-live="polite"></div>
+          </section>
+        </div>
+        <div class="lobby2-foot">
+          <div class="lobby2-mode" id="lobby-mode"></div>
+          <p class="lobby-status" id="lobby-status"></p>
+          <button type="button" class="btn lobby2-ready" id="btn-lobby-ready">READY</button>
+          <button type="button" class="btn lobby2-start" id="btn-lobby-start">START</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="join-screen" class="screen">
+      <div class="panel px-panel" id="join-panel">
+        <h2 class="px-head"><span data-px="JOIN A GAME"></span></h2>
+        <p class="sub" id="join-sub">Type the room code your friend sent, and the name they'll see.</p>
+        <label class="join-field"><span>Room code</span><input type="text" id="join-code" maxlength="6" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD"></label>
+        <label class="join-field"><span>Your name</span><input type="text" id="join-name" maxlength="14" autocomplete="off" spellcheck="false" placeholder="Keeper"></label>
+        <p class="lobby-status" id="join-status"></p>
+        <div class="row center">
+          <button type="button" class="btn px-btn px-primary" id="btn-join-go" data-px="JOIN">Join</button>
+          <button type="button" class="btn ghost px-btn" id="btn-join-back" data-px="BACK">Back</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="online-banner" hidden></div>
+
+    <div id="levelup-screen" class="screen">
+      <div class="panel">
+        <h2>LEVEL UP</h2>
+        <p class="sub" id="levelup-sub">Choose an upgrade. A / Enter / tap to confirm.</p>
+        <div class="cards" id="levelup-cards"></div>
+      </div>
+    </div>
+
+    <div id="pause-screen" class="screen">
+      <div class="panel pause-panel">
+        <div class="pause-head">
+          <canvas id="pause-cv" class="pixelated" width="88" height="88"></canvas>
+          <div>
+            <h2>PAUSED</h2>
+            <p class="sub" id="pause-form">Plub · Knight</p>
+            <div class="pause-tags" id="pause-tags"></div>
+          </div>
+        </div>
+        <div class="pause-body">
+          <div class="pause-tiles" id="pause-tiles"></div>
+          <div class="pause-sheet" id="pause-sheet"></div>
+          <div class="care-list" id="pause-care"></div>
+          <div class="pause-extra" id="pause-extra"></div>
+        </div>
+        <div class="row center pause-actions">
+          <button type="button" class="btn" id="btn-resume">Resume</button>
+          <button type="button" class="btn ghost" id="btn-pause-log">Morph Log</button>
+          <button type="button" class="btn ghost" id="btn-side">Your side</button>
+          <button type="button" class="btn ghost" id="btn-warmap" title="The biome war: who holds the land, the fronts, the lords (M)">War map</button>
+          <button type="button" class="btn ghost" id="btn-fx">Effects: Full</button>
+          <button type="button" class="btn ghost" id="btn-perf" title="Frame rate and what's using time (F3)">Performance: Off</button>
+          <button type="button" class="btn ghost" id="btn-gpu-help" style="display:none">Graphics help</button>
+          <button type="button" class="btn ghost" id="btn-pause-bug">Report a bug</button>
+          <button type="button" class="btn ghost" id="btn-quit">Quit to Title</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="evolution-screen" class="screen">
+      <div class="panel">
+        <div id="evo-flash">Morph</div>
+        <div class="evo-pair">
+          <div class="evo-side" id="evo-from-side">
+            <canvas id="evo-from-cv" class="pixelated evo-cv" width="160" height="160"></canvas>
+            <div id="evo-from">Plub</div>
+          </div>
+          <div class="evo-arrow" aria-hidden="true">▼</div>
+          <div class="evo-side" id="evo-to-side">
+            <canvas id="evo-to-cv" class="pixelated evo-cv" width="160" height="160"></canvas>
+            <div id="evo-to">Plubar</div>
+          </div>
+        </div>
+        <p class="sub" id="evo-note"></p>
+        <div id="evo-pop-flash"></div>
+      </div>
+    </div>
+
+    <div id="gameover-screen" class="screen">
+      <div class="panel">
+        <h2 id="go-title">RUN OVER</h2>
+        <p class="sub" id="go-sub">Your partner fell in the Mire.</p>
+        <p class="unlock-note" id="go-unlock" hidden></p>
+        <div class="summary" id="go-summary"></div>
+        <p class="go-loot" id="go-loot" hidden></p>
+        <p class="go-memory" id="go-memory" hidden></p>
+        <p class="go-memory go-data" id="go-data" hidden></p>
+        <div class="go-rank" id="go-rank" hidden></div>
+        <div class="row center">
+          <button type="button" class="btn" id="btn-retry">Run Again</button>
+          <button type="button" class="btn ghost" id="btn-title">Title</button>
+          <button type="button" class="btn ghost" id="btn-go-bug">Report a bug</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="shop-screen" class="screen">
+      <div class="panel" id="shop-panel">
+        <div class="shop-head">
+          <canvas id="shop-glop" class="shop-glop pixelated" width="120" height="120" aria-hidden="true"></canvas>
+          <div class="shop-head-text">
+            <h2>OLD GLOP'S SHOP</h2>
+            <p class="sub">Drops: <span id="shop-bits">0</span> · What he brings changes every visit. A / Enter / tap to buy, B or Esc to close.</p>
+          </div>
+        </div>
+        <div class="shop-tabs" id="shop-tabs" role="tablist"></div>
+        <div class="shop-list-wrap">
+          <div id="shop-rows" class="shop-rows"></div>
+          <div class="shop-scroll-hint" id="shop-scroll-hint" hidden>More below ↓</div>
+        </div>
+        <div class="row center">
+          <button type="button" class="btn" id="btn-shop-close">Close</button>
+        </div>
+      </div>
+    </div>
+
+
+    <div id="brawl-screen" class="screen" data-phase="">
+      <div id="brawl-hud" class="brawl-layer" hidden></div>
+      <div id="brawl-odds" class="brawl-layer brawl-overlay" hidden></div>
+      <div id="brawl-bet" class="brawl-layer brawl-bet-line" hidden></div>
+      <div id="brawl-revive" class="brawl-layer brawl-overlay" hidden></div>
+      <div id="brawl-result" class="brawl-layer brawl-overlay" hidden></div>
+      <div id="brawl-payout" class="brawl-layer brawl-overlay" hidden></div>
+      <button type="button" id="brawl-atk" class="brawl-atk" hidden>Punch</button>
+      <div id="brawl-pause" class="brawl-layer brawl-overlay" hidden>
+        <div class="brawl-panel-inner">
+          <h2>BRAWL PAUSED</h2>
+          <p class="sub">Doesn't affect your run. Resume or skip to the result.</p>
+          <div class="row center">
+            <button type="button" class="btn" id="btn-brawl-resume">Resume</button>
+            <button type="button" class="btn ghost" id="btn-brawl-skip">Skip brawl</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="farm-screen" class="screen">
+      <div class="farm-hud">
+        <div class="farm-title-row">
+          <div class="farm-title">SLIME RANCH</div>
+          <div id="farm-hunger-icon" class="farm-hunger-icon" hidden title="" aria-hidden="true">●</div>
+        </div>
+        <div class="farm-main">
+          <div id="farm-slots"></div>
+          <button type="button" class="farm-pet" id="btn-farm-pet"><span class="farm-pet-ico">&#9829;</span><b>Pet</b></button>
+        </div>
+        <div id="farm-mood"></div>
+      </div>
+    </div>
+
+    <div id="lab-screen" class="screen">
+      <div class="lab">
+        <button type="button" class="btn hub-mini lab-back" id="btn-lab-back" data-px="BACK"></button>
+        <h2 class="lab-head" data-px="THE LAB"></h2>
+        <p class="lab-sub">Spend Goo Coins on small boosts that stay with you in every run. <span class="hub-chip">Goo Coins <b id="lab-bits">0</b></span></p>
+        <div class="lab-grid" id="lab-grid"></div>
+        <p class="lab-foot" id="lab-foot"></p>
+      </div>
+    </div>
+
+    <div id="hatchery-screen" class="screen">
+      <div class="lab hatch">
+        <button type="button" class="btn hub-mini lab-back" id="btn-hatch-back" data-px="BACK"></button>
+        <h2 class="lab-head hatch-head" data-px="THE HATCHERY"></h2>
+        <div class="hatch-body">
+          <div class="hatch-stand">
+            <div class="hatch-slots" id="hatch-slots"></div>
+            <canvas id="hatch-art" width="340" height="260"></canvas>
+            <b id="hatch-name">Mystery egg</b>
+            <span id="hatch-tag"></span>
+            <div class="hatch-bar"><i id="hatch-bar"></i><em id="hatch-bar-text"></em></div>
+            <div class="hatch-fed" id="hatch-fed" hidden></div>
+            <p class="hatch-use" id="hatch-use" hidden></p>
+            <p class="hatch-exped" id="hatch-exped" hidden></p>
+          </div>
+          <div class="hatch-care">
+            <div class="hatch-life" id="hatch-life"></div>
+          </div>
+          <div class="hatch-side">
+            <div class="hatch-visitor" id="hatch-visitor" hidden></div>
+            <p class="hatch-sub">Your goo <span class="hub-chip">Total <b id="hatch-total">0</b></span></p>
+            <div class="hatch-data" id="hatch-data"></div>
+            <div class="hatch-treats" id="hatch-treats"></div>
+            <div class="hatch-blood" id="hatch-blood"></div>
+            <button type="button" class="btn ghost hatch-hall" id="btn-hall">Hall of Fame (0)</button>
+          </div>
+        </div>
+        <p class="lab-foot" id="hatch-foot"></p>
+      </div>
+    </div>
+
+    <div id="cosmetics-screen" class="screen">
+      <div class="panel" id="cosmetics-panel">
+        <h2>CABINET</h2>
+        <p class="sub" id="cosmetics-bits" data-goocoins>Goo Coins 0</p>
+        <p class="sub">Spend Goo Coins on titles, Slimepod frames and ranch backdrops. Keeper outfits and the sigil-coloured Slimepods can't be bought: each one comes with a badge. Whatever you wear stays on across runs, and friends see your outfit online.</p>
+        <p class="sub" id="cosmetics-account">Playing as a local guest. Cloud accounts are not connected.</p>
+        <div id="cosmetics-grid" class="cosmetics-grid"></div>
+        <div class="row center">
+          <button type="button" class="btn" id="btn-cosmetics-back">Back</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="net-sim" hidden>
+      <div class="net-sim-title">Net sim</div>
+      <label>Latency <input type="range" id="net-lat" min="0" max="300" value="150"> <span id="net-lat-v">150ms</span></label>
+      <label>Jitter <input type="range" id="net-jit" min="0" max="80" value="20"> <span id="net-jit-v">20ms</span></label>
+      <label>Loss <input type="range" id="net-loss" min="0" max="30" value="10"> <span id="net-loss-v">10%</span></label>
+    </div>
+
+    <pre id="tier-debug" hidden aria-hidden="true"></pre>
+    <div id="debug-panel">
+      <button type="button" data-dbg="xp">+XP (level)</button>
+      <button type="button" data-dbg="food">+Bag food</button>
+      <button type="button" data-dbg="happy">Fill happiness</button>
+      <button type="button" data-dbg="hp">Fill both HP</button>
+      <button type="button" data-dbg="hurt">Keeper HP 20%</button>
+      <button type="button" data-dbg="hurtbud">Partner HP 20%</button>
+      <button type="button" data-dbg="feed">Fill belly</button>
+      <button type="button" data-dbg="evo">Meet evo reqs</button>
+      <button type="button" data-dbg="hatch">Hatch now (Y)</button>
+      <button type="button" data-dbg="seedling">Force Seedling (1)</button>
+      <button type="button" data-dbg="training">Force Squire (2)</button>
+      <button type="button" data-dbg="knight">Force Knight (3)</button>
+      <button type="button" data-dbg="baron">Force Baron (4)</button>
+      <button type="button" data-dbg="cycle">Cycle form (])</button>
+      <button type="button" data-dbg="eval">Eval branches (B)</button>
+      <button type="button" data-dbg="bits">+100 Drops (=)</button>
+      <button type="button" data-dbg="shop">Open shop (O)</button>
+      <button type="button" data-dbg="capture">Force capture (V)</button>
+      <button type="button" data-dbg="charge">Fill capture charge (N)</button>
+      <button type="button" data-dbg="brawl">Start brawl (J)</button>
+      <button type="button" data-dbg="farm">Open ranch (I)</button>
+      <button type="button" data-dbg="farmdue">Ranch in 16s (Z)</button>
+      <button type="button" data-dbg="overtime">Force overtime (L)</button>
+      <button type="button" data-dbg="healorb">Spawn heal (T)</button>
+      <button type="button" data-dbg="weatherEclipse">Weather: Eclipse</button>
+      <button type="button" data-dbg="weatherMeteor">Weather: Clay Plunge</button>
+      <button type="button" data-dbg="weatherRain">Weather: Rain</button>
+      <button type="button" data-dbg="weatherStorm">Weather: Thunderstorm</button>
+      <button type="button" data-dbg="weatherClear">Weather: Clear</button>
+      <pre id="debug-evo-log" hidden></pre>
+      <button type="button" id="btn-hide-debug" title="Also ?debug=1&hud=clean or press U">Hide panel (U)</button>
+    </div>
+  </div>
+
+  <script src="js/fresh-start.js"></script>
+  <script src="js/bug-report.js"></script>
+  <script src="js/tester.js"></script>
+  <script src="js/account.js"></script>
+  <script src="js/data.js"></script>
+  <script src="js/ro-stats.js"></script>
+  <script src="js/devlock.js"></script>
+  <script src="js/party-rules.js"></script>
+  <script src="js/day-clock.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/weather.js"></script>
+  <script src="js/seasons.js"></script>
+  <script src="js/shop.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="js/evolution-tree.js"></script>
+  <script src="js/up-atlas-index.js"></script>
+  <script src="js/species-catalog.js"></script>
+  <script src="js/moves.js"></script>
+  <script src="js/elements.js"></script>
+  <script src="js/dna.js"></script>
+  <script src="js/skill-tree.js"></script>
+  <script src="js/rarity.js"></script>
+  <script src="js/net/rarity-sim.js"></script>
+  <script src="js/evo-stat-gates.js"></script>
+  <script src="js/evo-hardmode.js"></script>
+  <script src="js/egg-lines.js"></script>
+  <script src="js/stage-waves.js"></script>
+  <script src="js/storage-provider.js"></script>
+  <script src="js/cosmetics.js"></script>
+  <script src="js/outfits.js"></script>
+  <script src="js/net/transport.js"></script>
+  <script src="js/net/rival-sim.js"></script>
+  <script src="js/net/plague-sim.js"></script>
+  <script src="js/net/feud-sim.js"></script>
+  <script src="js/net/horde-sim.js"></script>
+  <script src="js/net/story-sim.js"></script>
+  <script src="js/net/siege-sim.js"></script>
+  <script src="js/net/versus-sim.js"></script>
+  <script src="js/net/spire-sim.js"></script>
+  <script src="js/net/curse-sim.js"></script>
+  <script src="js/net/home-sim.js"></script>
+  <script src="js/net/pvp-sim.js"></script>
+  <script src="js/net/faction-sim.js"></script>
+  <script src="js/net/nest-sim.js"></script>
+  <script src="js/net/war-sim.js"></script>
+  <script src="js/net/warplay-sim.js"></script>
+  <script src="js/net/warend-sim.js"></script>
+  <script src="js/net/warfront-sim.js"></script>
+  <script src="js/net/nemesis-sim.js"></script>
+  <script src="js/net/modes-sim.js"></script>
+  <script src="js/net/event-sim.js"></script>
+  <script src="js/net/mission-sim.js"></script>
+  <script src="js/net/brawl-sim.js"></script>
+  <script src="js/net/minigames.js"></script>
+  <script src="js/net/progression.js"></script>
+  <script src="js/net/authority.js"></script>
+  <script src="js/net/client.js"></script>
+  <script src="js/gl/renderer.js"></script>
+  <script src="js/sprites.js"></script>
+  <script src="js/hats-data.js"></script>
+  <script src="js/hats.js"></script>
+  <script src="js/hat-shop-data.js"></script>
+  <script src="js/hat-shop.js"></script>
+  <script src="js/attack-fx.js"></script>
+  <script src="js/sig-fx.js"></script>
+  <script src="js/sig-fx-draw.js"></script>
+  <script src="js/sig-icons.js"></script>
+  <script src="js/hit-fx.js"></script>
+  <script src="js/icon-art.js"></script>
+  <script src="js/lab.js"></script>
+  <script src="js/hatch-life.js"></script>
+  <script src="js/hatchery.js"></script>
+  <script src="js/items.js"></script>
+  <script src="js/boards.js"></script>
+  <script src="js/tour.js"></script>
+  <script src="js/touch-ui.js"></script>
+  <script src="js/curses.js"></script>
+  <script src="js/emotes.js"></script>
+  <script src="js/pause-sheet.js"></script>
+  <script src="js/pad-nav.js"></script>
+  <script src="js/slimepod.js"></script>
+  <script src="js/phone.js"></script>
+  <script src="js/news.js"></script>
+  <script src="js/home-ui.js"></script>
+  <script src="js/daily.js"></script>
+  <script src="js/hub.js"></script>
+  <script src="js/terrain-art.js"></script>
+  <script src="js/biomes.js"></script>
+  <script src="js/world.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/session.js"></script>
+  <script src="js/brawl.js"></script>
+  <script src="js/farm-art.js"></script>
+  <script src="js/pickup-art.js"></script>
+  <script src="js/move-icons.js"></script>
+  <script src="js/farm.js"></script>
+  <script src="js/evo-log.js"></script>
+  <script src="js/vs-knight.js"></script>
+  <script src="js/title-scene.js"></script>
+  <script src="js/net/online.js"></script>
+  <script src="js/perf-hud.js"></script>
+  <script src="js/gpu-help.js"></script>
+  <script src="js/turf.js"></script>
+  <script src="js/war-ui.js"></script>
+  <script src="js/world-events.js"></script>
+  <script src="js/modes-ui.js"></script>
+  <script src="js/chat-ui.js"></script>
+  <script src="js/farm-gates.js"></script>
+  <script src="js/inventory-ui.js"></script>
+  <script src="js/farm-train.js"></script>
+  <script src="js/evo-cine.js"></script>
+  <script src="js/game.js"></script>
+  <script src="js/badges.js"></script>
+  <script src="js/profile.js"></script>
+  <script src="js/online-ui.js"></script>
+  <script src="js/egg-grid.js"></script>
+</body>
+</html>

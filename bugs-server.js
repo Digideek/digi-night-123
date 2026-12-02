@@ -1,4 +1,4 @@
-/* Digi Night: bug reports (17z33, Isaac). Players press "Report a bug" in the game (js/bug-report.js); the
+/* Slime Time: bug reports (17z33, Isaac). Players press "Report a bug" in the game (js/bug-report.js); the
  * report lands here, one small file each, beside the accounts (DATA_DIR / the Railway Volume, else ./data).
  *
  *   POST /api/bug            a report: what the player wrote, plus what the game was doing (JSON, small)
@@ -32,13 +32,13 @@ function list() {
 function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return "&#" + c.charCodeAt(0) + ";"; }); }
 
 function page(reports, key) {
-  var h = "<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Digi Night bug reports</title><style>" +
+  var h = "<!DOCTYPE html><html><head><meta charset='utf-8'><meta name='viewport' content='width=device-width,initial-scale=1'><title>Slime Time bug reports</title><style>" +
     "body{font:14px system-ui,sans-serif;background:#0b121c;color:#e8eef8;margin:0;padding:16px}h1{color:#ffd36a;font-size:22px}" +
     ".r{background:#141e33;border:1px solid #2a3a5e;border-radius:10px;padding:12px 14px;margin:0 0 12px}.r h2{margin:0 0 4px;font-size:15px;color:#fff}" +
     ".m{color:#8a9ac0;font-size:12px;margin-bottom:8px}.t{white-space:pre-wrap;background:#0b1424;border-radius:8px;padding:8px 10px;margin:6px 0}" +
     "details{margin-top:6px}summary{cursor:pointer;color:#7cf0c0}pre{white-space:pre-wrap;font-size:11px;color:#c8d2e8;background:#0b1424;padding:8px;border-radius:8px;overflow:auto}" +
     ".e{color:#ff9a8a}button{background:#3a1a1a;color:#ffb0a0;border:1px solid #ff7a5a;border-radius:6px;padding:4px 10px;cursor:pointer;float:right}</style></head><body>" +
-    "<h1>Digi Night bug reports (" + reports.length + ")</h1>";
+    "<h1>Slime Time bug reports (" + reports.length + ")</h1>";
   if (!reports.length) h += "<p>No reports. Nice.</p>";
   reports.forEach(function (r) {
     var c = r.ctx || {};
