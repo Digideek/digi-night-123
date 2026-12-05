@@ -2,6 +2,11 @@
 
 ## What changed
 
+### b197 (Dec 5) - Morph scene picture
+- Isaac: blinking ice slime didn't happen offline (b195); he'll try online in the browser. Morphing into Toxic Zimin Squire showed a silhouetted egg the whole scene.
+- evo-cine.js bakes both pictures once at start; a sheet not loaded yet baked as the loading egg. start() takes opts.ready/opts.height; draw() re-bakes a side as soon as its sheet is ready (and keeps asking for it). game.js passes ready (atlasRec && speciesReady) and evoFormHeight. Checked in a browser: zimin -> zimin_tx, not ready at start, shows Toxic Zimin.
+- Isaac: every element should grow as far as any other. With eggs locked to their element, poison topped out at its King (Zimoom) and 21 other forms below Emperor only had routes into other elements. branches.js now gives each such form a route (standard + fallback, its usual conditions) to a slime of its own element one stage up (D.OWN_ROUTES lists them). An Emperor with no route in its element stays (progression.js), no crossing at the top. Test: every element egg reaches an Emperor of its element; no egg slime ever leaves its element.
+
 ### b196 (Dec 5) - Element eggs keep their element
 - Isaac: water egg went to a nature slime then a toxic one; "if I choose a water egg, it should be just water... unless that's the only way to get there". Clear start still branches.
 - progression.js: hatch records p.startEgg (respawns keep it). New _eggLocked(p) (non-CPU, started from a non-clear egg). _pickEvo wrapper: if locked or past the split (branchDone), a route to another element is swapped for the best route of the slime's own element it qualifies for, or it waits; only a form with no route in its element at all takes the other one (seven late forms, e.g. lumoom, zimoom, blimar).

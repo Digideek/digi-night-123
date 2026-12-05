@@ -61,6 +61,14 @@
       A: bake(info.from, opts.fromH, target * 0.85, opts.drawSprite), B: bake(info.to, opts.toH, target, opts.drawSprite),
       sparks: [], dpr: dpr, seed: Math.random() * 1000
     };
+    /* Dec 5 (Isaac: morphing into Toxic Zimin showed a dark egg shape the whole scene, then he was the toxic slime): the
+     * pictures are painted once, here, and a slime whose sheet hadn't loaded yet painted as the loading egg. Now each
+     * side that wasn't ready is painted again the moment its sheet arrives (draw, below). */
+    var rd = opts && opts.ready, tgt = target;
+    cur.wait = [];
+    if (rd && !rd(info.from)) cur.wait.push({ k: "A", form: info.from, h: function () { return opts.fromH; }, tg: tgt * 0.85 });
+    if (rd && !rd(info.to)) cur.wait.push({ k: "B", form: info.to, h: function () { return (opts.height && opts.height(info.to)) || opts.toH; }, tg: tgt });
+    cur.ready = rd; cur.drawSprite = opts && opts.drawSprite;
     for (var i = 0; i < 70; i++) cur.sparks.push({ a: Math.random() * Math.PI * 2, v: 0.25 + Math.random() * 0.9, s: 3 + Math.random() * 7, r: Math.random() });
     cv.classList.add("is-on");
   }
@@ -133,6 +141,10 @@
   function draw(elapsed, wallT) {
     if (!cur) return;
     ensure();
+    if (cur.wait && cur.wait.length) cur.wait = cur.wait.filter(function (w) {
+      if (!cur.ready(w.form)) { try { cur.drawSprite(document.createElement("canvas").getContext("2d"), w.form, 0); } catch (e) {} return true; }   /* (a draw asks for the sheet) */
+      cur[w.k] = bake(w.form, w.h(), w.tg, cur.drawSprite); return false;
+    });
     var g = cx, W = cv.width, H = cv.height, t = elapsed, d = cur.dpr, F = cur.flashAt, END = cur.secs;
     var cxp = W / 2, footY = H * 0.66, after = t >= F, u, k, a, sc, s, i, ang, r;
     var fade = clamp(t / 0.45, 0, 1) * clamp((END - t) / 0.35, 0, 1);

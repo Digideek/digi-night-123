@@ -157,4 +157,29 @@
   }
   D.branchDue = due; D.branchOptions = options; D.branchBaseOf = baseOf;
   D.splitDue = splitDue; D.splitOffer = splitOffer; D.splitMoves = allMoves;
+
+  /* ---- Dec 5 (Isaac: "I want them to be able to grow as far as any other element"). An element egg only morphs within
+   * its element now (progression.js _pickEvo), so a form below Emperor whose every route led to another element was a
+   * dead end for it (the poison line stopped at its King, Zimoom). Each such form gets a route in its own element, one
+   * stage up, with the conditions of its usual route. (Emperors are already the top; they stay as they are.) ---- */
+  (function () {
+    var id, list, el, s, pool, x, std, add = [], i, h, k;
+    for (id in T.branches) {
+      list = T.branches[id]; el = D.fanElementOf(id); s = D.moveStageIdx(id);
+      if (!list || !list.length || !el || el === "none" || !D.SPECIES[id] || s < 0 || s >= 5) continue;
+      if (list.some(function (b) { return b.to && D.SPECIES[b.to] && D.fanElementOf(b.to) === el; })) continue;
+      pool = [];
+      for (x in D.SPECIES) if (T.species[x] && D.ENEMIES && D.ENEMIES[x] && D.fanElementOf(x) === el && D.moveStageIdx(x) === s + 1) pool.push(x);
+      if (!pool.length) continue;
+      pool.sort();
+      for (h = 0, k = 0; k < id.length; k++) h = (h * 31 + id.charCodeAt(k)) >>> 0;
+      add.push({ id: id, to: pool[h % pool.length], std: list.filter(function (b) { return b.kind === "standard"; })[0] || list[0] });
+    }
+    for (i = 0; i < add.length; i++) {
+      std = add[i].std;
+      T.branches[add[i].id].push({ to: add[i].to, kind: "standard", priority: (std.priority || 50) - 1, conditions: cl(std.conditions || {}), ownElement: true });
+      T.branches[add[i].id].push({ to: add[i].to, kind: "fallback", priority: 19, conditions: { minLevel: ((std.conditions && std.conditions.minLevel) || 1) + 1 }, ownElement: true });
+    }
+    D.OWN_ROUTES = add.map(function (r) { return r.id + " -> " + r.to; });
+  })();
 })(typeof window !== "undefined" ? window : globalThis);

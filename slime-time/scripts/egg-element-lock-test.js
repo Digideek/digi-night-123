@@ -62,4 +62,13 @@ ok(D.splitDue(c.p), "a Clear start that turned water still gets the water/ice ca
 c.p.branchDone = true;
 let cr = 0; for (let k = 0; k < 40; k++) { c.p.level = 10 + k; const pk = cl._pickEvo(c.p, cl._evoStats(c.p)); if (pk && pk.to && pk.to !== c.p.form) { if (fe(pk.to) !== fe(c.p.form)) cr++; c.p.form = pk.to; } }
 ok(cr === 0, "after the split it morphs within its element");
+/* every element egg can grow to an Emperor of its own element (branches.js own routes) */
+const short = [];
+D.EGGS.filter(e => !e.clear && D.SPECIES[e.hatch]).forEach(e => {
+  const el = fe(e.hatch), seen = new Set([e.hatch]), q = [e.hatch]; let top = D.moveStageIdx(e.hatch);
+  while (q.length) { const f = q.shift(); (global.EVO_TREE.branches[f] || []).forEach(b => { if (b.to && D.SPECIES[b.to] && fe(b.to) === el && !seen.has(b.to)) { seen.add(b.to); q.push(b.to); top = Math.max(top, D.moveStageIdx(b.to)); } }); }
+  if (top < 5) short.push(e.id + " tops out at stage " + top);
+});
+ok(!short.length, "every element egg can grow to an Emperor of its element" + (short.length ? ": " + short.join("; ") : ""));
+ok(!Object.keys(onlyWay).length, "no egg slime ever left its element, not even at a dead end");
 console.log(failed ? "FAILED " + failed : "ALL OK"); process.exit(failed ? 1 : 0);

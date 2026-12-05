@@ -6,6 +6,7 @@
   "use strict";
   var D = root.DBH = root.DBH || {};
   var NEWS = [
+    { id: "b197", when: "Dec 5", title: "Morph scene shows the new slime", items: [ "Every element egg can now grow all the way to an Emperor of its own element (poison used to stop at its King).", "Morphing into a slime the game hadn't loaded yet (like Toxic Zimin) showed a dark egg shape for the whole scene. Now the new slime appears as soon as it loads." ] },
     { id: "b196", when: "Dec 5", title: "An element egg stays its element", items: [ "Hatch from a Water Egg and it only ever morphs into water slimes; the same for every element egg. No water/ice cards for it either.", "The Clear Egg still picks an element and gets the split cards. After the split it morphs within its new element." ] },
     { id: "b195", when: "Dec 5", title: "A live drawing readout", items: [ "start-draw-log.bat opens the game with a readout over it: every slime on screen, how often it is drawn, and the picture it used, to find why ice slimes blink out on some computers." ] },
     { id: "b194", when: "Dec 5", title: "A better slime drawing check", items: [ "start-sprite-check.bat now also shows rows of slimes hopping six different ways, to find out why slimes blink out on some computers." ] },

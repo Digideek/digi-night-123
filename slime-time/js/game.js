@@ -5279,7 +5279,8 @@
       evoTimer = (D.EVO_CINE && D.EVO_CINE.secs) || 4.8;
       el.evoScreen.classList.add("is-cine");
       D.evoCine.start(info, { reduced: reducedFx, fromH: evoFormHeight(info.from), toH: evoFormHeight(info.to),
-        drawSprite: function (g, form, t) { D.sprites.drawPartner(g, form, 0, 0, 1, 1, t, false, false, false); } });
+        drawSprite: function (g, form, t) { D.sprites.drawPartner(g, form, 0, 0, 1, 1, t, false, false, false); },
+        ready: function (form) { return !(D.sprites && D.sprites.speciesReady && D.sprites.atlasRec && D.sprites.atlasRec(form)) || D.sprites.speciesReady(form); }, height: evoFormHeight });
     }
   }
   /* the cinema ends (played out, skipped, or the screen changed under it): tell the host we're back */

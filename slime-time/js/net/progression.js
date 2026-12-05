@@ -1770,6 +1770,7 @@
       any = true;
       if (T.conditionsMet(b.conditions, stats) && (!best || (b.priority || 0) > (best.priority || 0))) best = b;
     }
+    if (!best && !any && this.data.moveStageIdx && this.data.moveStageIdx(p.form) >= 5) return null;   /* an Emperor of its element: the top (branches.js gives every lower form a route in its element) */
     return best || (any ? null : r);
   };
   var api = { Progression: Progression, INTENTS: INTENTS, FORGED: FORGED };
