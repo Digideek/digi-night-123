@@ -114,6 +114,7 @@
     if (!B || !B.on || !B.atPick || !p || p.branchDone) return false;
     if (p.kind === "cpu" || p.away || p.hasKeeper === false) return false;
     if (!baseOf(p.form) || D.moveStageIdx(p.form) >= B.at) return false;
+    if (p.startEgg && D.EGGS && D.EGGS.some(function (e) { return e.egg === p.startEgg && !e.clear; })) return false;   /* Dec 5: an element egg stays its element: no split cards */
     return (p.level || 1) >= ((C && C.level) || 5);
   }
   /* the partner's slime at the same point of its line (a Seedling turns into a Seedling, a Knight into a Knight) */

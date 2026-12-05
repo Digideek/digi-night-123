@@ -1623,6 +1623,7 @@
   function den0(id) { return sheetDensity(id); }
   function drawCreature(ctx, id, x, y, facing, scale, t, flash, desperation, moving, phase, pace, tint) {
     if (!speciesReady(id) && atlasRec(id)) {
+      if (global.DBH && global.DBH.drawLog && global.DBH.drawLog.on) global.DBH.drawLog.note(id, { notReady: true });
       loadAtlas(id);
       var ph = ensureHeight(id);
       shadow(ctx, x, y, Math.max(0.7, ph / 56), 0.3);
@@ -1695,6 +1696,9 @@
       bob -= hop.air * (hopBig ? HOP.big.up : HOP.up) * Math.min(Math.max(smul, 0.8), 1.8);
     }
     lastDraw.sheet = sheet; lastDraw.mul = mul; lastDraw.den = den; lastDraw.bob = bob; lastDraw.sy = squashY; lastDraw.sx = squashX; lastDraw.face = facing < 0 ? -1 : 1;
+    /* Dec 5: the draw log (sprite-check.js, ?drawlog): what each slime was drawn with, the moment it was drawn */
+    var DL = global.DBH && global.DBH.drawLog;
+    if (DL && DL.on) DL.note(id, { anim: anim, fi: fi, sheet: sheet, mul: mul, sx: squashX, sy: squashY, bob: bob, x: x, y: y, a: ctx.globalAlpha, op: ctx.globalCompositeOperation, gl: !!ctx._r, t: t, moving: !!moving, hop: hop ? +hop.air.toFixed(2) : null });
     ctx.translate(Math.round(x), Math.round(y + bob));
     ctx.scale((facing < 0 ? -1 : 1) * mul * squashX, mul * squashY);
     ctx.drawImage(sheet, Math.round(-sheet.width / 2), Math.round(-sheet.height + 5 * den));

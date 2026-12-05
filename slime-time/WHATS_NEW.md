@@ -2,6 +2,25 @@
 
 ## What changed
 
+### b196 (Dec 5) - Element eggs keep their element
+- Isaac: water egg went to a nature slime then a toxic one; "if I choose a water egg, it should be just water... unless that's the only way to get there". Clear start still branches.
+- progression.js: hatch records p.startEgg (respawns keep it). New _eggLocked(p) (non-CPU, started from a non-clear egg). _pickEvo wrapper: if locked or past the split (branchDone), a route to another element is swapped for the best route of the slime's own element it qualifies for, or it waits; only a form with no route in its element at all takes the other one (seven late forms, e.g. lumoom, zimoom, blimar).
+- branches.js splitDue: no split cards for an element egg.
+- Test: scripts/egg-element-lock-test.js (24 eggs, 288 slimes, 1155 morphs).
+
+### b195 (Dec 5) - Draw log
+- Isaac: the sprite check page draws everything fine on his PC (no row blinks), but in the game and on the title screen ice slimes still blink (water and clear don't). So the pictures and drawCreature are fine there; the game or title either skips drawing them sometimes, or something around them hides them.
+- sprites.js drawCreature reports each draw (or a not-yet-loaded placeholder) to DBH.drawLog when it's on. sprite-check.js ?drawlog: a readout over the real game: per slime, draws in the last second, anim + frame, BLANK if the picture is empty, scale, squash, bob, alpha, blend mode, 2D/GL, NaN!; and the last picture of up to 8 slimes, live. New start-draw-log.bat (host-game.js --page drawlog).
+
+### b194 (Dec 5) - Sprite check: rows drawn six ways
+- Isaac (second video, title screen on b192/b193): the small background chase slimes blink out too, so it isn't big sheets. All 1256 look sheets (_d/_c/_cd/_s, through SHEET_SAME) checked: no blank frames, no size mismatches. Still can't make it happen here.
+- sprite-check.js: under the four boxes, rows of six slimes (zima, plub, mell, bolb, nimbor, the one asked for) drawn A as the game hops them, B flipped, C at half size, D walk frames with no hop, E standing, F the walk frame pictures by hand (marked EMPTY if blank). The rows that blink on his PC say which step loses them.
+
+### b193 (Dec 5) - No CATCH mark in Night Siege
+- Isaac: the catch option still hovers over the dwarves in Night Siege; get rid of anything to do with catching there.
+- b188 stopped the host's catching; the screen's older capture check (game.js captureEligible, used by the CATCH mark over foes once enough of a kind are beaten, the Catch prompt and the capture button) didn't ask the mode. Now it says no in siege and for any dwarf, and captureTarget returns nothing in siege. Checked in a live siege run with the charge ready: the old code drew CATCH 70 times over three dwarves, the new one 0.
+- siege-nocapture-test.js checks it.
+
 ### b192 (Dec 5) - Big slime frames cut without the GPU; sprite check page
 - Isaac: still vanishing through every jump after b190, and big slimes on the title screen too; small ones never. So not GPU memory (b190's guess; that change stays, it's still a real leak). The title draws on a plain 2D canvas and the game through WebGL, and both lose it: the frames themselves must come out blank on his machine.
 - sprites.js sliceAtlas: the sheet is drawn once to a willReadFrequently (memory) canvas and each frame is copied out with getImageData/putImageData, not drawImage from a ~4000 px wide picture. A frame that comes out empty is counted (DBH.spriteCheck) and cut the old way.

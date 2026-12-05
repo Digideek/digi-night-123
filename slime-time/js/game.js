@@ -4351,7 +4351,7 @@
     return ((D.CAPTURE && D.CAPTURE.range) || 92) * 2.2;
   }
   function captureTarget() {
-    if (!run) return null;
+    if (!run || run.mode === "siege") return null;          /* Dec 5: nothing to catch in Night Siege */
     var i, e, d, ang, da, score, best = null, bestScore = -1e9;
     var range = throwRange();
     var nearRange = (D.CAPTURE && D.CAPTURE.range) || 92;
@@ -4406,6 +4406,9 @@
   function captureEligible(e, force) {
     if (!e) return { ok: false, reason: "No foe nearby" };
     var def = D.ENEMIES[e.type];
+    /* Dec 5 (Isaac: "the catch option is still there while I am playing Night Siege, hovering over the dwarves... get rid
+       of anything to do with catching in Night Siege"): no CATCH mark, prompt or button there, and never on a dwarf */
+    if ((run && run.mode === "siege") || (def && def.dwarf) || (D.dwarves && D.dwarves.kindOf && D.dwarves.kindOf(e.type))) return { ok: false, reason: "Nothing to catch here" };
     if (def && def.boss && !(e && e.emperor)) return { ok: false, reason: "Can't capture bosses" };
     var hpRatio = e.maxHp > 0 ? e.hp / e.maxHp : 1;
     return { ok: true, hpRatio: hpRatio };

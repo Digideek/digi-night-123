@@ -29,5 +29,8 @@ ok(!sg.sim._catchSpot(sg.p, foe) && !(sg.sim.catches || []).length, "nothing lie
 let horde = 0; D.STAT_PICKS.hordeChance = 1;
 for (let i = 0; i < 40; i++) { sg.p.statOffer = null; sg.p.statPicks = 1; sg.sim._rollStatOffer(sg.p); if ((sg.p.statOffer || []).indexOf("horde") >= 0) horde++; }
 ok(horde === 0, "Night Siege's stat picks never offer a horde slot");
+/* Dec 5: the screen's own CATCH mark, prompt and button (game.js captureEligible / captureTarget) */
+const G = require("fs").readFileSync(path.join(root, "js/game.js"), "utf8");
+ok(/run\.mode === "siege"\) \|\| \(def && def\.dwarf\)/.test(G) && /if \(!run \|\| run\.mode === "siege"\) return null;/.test(G), "no CATCH mark over a dwarf, and no catch prompt, in Night Siege");
 console.log(failed ? failed + " failed" : "siege-nocapture-test: all passed");
 process.exit(failed ? 1 : 0);

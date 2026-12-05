@@ -8,6 +8,7 @@
 (function (global) {
   "use strict";
   var q = (global.location && global.location.search) || "";
+  if (/[?&]drawlog\b/.test(q)) { drawLog(); return; }
   if (!/[?&]check\b/.test(q)) return;
   var D = global.DBH = global.DBH || {};
   function $(t) { return document.createElement(t); }
@@ -46,7 +47,31 @@
         "<br><small>" + navigator.userAgent + "</small>";
       var g1 = canvasBox("1. Game's frames"), g2 = canvasBox("2. Old way of cutting"), g3 = canvasBox("3. Game drawing it hopping"), g4 = canvasBox("4. The sheet itself"), t0 = performance.now();
       function fit(g, c) { var s = Math.min(240 / c.width, 240 / c.height); g.clearRect(0, 0, 260, 260); g.fillStyle = "#4f8a3c"; g.fillRect(0, 0, 260, 260); g.drawImage(c, 130 - c.width * s / 2, 250 - c.height * s, c.width * s, c.height * s); }
+      /* Dec 5 (second video: small background slimes blink too): rows of slimes hopping, each row drawn another way */
+      var forms = ["zima", "plub", "mell", "bolb", "nimbor", id], rowsBox = $("div"), rc = $("canvas"), rg;
+      rowsBox.style.cssText = "margin-top:14px"; rowsBox.innerHTML = "<div style='font-weight:700'>Hopping slimes, one row per way of drawing (A to F). Which rows blink?</div>";
+      rc.width = 1080; rc.height = 6 * 110; rc.style.cssText = "background:#4f8a3c;width:1080px;image-rendering:pixelated"; rowsBox.appendChild(rc); box.appendChild(rowsBox);
+      rg = rc.getContext("2d"); S.preloadSpecies(forms, true);
+      var ROWS = ["A  as the game draws it, hopping", "B  the same, facing the other way", "C  the same, half size (like the background)", "D  walking frames, no hop (moving = no)", "E  standing still (idle frames)", "F  the walking frame pictures by hand, no game drawing"];
+      function rowsTick(t) {
+        rg.setTransform(1, 0, 0, 1, 0, 0); rg.fillStyle = "#4f8a3c"; rg.fillRect(0, 0, rc.width, rc.height); rg.imageSmoothingEnabled = false;
+        for (var r = 0; r < ROWS.length; r++) {
+          var y = r * 110 + 100; rg.fillStyle = "#fff"; rg.font = "12px system-ui"; rg.fillText(ROWS[r], 8, r * 110 + 14);
+          for (var j = 0; j < forms.length; j++) {
+            var f = forms[j], x = 120 + j * 160;
+            try {
+              if (r === 0) S.drawPartner(rg, f, x, y, 1, 1, t + j * 0.13, false, false, true);
+              else if (r === 1) S.drawPartner(rg, f, x, y, -1, 1, t + j * 0.13, false, false, true);
+              else if (r === 2) { rg.save(); rg.translate(x, y); rg.scale(0.5, 0.5); S.drawPartner(rg, f, 0, 0, 1, 1, t + j * 0.13, false, false, true); rg.restore(); }
+              else if (r === 3) { var o3 = S._frames(f), w3 = o3 && o3.walk, k3 = w3 ? Math.floor((t + j * 0.13) * 30) % w3.length : 0; if (w3 && w3[k3]) { var s3 = 80 / w3[k3].height; rg.drawImage(w3[k3], x - w3[k3].width * s3 / 2, y - w3[k3].height * s3, w3[k3].width * s3, w3[k3].height * s3); } }
+              else if (r === 4) S.drawPartner(rg, f, x, y, 1, 1, t + j * 0.13, false, false, false);
+              else { var o5 = S._frames(f), w5 = o5 && o5.walk, k5 = w5 ? Math.floor((t + j * 0.13) * 30) % w5.length : 0, c5 = w5 && w5[k5], d5 = 0; if (c5) { try { var dd = c5.getContext("2d").getImageData(0, 0, c5.width, c5.height).data; for (var z = 3; z < dd.length; z += 32) if (dd[z] > 20) d5++; } catch (e5) { d5 = -1; } rg.fillStyle = "#fff"; rg.fillText(f + " f" + k5 + (d5 === 0 ? " EMPTY" : ""), x - 40, y + 6); var s5 = 70 / c5.height; rg.drawImage(c5, x - c5.width * s5 / 2, y - 10 - c5.height * s5, c5.width * s5, c5.height * s5); } }
+            } catch (er) { rg.fillStyle = "#f66"; rg.fillText("error: " + er.message, x - 60, y); }
+          }
+        }
+      }
       (function tick() {
+        rowsTick((performance.now() - t0) / 1000);
         var t = (performance.now() - t0) / 1000, k = Math.floor(t * 12) % frames.length;
         fit(g1, frames[k]); fit(g2, old[k]);
         g3.fillStyle = "#4f8a3c"; g3.fillRect(0, 0, 260, 260); try { S.drawPartner(g3, id, 130, 230, 1, 1, t, false, false, true); } catch (e) {}
@@ -57,6 +82,41 @@
         requestAnimationFrame(tick);
       })();
     }
+  }
+  /* Dec 5 (the check page drew everything fine on his PC, while the game and the title screen still lose ice slimes):
+   * ?drawlog leaves the game as it is and lays a readout over it. For every slime drawn in the last second: how many
+   * times a second it was drawn, the picture it used last (shown small, live), and its numbers. If a slime blinks
+   * and its count drops, the game skipped drawing it; if the count holds and the little picture goes blank, the
+   * picture was blank; if both hold, something drawn over it or its place on screen is off. */
+  function drawLog() {
+    var D2 = global.DBH = global.DBH || {}, rec = {}, box, cv, g;
+    D2.drawLog = { on: true, note: function (id, r) { var o = rec[id] || (rec[id] = { n: [], last: null }); o.n.push(performance.now()); o.last = r; o.blank = r.sheet ? isBlank(r.sheet) : null; } };
+    var blankMemo = typeof WeakMap !== "undefined" ? new WeakMap() : null;
+    function isBlank(c) {
+      if (blankMemo && blankMemo.has(c)) return blankMemo.get(c);
+      var n = 0; try { var d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; for (var k = 3; k < d.length; k += 16) if (d[k] > 20) { n++; if (n > 6) break; } } catch (e) { n = -1; }
+      var b = n >= 0 && n <= 6; if (blankMemo) blankMemo.set(c, b); return b;
+    }
+    function up() {
+      if (!document.body) return setTimeout(up, 200);
+      box = $("div"); box.style.cssText = "position:fixed;left:6px;top:6px;z-index:99999;background:rgba(10,14,24,.88);color:#fff;font:12px/1.35 monospace;padding:6px 8px;border:2px solid #ffd23a;border-radius:8px;pointer-events:none;max-width:520px";
+      cv = $("canvas"); cv.width = 480; cv.height = 70; cv.style.cssText = "display:block;margin-top:4px;background:#4f8a3c;image-rendering:pixelated";
+      var txt = $("div"); box.appendChild(txt); box.appendChild(cv); document.body.appendChild(box); g = cv.getContext("2d"); g.imageSmoothingEnabled = false;
+      (function tick() {
+        var now = performance.now(), ids = Object.keys(rec), lines = ["DRAW LOG (draws a second, frame, picture)"], k = 0;
+        g.fillStyle = "#4f8a3c"; g.fillRect(0, 0, cv.width, cv.height);
+        ids.forEach(function (id) {
+          var o = rec[id]; o.n = o.n.filter(function (x) { return now - x < 1000; });
+          if (!o.n.length) { delete rec[id]; return; }
+          var L = o.last || {};
+          lines.push(id.padEnd(10) + String(o.n.length).padStart(4) + "/s  " + (L.notReady ? "NOT LOADED" : (L.anim + " " + L.fi + (o.blank ? " BLANK" : "") + "  x" + (+L.mul || 0).toFixed(2) + " sq " + (+L.sx || 0).toFixed(2) + "," + (+L.sy || 0).toFixed(2) + " bob " + (+L.bob || 0).toFixed(1) + " a" + (L.a == null ? "?" : (+L.a).toFixed(2)) + " " + (L.op || "") + (L.gl ? " GL" : " 2D") + (isFinite(L.x) && isFinite(L.y) && isFinite(L.bob) ? "" : " NaN!"))));
+          if (L.sheet && k < 8) { var sh = L.sheet, sc = 60 / Math.max(sh.width, sh.height); try { g.drawImage(sh, 6 + k * 60, 66 - sh.height * sc, sh.width * sc, sh.height * sc); } catch (e) {} g.fillStyle = "#fff"; g.fillText(id.slice(0, 9), 6 + k * 60, 10); k++; }
+        });
+        txt.textContent = ""; lines.forEach(function (l) { var d = $("div"); d.textContent = l; d.style.whiteSpace = "pre"; txt.appendChild(d); });
+        requestAnimationFrame(tick);
+      })();
+    }
+    up();
   }
   if (document.readyState === "complete") setTimeout(start, 800); else global.addEventListener("load", function () { setTimeout(start, 800); });
 })(typeof window !== "undefined" ? window : globalThis);

@@ -307,6 +307,7 @@
     if (!to) return { ok: false, reason: "no-hatch" };
     p.hatchedAt = (this.sim() && this.sim().time) || 0;
     p.eggForm = p.form;                          /* the line's own egg: a respawn comes back as this (modes-sim.js; lines share forms) */
+    if (p.startEgg == null) p.startEgg = p.form;  /* Dec 5: the egg it began as (a respawn doesn't change it): an element egg keeps to its element (_pickEvo below) */
     var hres = this._applyForm(p, to, "hatch");
     if (p.respawnShield) { p.budInvuln = Math.max(p.budInvuln || 0, p.respawnShield); p.keeperInvuln = Math.max(p.keeperInvuln || 0, p.respawnShield); p.respawnShield = 0; }   /* modes-sim.js */
     return hres;
@@ -1744,6 +1745,32 @@
       return null;
     }
     return r;
+  };
+  /* Dec 5 (Isaac: "if I choose a water egg, it should be just water, only water. Choose ice, just ice"; he went water egg ->
+   * a nature slime -> a toxic one). A slime that hatched from an element egg (not the Clear Egg) only morphs into slimes of
+   * its own element: the best route of that element it qualifies for, or it waits for one. Only when its form has no route
+   * in its element at all (the only way on) does it take the route it would have. A Clear start still picks its element
+   * and gets the split cards (branches.js); a slime that turns at the split morphs within its new element from then on. */
+  Progression.prototype._eggLocked = function (p) {
+    var E = this.data.EGGS || [], i;
+    if (!p || p.kind === "cpu" || p.startEgg == null) return false;
+    for (i = 0; i < E.length; i++) if (E[i].egg === p.startEgg) return !E[i].clear;
+    return false;
+  };
+  var pickEvo1 = Progression.prototype._pickEvo;
+  Progression.prototype._pickEvo = function (p, stats) {
+    var r = pickEvo1.apply(this, arguments), fe = this.data.fanElementOf, T = (typeof EVO_TREE !== "undefined" && EVO_TREE) || this.data.EVO_TREE, el, list, i, b, best = null, any = false;
+    if (!r || !r.to || !fe || !T || !T.branches || !(this._eggLocked(p) || p.branchDone)) return r;
+    el = fe(p.form);
+    if (!el || el === "none" || fe(r.to) === el) return r;
+    list = T.branches[p.form] || [];
+    for (i = 0; i < list.length; i++) {
+      b = list[i];
+      if (!b.to || fe(b.to) !== el || !(this.data.SPECIES && this.data.SPECIES[b.to])) continue;
+      any = true;
+      if (T.conditionsMet(b.conditions, stats) && (!best || (b.priority || 0) > (best.priority || 0))) best = b;
+    }
+    return best || (any ? null : r);
   };
   var api = { Progression: Progression, INTENTS: INTENTS, FORGED: FORGED };
   D.net = D.net || {};
