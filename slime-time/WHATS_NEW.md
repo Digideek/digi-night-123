@@ -2,6 +2,562 @@
 
 ## What changed
 
+### b184 (Dec 4) - Old checker removed
+- Isaac: "Delete it." Removed scripts/validate-evo.js: it still expected the old neglect morph routes and had been failing since before b170. Not one of the tests; nothing used it.
+
+### b183 (Dec 4) - Biome lords, profile pop-up fix
+- Isaac: "start with the pop up and then move to the Biome Lords".
+- profile.js: the first-time Create your profile window closes if a run starts under it (a join link, a quick start); it comes back on the title screen.
+- New scripts/art/slimes/lords/lords_build.py: the eight settled lord designs (Gorgemaw r4, Rootwarden r5 acid, Bogmother r3, Sunscour, Rimefang, Cinderhorn, Overclock, Hollow King r2) as sheets with 16 breathing + 26 hop frames, quantized (690 KB for all eight), and their atlas entries.
+- New js/lords.js: D.LORD_LOOKS per biome, hidden never-wild enemy/species entries, D.lordName. mission-sim.js _updateLords sets e.look; the lord still fights with the year's native numbers (balance unchanged). look goes out in the snapshot and online pack (index 23); game.js draws en.look, names the lord on its label and in the fallen toast, and puts its bar and name over its head (lastHatAnchor).
+- New test: scripts/lords-test.js.
+
+### b182 (Dec 4) - Infected slimes look infected
+- Isaac: infected slimes shouldn't look the same as before; lots of different zombified looks, same size and general look, clearly infected; glowing purple with purple mist as they move.
+- New js/infected-look.js: each frame image of an infected slime rotted one of six ways (rotter, glowvein, pustule, split, sprouted, melting), picked by its id, with marks placed by a seed from its kind and id. Eyes found as the best mirrored pair of small dark/bright spots and turned glowing purple or dead and clouded. Made once per frame and variant, kept in a WeakMap. Concepts: scripts/art/slimes/infected/.
+- sprites.js tintCanvas: tint "plague:<type>:<id>" goes through it (plain "plague" wash kept as the fallback). game.js plagueTint (the Brood Mother keeps her own sprite), drawPlagueGlow (stepped purple glow under it, sized from crownedBox), drawPlagueMark redone as mist puffs that rise, grow and fade.
+- New test: scripts/infected-look-test.js.
+
+### b181 (Dec 4) - Level-up rerolls
+- Isaac: a reroll button for the level-up picks that rerolls both the skill cards and the stat picks; you get some as you level, and the Lab sells more; a skill already taken leaves only the stats to reroll.
+- data.js REROLL {start 2, every 5}; LAB Lucky Dice (stat reroll, +1 per level, max 5, 60/120/200/300/420).
+- mission-sim.js _rerolls (lazy starting stock incl. Lab), +1 at every 5th job level in _tryLevel, `rerolls` in the snapshot; lab.js/mission-sim.js Lab mods know `reroll`.
+- progression.js `reroll` intent: spends one, redeals whichever is still waiting (skillOffer and/or statOffer). online.js forwards it to the host.
+- game.js: Reroll button (R) under the stat row, also shown in the tree view while a stat pick waits; R doesn't warp while there's something to reroll. css .lu-reroll.
+- New test: scripts/reroll-test.js.
+
+### b180 (Dec 4) - Brood Mother redrawn
+- Isaac: she looked too much like Bogmother. broodmother.py mother() redone as a virus zombie: rotting purple-grey flesh, torn wounds on a glowing purple virus core (pulsing), virus veins, boils, a bloodshot glowing eye and a dead clouded one under heavy angry brows, a slack crooked jaw with broken teeth, glowing purple ooze running and pooling, spiked virus particles drifting round her. No egg sacs or spore stalks.
+
+### b179 (Dec 4) - Blight Fall reworked, the Brood Mother
+- No count limit and no clock (dur 1e9): the run only ends the usual way, everyone down. Removed loseAt / loseShare / minWild and the runOver "blight".
+- Never before WORLD_EVENTS.blight.minTime (420 s): the together pick swaps it for another kind if it would come earlier.
+- The Blight biome (biomes.js DEFS.blight, special: never native, never a home or side; colour #9a40e0 in game.js / turf.js / home-ui.js; skipped as a raid source in home-sim.js and in faction trust): every landEvery (3) s each Blight slime turns its cell to the Blight (start zone spared, cells remembered), and a healthy wild slime on Blight land catches it landCatch (8%) of the time. On a win the cells go back (war.flip). wev.state blight { n, land }; the chip shows infected and land.
+- The Brood Mother (js/broodmother.js, enemy "broodmother" on muboom's numbers, noWild, spawned with paidOk): her own sheet, scripts/art/slimes/lords/broodmother.py (16 breathing frames with swelling egg sacs and pulsing spore bulbs, a heavy 26-frame hop; palette PNG, 120 KB).
+- rally-test updated (land turns and comes back, no game over, never before 7 minutes, she is never wild); world-events-test keeps its friends'-schedule check on the other three kinds.
+
+### b178 (Dec 4) - Survival with friends
+- Blight Fall (event-sim.js kind "blight", data.js WORLD_EVENTS.blight): never on the solo roll, only on the together schedule (2+ keepers). A Blight Mother (King; an Emperor from 20 min when one can be had; infected, x5 health, x1.3 damage, x1.5 size) lands with a brood of 8 infected. Blight slimes puff spores every 9-14 s, infecting the nearest healthy wild slime within 240 60% of the time (no plague cap); a newly caught one spreads only after 20 s. Won when every Blight slime is dead (the Mother's death alone doesn't end it); pay x1.5. Lost when 50 are alive, or 55% of the wild slimes (with 30+ about): runOver reason "blight" for everyone. wev.state carries blight { n, max, share }; world-events.js shows a meter.
+- js/net/rally-sim.js (new; data.js RALLY; Survival with 2+ keepers): Most Wanted (every 60 s the leader by level then KOs; snapshot wanted; minimap ring and a MOST WANTED tag; price 200 + 40 a minute on top, max 1500, paid through modes-sim _bountyOnKo), Sky Cache (first at 4-7 min, then every 6-9 min, at the keepers' middle, 15 s warning and minimap mark; a gold chest flagged sky: +250-400 Drops and half a level of XP on top; rally.cache.won to all), turf news (every 10 s from _domCensus: a side passing 25/50/75% or wiped out, with its keepers' names), truce (while a world event is live _pvpFoes is false). Installed last in mission-sim.js (it wraps _bountyOnKo, _pvpFoes, _takeChest).
+- game.js rallyEvent toasts; scripts/rally-test.js (new).
+
+### b177 (Dec 4) - Under the hood
+- A small change, noted in private-art/NOTES.md.
+
+### b176 (Dec 4) - Under the hood
+- Not described here on purpose: see private-art/NOTES.md (outside the game folder). Its test is private-art/qz-test.js.
+
+### b175 (Dec 4) - Clear Slime physical moves
+- js/clear-moves.js (new): Body Slam (arc, wide and heavy, big knockback), Quickstep (beam: a dash through a line), Rebound (chain: bounces enemy to enemy), Flurry (arc, rapid jabs, cooldown 0.42 down to 0.19 s). All def.phys (Strength's physMul and physCdMul, as claws), no element, no forks: D.moveChain offers them to element "none" (the Clear Slime) from the start, slot special. Learned ones stay after taking an element.
+- Weak Spot: skill-tree.js CLEAR_PASSIVES "ws", offered only with skills["#cl"] (mission-sim _stampSkills marks a Clear Slime); in _roll every CLEAR_MOVES.weakSpotEvery(level) hits (8 at Lv 1 down to 3 at Lv 10) is a sure critical, fx crit with ws, "WEAK SPOT!" float.
+- js/clear-fx.js (new): their own looks, hooked in front of sig-fx and the swing drawer like metal-fx.js: Body Slam lunge, squash and shockwave crescent with dust; Flurry gel pokes; Quickstep afterimages and a white cut; Rebound jelly ball hopping in arcs with rings; Weak Spot white-gold crack burst. moves-gallery.html has a Clear row.
+- scripts/clear-moves-test.js (new).
+
+### b174 (Dec 4) - Level-only morphing
+- js/evo-hardmode.js LEVEL_ONLY: a morph needs the level of the stage it leaves (Squire at 3, Knight at 8, Baron at 14, King at 20, Emperor at 28; 18 out of Warden, 36 out of Emperor into the rare Emperor+ forms) and the route's own level. Health (minHpRatio), time in the form (minFormTime), run time (minRunTime) and the hidden stat caps (evo-stat-gates) no longer count. One clock stays: King to Emperor (the final form) needs FINAL_RUN_TIME = 1800 s (30 min) of run, was 60 min; no other stage waits on time.
+- js/rarity.js: ordinary routes (standard, fallback, recover) skip the hidden rarity extras (mood, hour, bond...) when level-only is on; they used to block e.g. Plubar from morphing at all on level. Special routes keep their own requirement (knockouts of a kind, getting knocked out, items, partner, holds, secret mood or hour) on top of level, so variety and secrets stay.
+- species-catalog.js branchProgress no longer counts health toward the morph progress bar.
+- levels-test: an Emperor needs 30 minutes of run, and no other morph waits on the clock.
+- Timing: a headless bot run was tried to time the levels, but the bot could not fight well enough (it stayed level 1), so no timing numbers yet.
+
+### b173 (Dec 4) - Volmar, Flumum, Zumbor and Marbor reachable again
+- Their only routes were the miserable-slime ('neglect') routes removed in b170. Each now has a plague-scarred route (kind dark, priority 72, so it beats that Knight's other dark route) from its own line's Knight: volm -> Volmar, fluma -> Flumum, zumb -> Zumbor, marb -> Marbor. Needs: 12 Plague-attribute knockouts, knocked out at least twice, 8 s fighting on at low health (Desperation), plus the usual level and health (hard mode puts the Knight to Baron step around level 16).
+- scripts/plague-route-test.js (new): each route opens, and stays shut if any one of the needs is missing; a clean run still takes the usual route.
+- scripts/validate-evo.js knows about js/sheet-same.js, so the sheets deleted in b171 don't show as missing.
+
+### b172 (Dec 4) - Horde attack hint
+- index.html prompt bar: the click hint (data-glyph="send") was still labelled "Send partner" from the partner days; it now reads "Horde attack", since clicking a wild slime sends your horde at it (b90).
+
+### b171 (Dec 4) - Duplicates cleaned up
+- Pictures: 60 sprite sheets and egg pictures that were byte-for-byte copies of another file are deleted (about 2 MB). js/sheet-same.js (new, made by scripts/art/dedupe_sheets.py) tells js/sprites.js loadImage which kept file to load instead. Re-run that script after regenerating art, since the art scripts write the copies back.
+- Slimes that share one sheet (and so look the same): Belol, Brimum, Fluman and Mubol; Belum and Flumum. The Clear Slime's see-through, debris and swirl looks were all the same as its plain sheet. Egg 8 and 9 had a second copy as _p0.
+- Code: seven mood functions in js/rarity.js (deriveMood, moodOf, onFarmCycle, scheduleWindows, noteBudHit, noteFaintSignal, normalizeDiscoveries) had become word-for-word copies of js/net/rarity-sim.js once happiness was gone; rarity.js now uses the host's ones. net/rarity-sim.js now loads before rarity.js in index.html.
+- Leftovers removed: the farm's hunger, joy and training settings in data.js (fullnessDecayPerSec 0.85, hungerDrainMult, careMistake*, exitHungerPrompt, petJoy, trainJoy, trainBond, trainCooldown, FARM_HUNGER_DRAIN_MULT), the dead belly drain in game.js updateCare, the unused silentHunger argument, the old Hatchery-needs comment, and hunger mentions in the authority / mission-sim headers.
+- Left as is: start-online.sh and start-online.command (same file, both launchers needed), the desktop app icon (same as the web icon, both needed), and the tiny clamp/dist2 helpers copied in brawl.js and net/brawl-sim.js.
+
+### b170 (Dec 4) - Happiness is gone
+- No happiness: no Joy bar, no mood strip tiers, no Happiness meter in the pause screen, no joy from kill streaks, bosses, level ups or resting, no joy lost from hits, faints or Desperation, no misery slowdown, no happy-tier bonus shots.
+- Morphing: every minHappiness / maxHappiness condition removed from the morph tree, and the 259 'neglect' routes (the miserable-slime routes) deleted. Volmar, Flumum, Zumbor and Marbor were only reachable that way, so the player can no longer morph into them (they still exist as wild slimes).
+- Hidden moods now come from kills, hits avoided, health and staying close, not joy. Bond starts at 40 and grows with kills.
+
+### b169 (Dec 4) - Food fully deleted
+- All leftover food code and data removed: food list, rare foods, garden and seeds, diet, favourite foods, hunger, the food bag limit, the feed menu, the Feed and F/LB buttons, food pictures, the Eat bar.
+- Morph routes: about 1,060 of the 1,327 routes still asked for meals eaten or a favourite food. Those food conditions are gone, so every route opens on its other conditions again (level, happiness, kills and so on).
+- Moods/rare routes that needed refused meals or starving now use being left alone and deliberate losses instead; 'devoted' needs 30 kills instead of 12 meals.
+
+### b168 (Dec 4) - Feeding is gone
+- No food drops, no hunger, no Eat bar, no feed button or feed menu.
+- The belly always stays full; happiness (joy) is kept.
+- Removed: the Hungry curse, the Lab's Full Belly boost, the Lunchbox, meat in the shop, food in Spire chests, the feeding story goal and tour step, and the feeding badges.
+
+### b167 (Dec 4) Easier on a phone
+- body.touch-ui: tickTouchAuto (auto warp at 100% with 3+ foes within 300 or a boss; auto feed under 35% fullness), FEED button off, move bar / soak chip / bag row hidden. DPR cap 1.5 on touch, adaptive step-down at 24 ms, particles 140. Turf win card: 4.5 s and tap-to-close on touch. Desktop unchanged.
+
+### b166 (Dec 4) No more rival; the infected spread
+- Deleted net/rival-sim.js and everything that used it: data RIVAL/TROPHY, Rival Scan/Twin Sigil/Rival Bait, rival drops and scrolls from it, Rival badges, Trophy Room and hub rival box, rival HUD, minimap mark, music, war-front side-taking, snapshot fields, tests (rival-test, rival-terrain-test; feud/warfront parts). "rival" left only where it means an opposing biome/player.
+- Infected: PLAGUE.spreadFrom 4 (King), spreadChance 0.35, spores every 9-14 s infect the nearest healthy wild slime within 150 (plague-sim _plagueSpores). infected-spread-test (new).
+
+### b165 (Dec 4) Master a move
+- skill-tree RULES.masterShots 1, masterArea 1.3: at cap (25) mission-sim adds a shot (count) and widens radius/explode/width/arc. skill.mastered event: toast, burst; gold frame on the move bar; card line before it. Checked: plainSpurt 1 shot at 24, 2 at 25.
+
+### b164 (Dec 4) Moves top out at 25
+- skill-tree RULES.cap 25 (Isaac). Level 25: x1.9 damage, cooldown x0.73. Skill list shows Lv n/25 past 10.
+
+### b163 (Dec 4) No ceilings
+- skill-tree.js RULES.cap 99 for moves (passives keep their max): past 10, +6% damage a level and cooldown / (1 + 2.5% a level), floor x0.45; moveLevel returns cdMul, applied in mission-sim weapon cooldowns. Cards show POWER/SPEED past 10; tree shows a star. FOE_GROW.max 0 = no cap. move-overlevel-test (new), foe-grow-test updated.
+
+### b162 (Dec 4) Enemies grow from their kills
+- net/foe-grow-sim.js + data.js FOE_GROW: XP for knocking out your slime (6), an ally/horde slime (2), a wild slime (1), an egg (2); level every 2 XP +1 per level grown, max 15; each level a stat (STAT_PICKS tiers), 60% leaning to its role; STR/INT dmg +5%, VIT hp +7%, AGI speed +2.5% and flee, DEX hit, LUK crit (x1.5 on you); moves 6% faster a level (to x0.5). Hooks: hurtBud, _wildKill, _siegeEggHurt; shots carry eid. Chevrons and Lv pops on screen. foe-grow-test (new).
+
+### b161 (Dec 4) Lucky stat picks
+- STAT_PICKS.tiers: +1 (78), +2 Good (15), +3 Rare (5.5), +4 Jackpot (1.5); average 1.3 a pick. p.statAmt rolled with the offer; tier badge and glow on the button; Rare and Jackpot burst. Badges bl10/bl25/bl50 now job level 15/35/60 (jl10/25/50/75 already existed). stat-picks-test checks the tiers.
+
+### b160 (Dec 4) Stats come with your level-ups
+- data.js STAT_PICKS: each job level gives a stat pick of 4 random stats (+1), sometimes a horde slot (30% while the horde can grow). Base levels give no status points (keeper level kept internally). Measured: same pace as before (about 1 raise per job level).
+- mission-sim _statPickGain/_rollStatOffer, progression stat.pick, snapshot statPicks/statOffer, online guest. game.js: stat row under the cards and atop the tree, keys 4-7, chip badge, Stats [T] read-only. Clear bonus = 3 picks. Help text and tour updated. stat-picks-test (new).
+
+### b159 (Dec 4) Ooze through your own walls
+- game.js oozeK / oozeDraw: your slime (and co-op slimes) squash and sink into a standing goo wall as they pass, with splashes in and out; no slow-down. Walls fade to 50% with your slime just behind. Video: goo-wall-ooze.mp4.
+
+### b158 (Dec 4) Walls balanced
+- Measured: full ring 36 goo (under 2 days), free full mend each dawn. Now: cost 3 + 1 per standing wall (ring 102), dawnMend 0.35, hpPerNight 0.15, breaker x3 Guard / x1.5 Ironbeard, goo perKill 0.2. Build prompt shows the current price. siege-fence-test checks.
+
+### b157 (Dec 4) Goo comes faster while you fight
+- SIEGE.fence.goo heat: each dwarf kill +1 heat (max 10); rate = (0.3 + 0.3 x heat) / every; after 2 s heat cools. Trickle about 1 goo / 40 s, busy about 1 / 4 s. Heat in the snapshot; HUD chip shows +1/Ns and glows when hot. siege-fence-test checks busy vs lull.
+
+### b156 (Dec 4) Goo walls
+- Fences drawn as goo mounds in the element colour (game.js drawFence, wallCol). Wood renamed goo in all text. data.js SIEGE.fence.goo: 1 goo every 12 s, 1 s quicker per night held (min 5), +1 per night held at dawn; no drops from kills; coins 0. siege-sim _siegeGoo; siege-fence-test updated.
+
+### b155 (Dec 4) Bolters keep their distance
+- dw_xbow: no contact damage; holds `keep` off you even past fences; at the eggs it stands off and shoots them (dwarf-sim _dwarfAtEgg, bolts with egg in _updateFoeShots, siege-sim _siegeEggHurt). dwarf-test checks range and damage.
+
+### b154 (Dec 4) A castle you can't walk through
+- data.js SIEGE.castle box; siege-sim sets sim._solidBoxes (checked in mission-sim _slide, so it holds with no map too) and world.setSolids (pathing, guests). Castle y-sorted by its base; fades to 45% with your slime or keeper behind it. dwarf-test checks nobody stands inside.
+
+### b153 (Dec 4) Dwarves storm Night Siege
+- Night Siege spawns only dwarves (net/dwarf-sim.js, js/dwarves.js, assets/sprites/dwarves.png from scripts/art/dwarves): Ironbeard (axe: chop, Axe Throw, Whirl from night 2), Bolter (crossbow: keeps ~190 away, Bolt, Volley from night 3), Guard (hammer: smash, Ground Slam that roots you). No element.
+- spawnEnemy refuses slimes in Siege and dwarves outside it. Night numbers in data.js SIEGE.dwarves follow what the slime attackers had. Bosses are Guards, giants are Ironbeards, flyer night is Crossbow night. Day scouts give XP.
+- Walk, wind-up and strike frames; bolts and axes fly with their own look. Tests: dwarf-test (new); elements, modes, siege-nights, soak updated.
+
+### b152 (Dec 4) Night Siege: your own castle
+- Siege only: a Clear Slime is offered every element at the start, with no Not now and no soaking.
+- The nest is drawn as a castle of your slime's element (home-ui.js THEME), drawn under everything; eggs sit in a flagstone courtyard; castle health = eggs added up.
+- Siege texts say castle instead of nest. Soaked chip hidden in Siege.
+
+### b151 (Dec 4) Soaking takes 20
+- Clear Slime needs 20 knockouts of an element (was 10). Level-10 fallback unchanged.
+
+### b150 (Dec 4) Clear Slime soaks up its element
+- Knock out 10 slimes of an element and a Clear Slime can become it; partner elements count for the base.
+- Not now keeps it earned; Z (or the Soaked chip) reopens the choice with every element earned so far.
+- Level-10 fallback offers the most-soaked element. CPU slimes still pick at level 5. Eggs are unchanged.
+
+**Paid slimes stay out of the wild (build 149).** Isaac asked whether the metal, gold and gummy slimes never show up in the wild. They were meant not to (each carried a noWild flag) but nothing checked the flag, and the game counted them as desert natives: about a third of desert nest picks were paid slimes.
+- biomes.js homeOf: a paid slime is nobody's native.
+- mission-sim.js spawnEnemy: a paid slime asked for as a wild one (a nest, a boss, a field Emperor, a siege, the weather's remaps) comes as the plain slime it was made from (wildAs).
+- New test: scripts/paid-wild-test.js (2,400 nest picks across every land, none paid).
+
+**Slimes eat what they slurp (build 148).** Isaac: "all the items uniformly sized, and a small slime can only fit one or two... the bigger the slime the more of them it can fit... and they slowly disintegrate inside the slime, as if it's eating them."
+- Every bit is one size now, and a slime holds as many as fit in its body: a baby holds one, a big slime up to ten. Full, it rolls right over the rest. Each bit has its own place in the belly, bobbing a little, so they don't pile up.
+- A bit stays whole for a while, then wears away pixel by pixel (its outline last, so it keeps its shape), loose pixels paling to the slime's colour and drifting, shedding little crumbs, until it's gone. About a minute from slurp to gone.
+
+**Detailed debris (build 147).** Isaac: "put some extra juice into the debris, extra pixels, so they aren't too blocky... I want it to look like leaves, sticks, bones."
+- Every bit is now a 16x16 shaded pixel sprite (scripts/art/debris/make_debris.py, assets/sprites/debris.png): a leaf with its midrib, side veins and stalk (orange in fall), a stick with bark, a knot and a budding side twig, a speckled pebble with a shine, a curved petal, an acorn with a crosshatched cap, a ribbed scallop shell, a bone with knobbly ends, a scaled pinecone, a faceted ice chip, an ember rock with glowing cracks, a cattail reed, a circuit chip with gold legs, a threaded bolt and a purple crystal.
+- They lie at different angles on the ground, tumble as they're slurped in, and turn slowly as they drift inside a slime, sized to the slime.
+
+**Weather powers and slurped-up debris (build 146).** Isaac: "the weather affects the slime's attacks... lightning affects lightning, rain affects water, winter helps ice, summer helps fire. And let's make debris get sucked up by a slime if they run over it, so in the see-through ones you could see it floating around in them."
+- The sky powers up its element (weather.js elementBoost, used by every hit in mission-sim.js): a thunderstorm gives lightning slimes +30%; rain (and a storm's rain) gives water slimes +25%; winter gives ice slimes +25%; summer gives fire and magma slimes +25%. A note says so when it starts, and the Warp chip glows with a bolt while it lasts.
+- Debris lies about, a different kind for each land (pebbles, petals and twigs on the plains; leaves and acorns in the forest; shells and little bones in the desert; pinecones and ice chips in the snow; ember rocks round the volcano; reed bits in the swamp; chips and bolts in Circuit City). A slime that rolls over a bit slurps it up with a blup, and it floats around inside see-through slimes, bobbing slowly, until it dissolves. Up to five at once; metal and gold slimes swallow them out of sight. The ground's bits come back after a few minutes. Your friends' slimes do it too.
+- New test: scripts/sky-test.js.
+
+**A reactive slime world (build 145).** Isaac: "make the environment more reactive and more dynamic with the angle of the slime world... all those, go ahead and start."
+- Goo trails (js/ground-fx.js): every slime that's someone's partner leaves a wet ribbon of its own element behind it, with droplets, a glossy streak and a longer-lasting mark: fire scorches the grass, magma leaves black crust, ice frosts it, poison leaves green ooze, earth mud, metal oil, gold glitter, gummy candy colours, and so on. The ribbon thins as it dries.
+- Squishy ground: grass, tufts and flowers go flat under anything walking over them, slimes and enemies alike, and spring back up with a wobble once they've gone.
+- Puddles: a slime moving through a puddle or the shallows throws ripples and droplets.
+- Living land: round every home the ground turns to its element (frost, lava crust, puddles, moss, ooze, crystal shards, glowing flowers, shadow, candy, coins, gears), with a few twinkles. It spreads further with every upgrade.
+- Wild slimes with habits: herds already graze, drink at water and sleep at night. Now on a bright day a herd sometimes stops to play, chasing each other round in a ring. And small slimes scatter when something big comes near (a boss, a lord, a Crowned slime, a giant, or a keeper's slime at King or above): they bolt the other way, then settle where they end up. A sleeping herd sleeps through it.
+- Drawn cheaply (about 0.2% of the frame). New test: scripts/habits-test.js.
+
+**Element ultimates (build 144).** Isaac: "make sure all the final moves are relative to the element of the slime, whatever branch you pick... look different and do something different, something special, leaving lasting marks on the map... including new ones for the jelly, the gold and the metal."
+- An Emperor's ultimate (Warp at full meter) now comes from what it actually is, so the branch you took decides it. Thirteen, each with its own way of going off, its own colours, its own particles, its own effect and its own mark left on the map for minutes:
+  - Fire, Sunburst: drops like a sun; a crater, the ground round it left burning.
+  - Magma, Magma Fissure: the ground splits in a line ahead; lava wells up along it and burns for minutes (black crust, glowing orange cracks).
+  - Water, Tidal Wave: washes everything back, soaks the ground (rippling puddles), heals you a little.
+  - Ice, Glacier Fan: a fan of ice spikes freezes everything in it; water in it becomes ice you can walk on.
+  - Earth, Quake Ring: a ring of heaved-up stone; everything in it stunned (broken rubble).
+  - Poison, Toxic Bloom: a six-petalled pool of poison; anything that walks in keeps choking (bubbling green ooze).
+  - Wind, Cyclone: drags everything to the middle and spins it dizzy (grass flattened in a swirl).
+  - Lightning, Thunder Grid: bolts strike all over at once (glassy forked scars).
+  - Light, Halo Judgment: seven pillars of light in a ring; heals you a third (rings of light).
+  - Dark, Void Rift: a cursed rift straight ahead that drinks life back into you (black tear, purple cracks).
+  - Gummy (new), Sugar Rain: gummy blobs rain down and stick enemies fast; the sweet bits heal you (candy splats).
+  - Gold (new), Jackpot: coins burst everywhere; everything it knocks out pays extra Goo (scattered coins).
+  - Metal (new), Steam Hammer: eight steam pistons slam out in a star, then rivets fly every way; armoured the whole time (oil, bolts and gears).
+- Poison zones now hurt (they only marked before). New test: scripts/ult-element-test.js; ultimate-test.js updated.
+
+**Life in the background (build 143).** Isaac: "make something go on in the background... slimes running around chasing each other... or castles growing up and going back down or switching."
+- A pack of little slimes chases along the near hills behind the main page. Now and then the one in front turns round and chases the rest back the way they came.
+- On the far ridge a home rises out of the ground as a goo hut, grows into a house, a fortress and a castle with waving flags (each step with a jelly boing), then sinks and comes back up built of the next element: water, fire, earth, ice, dark, gold, gummy, lightning.
+- Both sit behind the ground with a little distance haze, and take on the sky's light at sunset, at night and in storms.
+
+**Slimy menus (build 142).** Isaac: "rework the layout and the look of the boxes on the main page and the whole UI... make them more slimy. Make them look good though, no chintzy stuff. Plenty of pixels, plenty of color, plenty of slime."
+- New pixel goo art (scripts/art/ui/make_goo.py, assets/ui): boxes with goo dripping off the top edge (tapered drips with round beads, a wavy melting edge, glossy highlights), glossy jelly buttons, thin jelly-rimmed cards and rising bubbles, in nine slime colours. One stylesheet (css/slime-ui.css) applies it on top of everything.
+- Main page: each mode is a goo box in its own colour (Story mint, Survival gold, Night Siege grape, Eggs pink) with bubbles rising inside; the bottom menu and the top bar are jelly buttons that squish and jiggle when you point at them; your name box is lime goo.
+- Every window (Cabinet, Items, Slimepod, Badges, League, Shop, How to play, What's new, Daily, Eggs, Graphics, Join, your profile, the pause menu, Skills, Stats) is a goo box of its own colour, its cards jelly-rimmed, its buttons jelly (gold for the main action), its close button a little berry jelly. The setup screen's cards and go strip are goo too.
+- Fixed: What's new crashed when opened (every entry since build 110 was written the wrong way); a test now checks it. Goo Tap and Green Thumb left the Lab (they fed the Hatchery and the Ranch garden); anything spent on them is refunded.
+
+**Full checkup (build 141).** Isaac: "test everything, run some serious diagnostics and some optimizing tests."
+- Tested: all 111 tests; every mode (Story, Open World, One Life, Ranked, Weekly, Night Siege) on desktop and phone with no errors; two players online (host and a phone friend); accounts, saves, leaderboards, bug reports and the shop server (forged payments refused, password tries limited, no files reachable outside the game, no plain passwords stored); ten minutes of game time with no memory growth.
+- Faster: ground lookups go through a small fixed-size cache in front of the old one, and the enemy crowd sorts without making a new helper each time. A crowd of 450 slimes runs about 37% faster.
+- Smaller: the 24 paid slimes (gold, gummy, metal) each carried four exact copies of their sprite sheet for looks they never use. The 96 copies are gone, 6.7 MB lighter, and the art scripts don't write them any more.
+- Ranch leftovers cleared: seeds no longer drop (nothing to plant them in); the tutorial's Hatchery step is gone and its food step says "press F to feed, anywhere"; food descriptions say press F; the Harvest, Training and Play badges are gone and the rest of that group is called Care; the locked-egg message says how lines open now (your slime taking that element in a run); the online "down" and "waiting" messages no longer mention the Ranch.
+- Small phone held sideways (iPhone SE size): the top buttons stay in one row, the three modes sit side by side, nothing covered. Tablet held sideways (iPad): the logo and "Clear Day" sit in the open space right of the modes instead of under the buttons.
+
+**Iron Haul's headphones level (build 140).** Isaac: on the lighter grey metal slime the headphones were still slightly askew. Its smokestack made the head look tilted, so headphones on the metal slimes are now always drawn level.
+
+**Headphones on Iron Haul and Rust Engine (build 139).** Isaac: on the two middle metal slimes the headphones still weren't attached to the head. They're pulled in so both cups sit against the body.
+
+**Headband and metal headphones (build 138).** Isaac: widen the ninja headband around the whole jelly on Melon Medley, Boba Cube and Clear Slime; headphones on the metal slimes should hug the round body, not the gears and smokestacks.
+- The ninja headband's cloth now stretches to both edges of the slime, with the steel plate in the middle and the knot at the back. On slimes whose eyes sit at the top of the head (Clear Slime) it's lifted so the eyes show.
+- Headphones on Steel Slime, Iron Haul, Rust Engine and Quadex are fitted to each one's round body.
+
+**Shades and headband fit (build 137).** Isaac: the ninja headband covered Rust Engine's and Steel Slime's eyes; on Melon Medley an eye peeked past the shades; the shades were crooked on Nimborus and Midas Goldie.
+- Glasses, goggles, the moustache and the headband now size by the slime's height as well as its width, so wide flat slimes don't blow them up. The headband sits on the forehead with the eyes showing.
+- Face wear stays level, never tilted.
+
+**Headphones fit wide slimes (build 136).** Isaac: on Rust Engine and Melon Medley "they don't fit right... way, way off", and Steel Slime and Boba Cube "should be readjusted as well".
+- The headphones are drawn in three pieces now: a cup on each side of that slime's head, the band stretched across between them, all sized by the body's height. A wide, flat slime no longer makes them huge.
+
+**Accessories sit right on every slime (build 135).** Isaac asked to see each slime wearing each one, facing both ways.
+- Fixed: a slime with something floating over its head (a Goldie's drop, its coins, its crown of drops) had that taken for its head, so its hat or glasses came out tiny and in the air. The head is now found only in body joined to the slime.
+- Slimes are only drawn from the side (facing left or right), so there is no from-behind view where the eyes would be hidden.
+
+**Twelve accessories in the Shop, 99 cents each (build 134).** Isaac: "throw them all in the game, put them behind a paywall. Ninety nine cents each."
+- Head: Cowboy Hat, Chef Hat, Headphones (it bops to a beat, the cups thump and music notes pop off them), Ninja Headband, Sprout (grows with your slime: sprout, seedling, bud, flower, a big bloom at Emperor).
+- Face: Cool Shades, Goggles, Gentleman (a big handlebar moustache and a gold monocle). They sit on your slime's own eyes, found in its picture.
+- Back: Angel Wings, Bat Wings. Behind the body; a slow lazy flap standing still, quick hard flaps on the move.
+- Over its head: Halo (bobs, its glow breathes), Rain Cloud (bobs and rains on it).
+- One thing in each place at a time, so a slime can wear four at once. Made on Plub and scaled to whoever wears it; they lean, squash and turn with the slime. Friends online see what you wear.
+- Paid through the Shop's Stripe checkout (the price is the server's, from the catalog). Real payments still need the Stripe account switched on before launch.
+- Test code: type /dressup on the menu to try every accessory for this session. REMOVE BEFORE LAUNCH, with /metalslime, /gummyslime and /goldslime.
+- Known: a tall hat can sit under your health bar.
+
+**Homes for the paid slimes (build 133).** Isaac: "There shouldn't be branching castles. It should be just one for each of them. And the jelly one should be like translucent jello... green or pink... Gold one should obviously be made out of gold and pretty blingy, or maybe look kind of like a casino. And then the metal one should be like steampunk metal with like gears and smokestacks."
+- Gummy: see-through pink jello that wobbles, gummy bits floating inside, sugar sparkles on the tops, a cherry on every peak. Sweet or Sour, the same home.
+- Gold: gold bricks and a red roof, casino marquee bulbs chasing round every top, a gold coin spinning on every peak, a red carpet at the door, stacks of gold bars, dice, and bling glinting. Midas or Jackpot, the same home.
+- Metal: riveted bronze and iron, gears turning on the walls, a copper pipe across, smokestacks puffing on every peak.
+
+**Homes follow your slime's element pair, and change at the branch (build 132).** Isaac: "make the ice and the water guys have the same castle, but I want it to be watery. And then if you choose the ice path, it'll be frozen. Same with the fire one... fire and magma... they should follow those pairs and then change at the branch based upon what you choose."
+- A home is now built of its owner's slime's element, not its biome. One home a pair (the game's branch pairs), and it changes the moment the slime takes the other side, with a message.
+- Water: blue-washed stone, little waterfalls off the tops, a pool rippling at its foot, bubbles. Ice: the frozen ice-block castle, icicles, snow.
+- Fire (new): red brick with flames along every top and peak, smoke rising. Magma: dark basalt, glowing lava cracks and drips.
+- Earth: logs, vines and leaves. Poison: mossy mud-stone, sludge, bubbles and reeds.
+- Wind: the thatched windmill farmhouse with gusts. Lightning: steel, circuit traces, tesla coils with lightning arcing between them.
+- Light (new): white marble with gold trim, halos over the peaks, soft rays and motes of light. Dark: dark stone, glowing runes, glitching, floating shards.
+- An egg or a Clear Slime (no element yet) has the plain goo-and-stone home; so do Gold, Gummy and Metal until their own homes are done. The flag keeps your biome's colour. The sandstone look is gone.
+
+**Every biome's home follows its slimes' element (build 131).** Isaac: "they definitely need to get their own looks based upon what element they come from. And do we have a lightning one too?"
+- Checked against which slimes actually live in each biome: Circuit City is the lightning one, Jelly Plains is earth and wind, and Dry Crust is fire and earth (not wind: build 130 had that wrong).
+- Jelly Plains: a timber farmhouse with a thatched roof, grass swaying on the tops, a windmill turning on the peak, gusts blowing past.
+- Circuit City: dark steel with glowing circuit traces, a tesla coil on every peak, lightning arcing between the towers and down to the ground, sparks.
+- Dry Crust: its wind touches are gone; now heat shimmers off it, sun-baked, a bleached skull by the door.
+
+**The Gold slime is in, and the Ranch code is cleared out (build 130).** Isaac: "Put the gold slime in, and then clear out the dead ranch code." And: "Is the Dry Crust maybe for the wind element?"
+- Gold Egg: polished gold with a ruby set in it. Paid, like Metal and Gummy (a PAID silhouette in the egg picker; /goldslime tries it, a test code to remove before launch).
+- The Goldies move: 16 resting frames (a slow breath, the drops, coins and gems over their heads each bobbing on their own beat) and 26 a hop (squash, spring up stretched, land, settle; what floats over it trails behind).
+- Gold Drip, Goldie, Goldbub, then Midas (Gilded Goldie, Midas Goldie, Golden Majesty: its drops become a floating crown) or Jackpot (Lucky Goldie, Jackpot Goldie, Treasure Goldie: coins and gems float over it). Taking a Jackpot move turns it into that stage of the Jackpot line, with a burst of coins. They never turn up in the wild.
+- Dry Crust is the wind's land: its home now has gusts blowing past and a pinwheel spinning on top.
+- Ranch and Hatchery code removed for good: the ranch screen hooks, the ranch gates, the Ranch button and G key, a friend's ranch visit online, ranch training and scheduled ranch trips, the Hatchery partner and its end-of-run goo, expeditions and bloodlines, Hatchery guards at home, the ranch-only items (Restore Disk, Eraser, Vitamin, Joy Toy, Power Boost), and the last ranch wording on screen. Pylon chests no longer give Hatchery goo.
+
+**Every biome's home is built of its own stuff (build 129).** Isaac: "make every biome's castle reflect its element... the ice one could be made out of ice... hold off on the gold one, the jelly one and the metal one."
+- Ember Crags: dark basalt with glowing lava cracks, lava dripping off the tops, flames on every peak, embers rising.
+- Freezeland: built of ice blocks (the hut is an igloo), icicles, snow on every top and peak, sparkles.
+- Native Forest: log walls, hanging vines, leafy tufts on the tops, flowers at the foot.
+- Sludge Marsh: mossy mud-stone, sludge drips, bubbles rising, reeds, a bog puddle.
+- Gloom: dark purple stone with glowing runes, slices that glitch sideways, shards floating over it.
+- Dry Crust: sandstone, sand drifted against the walls, striped awnings.
+- Jelly Plains and Circuit City keep the plain goo-and-stone look for now (the jelly and metal ones, to do separately).
+
+**Your home grows (build 128).** Isaac: "things you can buy at the shop and things you can pick up will help your biome grow and defend itself" and "start out as... a slime gooey hut, and then it'll grow into a house and then a fortress and then a castle as your biome grows in strength."
+- Old Glop always sells home upgrades while you have a home (each pricier every time): Goo Wall (raiders at home do 12% less damage a level, up to 5), Goo Turret (shoots the nearest raider or wild slime, harder as the run goes on, up to 4), Home Guard (one more guard, all tougher, up to 4), Sturdy Home (+25% health, faster mending, up to 5), Biome Sprout (3 neighbouring cells round home turn to your side, up to 4).
+- Chests can hold home pickups too: Goo Brick, Turret Spark, Biome Sprout, Hearth Stone. Only when your home can take them; freelancers never get them.
+- The home's look follows its strength (every upgrade, plus the land your side holds round it): a gooey slime hut, then a goo-plastered house, a stone fortress with goo on the battlements, then a castle with towers and banners. Goo walls ring it and turrets stand in front as you buy them. Upgrades are shared with friends on the same home.
+
+**Chests (build 127).** Isaac: Megabonk's chests, "every time you pick it up, it costs more."
+- The crates around the map are chests now. Press E: it costs Drops, and each one you open makes your next one dearer (15, 20, 30, 40, 60, 80, 115, 160...). They no longer spill free Drops; you still get the XP.
+- Each holds one item for the run, common, rare or epic, and the same item again stacks: Sticky Glove (+6% damage), Quick Goo (5% faster attacks), Bouncy Boots, Thick Gel, Magnet Jelly, Lucky Clover, Pack Treat (horde hits harder), Hard Shell, Leech Drop, Warm Core, Study Snack, and epics Big Heart, Golden Goo and Pack Crown.
+- The price shows over the chest (red if you can't pay); what you have shows under your mood. Jackpot's Drops now have something real to compete with.
+- Next: the home biome shop (walls, turrets, guards, a tougher home).
+
+**Ranch and Hatchery gone for good (build 126).** Isaac: "get rid of them. Get rid of them for good."
+- The Ranch, the Hatchery, ranch minigames, expeditions and training are removed: their screens, hub tile, HUD chip, shop items (tickets, gate keys, seeds) and farm backdrops.
+- Your slime now eats anywhere: press F (or tap Feed) in a run whenever you have food.
+- Locked eggs open by turning a slime to that element in a run, or play once with an Element Seed from the Lab.
+- A PvP knockout sends you home instead of to the ranch. Protein Steak gives +6 stats.
+- Next: chests across the map that cost more each time, and a shop that grows your home biome and its defences.
+
+**Casino slot machine (build 125).** Isaac: "a little bit bigger than the one that you had... hovering above the head... a little wider and... more lavish looking, like it's from a casino." The Slot Machine is a bit bigger and wider and bobs gently over the slime's head: a red velvet cabinet with a thick gold frame and gold corner studs, a crest on top with a red jewel and a star, marquee lights chasing round it (racing red and white on a win), three gold-framed reels under glass, payline marks, and a gold lever with a red ball that pulls down as the reels start.
+
+**Small slot machine (build 124).** Isaac: "it's probably only the same size as like one of the smaller slimes, and like right above their head... I don't want it to cover up where the slime is... the jackpot up top, maybe that's okay." The Slot Machine and a lucky roll's 777 are about a small slime's size now, just over the slime's head whatever its size (the sim sends how tall it stands). JACKPOT! still goes up top, big, and a win still rains coins.
+
+**Jackpot costs more, wins big (build 123).** Isaac: "that doesn't cost much... when the jackpot thing happens... is it big?... it's small, just over the dude's head."
+- Costs up (an enemy drops about 3 Drops): a Jackpot shot costs 2 Drops (broke: x0.7, no roll); a Slot Machine pull costs 10 (three coins pays back 75); Big Investment sinks a quarter of your Drops (x1.85 for 25 sunk, x6.2 for 400).
+- The Slot Machine is big now: a full slot machine with marquee lights over the slime, reels stopping one by one. A win flashes the screen gold and rains coins across the screen; three 7s put JACKPOT! across the top in huge letters. A lucky roll's 777 pops up bigger too.
+- Still to do: make the run shop worth spending Drops in, so what Jackpot burns really costs something.
+
+**Jackpot plays with money (build 122).** Isaac: "make some of the gold dude's moves revolve around spending money... Jackpot only... a move where it rolls... three things like as if it was slots, and each combination will do something different... one of them will actually hurt you and... damage all the enemies on the screen, one to guarantee crit... make it fair... it really comes down to how you play."
+- Drops (the money you pick up in a run) fuel Jackpot. A Gold that has gone Jackpot picks up a quarter more Drops, and each Jackpot shot costs a Drop: paid, it rolls its luck as before; broke, it still fires at three-quarter strength with no roll. Midas doesn't touch money.
+- **Slot Machine** (was Jackpot!): 3 Drops a pull. The reels spin over the slime and stop one by one. Mixed: a normal burst. Three 7s: a sure critical, three times as hard. Three cherries: heals you a fifth. Three bells: dazzles every enemy round you. Three coins: pays out 30 Drops. Three skulls: it hurts you (a tenth of your health) and hits every enemy on screen at double strength. About a third of pulls land three of a kind.
+- **Big Investment** (was Gem Rain): sinks a fifth of your Drops into one hit, coins arcing over into the target. Broke it hits at x0.6; 20 Drops sunk x1.7; 400 sunk x5.6, with a growing chance to CRIT (double) and to shower coins on everything nearby. Save up and it's devastating.
+- Fair: Drops are what the shop takes too, so every Drop Jackpot burns on its moves is one it doesn't spend there; the extra quarter it earns pays for it. Numbers in gold-moves.js MONEY; tested in scripts/gold-moves-test.js.
+
+**Coin Torrent (build 121).** Isaac: "the gilding ray... just shoot a bunch of coins, like a big stream of coins instead, and call it... something else." Midas's beam is now Coin Torrent: a roaring stream of spinning gold coins pours out of the slime through a line of enemies, spraying off the far end. It still gilds what it hits. (Its id is coinRush; the free light move already called Gold Rush keeps its name.)
+
+**Gold moves (build 120).** Isaac: "Now work on the branching moves and what they might do." Gold, the paid treasure slime, has its moves: Coin Flick to start, then a fan of 18 that splits on its first fork, using 13 different kinds of move.
+- **Midas**, the golden touch: Midas Touch, Coin Torrent (a roaring stream of gold coins; it was Gilding Ray), Molten Pour, Crown Toss, Gold Leaf, Statue Drop (a solid gold statue falls on the target), Royal Decree, Gilded Halo, Scepter Bolts. Its marks GILD enemies: gold creeps up their skin and they slow right down.
+- **Jackpot**, luck: Slot Spin, Lucky Dice, Piggy Bank, Coin Fountain, Domino Run, Roulette, Jackpot!, Gem Rain, Lucky Charm. Every Jackpot move rolls when it fires: 60% a half-strength hit, 25% a normal one, 15% JACKPOT at three times as hard, with three 7s popping up over the slime and coins pouring out. That averages exactly a normal hit. Its marks DAZZLE enemies: glitter round their heads, and they take 15% more.
+- Sounds: Midas rings like struck gold (bells with a shimmer); Jackpot clinks coins and dings like a slot machine, with a rising run of chimes for a JACKPOT.
+- No move deals more over time than the free moves. Nothing plays as Gold yet (no Gold slime in the game), so see them at moves-gallery.html#Gold. Tested in `scripts/gold-moves-test.js`.
+
+**Gummy hatching (build 119).** Isaac: "when you look at the egg and you see the little guy next to it, I want it to just be that centerpiece, the core... when it hatches... jelly to come up around it through the ground... not an animation that stops the game."
+- In the egg picker the Gummy Egg's slime is its bare core: no gel.
+- When it hatches, it comes out as that bare core on the ground; a pink puddle spreads under it, then its gel wells up out of the ground round it, wobbling, and lifts the core into place. Three quarters of a second; the game never stops, and you can run from the first frame.
+- Drawn from a core-only sheet (`geldrop_core.png`, from `gummy_line.py`) through a new hook in `sprites.js` (`frameFilter`); `js/gummy-hatch.js`.
+- The egg stays pink (Isaac likes both; the green one is drawn too, `egg_gummy_green_p0.png`).
+
+**Gummy Slime, behind a paywall (build 118).** Isaac: "Yes, I want it put in... a gummy egg... green or pink, but also like see through ish... a gummy shine."
+- The Gummy line is in the game: Gummy Egg, Gel Drop, Gel Bud, Gel Cube, then Sweet (Boba Cube, Lava Jelly, Melon Medley) or Sour (Lime Fizz, Sour Galaxy, Sour Snowstorm). Each wobbles like jelly: 24 resting frames and 40 a hop (other slimes have 16 and 26), a ripple running up the gel and its core lagging a beat behind.
+- Its side is the first fork of its move fan (Job Lv 10). A Gel Cube grows into a Boba Cube; the moment a Gummy takes a Sour move, it turns into the Sour slime of the same stage with a fizzing pop, and grows on up the Sour line.
+- The Gummy Egg: a see-through pink gel shell, darker at its edge like a gumdrop, a wet shine down its side, sugar flecks on top, and the little slime's core curled up inside. A green one is drawn too (`egg_gummy_green_p0.png`), to swap in if wanted.
+- Paid: in the egg picker it is a silhouette marked PAID; no Element Seed, Hatchery or random egg gives it, and its slimes never turn up in the wild. To try it now: on any menu, type /gummyslime and press Enter (until you reload). Remove that code before launch.
+- Art: `scripts/art/slimes/gummy/` (`gummy_line.py --game .` writes the sheets). Tested in `scripts/gummy-line-test.js`.
+
+**Sour fights, Sweet supports; Sweet helps friends (build 117).** Isaac: "the sour's got stronger attacks, and maybe it can even take more hits, and the sweet can't, but it can bolster its little guys" and "use my buffs and heals on other players if I want."
+- Once a Gummy picks its side: Sour hits 15% harder and takes 15% less from hits; Sweet hits 10% softer and takes 10% more. Still no stronger than the free elements (magma hits 35% harder). `data.js` ELEMENT_STATS gummySour / gummySweet.
+- Sweet's healing moves (Sugar Rush, Honey Glaze, Cotton Candy Cloud) now also heal other players' slimes near you and power them up, at half the strength they give your followers (`HORDE.friendShare`). Never a player you're fighting (PvP flag up, or a feud). Hearts rise off them too.
+- Tested in `scripts/gummy-moves-test.js`.
+
+**Horde cap: Gummy is the crowd slime (build 115).** Isaac: "maximum three for other people... only to the four slot. That way, the only one that can get the biggest slime is the... sweet jelly slime."
+- Every slime but Gummy can buy 3 horde slots: three small ones, a Knight and a small one, or one Baron. Room for More adds one more (4, room for a King) and is only offered once.
+- Gummy buys all 6 and takes Room for More twice: 8 slots for a Sweet Gummy, 7 for a Sour one (Isaac: "maybe one less"). Only a Sweet Gummy can recruit an Emperor.
+- Old saves with more slots are trimmed to the new cap. Numbers in `data.js` HORDE (baseSlots, baseCard, crowd, emperorRank); tested in `scripts/horde-test.js`.
+
+**Gummy moves (build 114).** Gummy, the crowd slime you'll buy, has its moves: Gum Drop to start, then a fan of 18 that splits on its first fork into two sides, using 13 different kinds of move.
+- **Sweet** looks after your horde: Sugar Rush, Honey Glaze and Cotton Candy Cloud heal your followers nearby and make them hit harder for a few seconds (hearts rise off each one). Its attacks leave enemies Sticky (slowed): Taffy Lash, Pearl Shot, Marshmallow Mine, Gumball Rain, Lollipop Swirl, Sprinkle Storm.
+- **Sour** attacks: Sour Spray, Fizz Pop, Pucker Shot, Soda Geyser, Acid Drop, Zest Ring, Sour Belt, Rock Candy March, Lemon Bomb. It leaves enemies Sour: they hit weaker and fizz away a little health.
+- Pixel effects for each (sprinkles, goo, bubbles, a soda geyser, a rainbow sour belt, rock-candy crystals) and sounds (Sweet boings, plops and chimes; Sour fizz and crackle; a rising chime when it heals). No move deals more over time than the free moves; healing only reaches your own followers.
+- Nothing plays as Gummy yet (no Gummy slime in the game), so see them at moves-gallery.html#Gummy. Tested in `scripts/gummy-moves-test.js`.
+
+**Metal Slime polish (build 113).** Quad Exhaust is rounder: one even body with only a small lip at its foot, no tire belly. The sizes now step up every stage (the Rust Engine a touch smaller, Quad Exhaust a touch bigger than it); before, the game was shrinking Quad Exhaust for the empty room round its stacks. Resting, a Metal slime's eyes smoulder low and its stacks let out a lazy wisp; moving, its eyes burn bright like stirred embers, its stacks billow and the Rust Engine's cogs spin faster. Firing a move while it stands, its stacks puff and its eyes flare.
+
+**Metal Slime, behind a paywall (build 112).** The Metal line is in the game: Metal Egg, Chrome Drop, Plated Drop, Steel Slime, Iron Hauler, Rust Engine, Quad Exhaust. Each stage idles and hops like every slime, with its stacks, cogs and smoke on its back, and each is bigger than the last. Metal is the toughest element and slow (no extra damage), lightning and magma hit it hard, and it beats ice and earth. It morphs straight up its own line, with no split at the Baron (its move fan's first fork is its split: Exhaust or Rust). It is a paid egg: in the egg picker it is a silhouette marked PAID, and no Element Seed, Hatchery or random egg gives it. Buying isn't built yet (that needs real payments and the purchase checked on the server before launch). To try it now: on any menu, the egg picker included, type /metalslime and press Enter. Metal opens until you reload, and its egg is picked. Remove that code before launch.
+
+**Move sounds (build 111).** Every move now makes a sound of its own element when it fires and when it lands: water drips and splashes, ice tings and snaps with a crackle, fire whoomps and crackles, magma booms and hisses, earth thunks and crunches, wind whooshes, lightning zaps and crackles, poison blorps and squelches, dark swells, light chimes, and Metal clinks, backfires (with the hiss of smoke), clangs, rattles its chain and snaps its trap. Big blasts sound bigger than plain shots. So a big fight is not a wall of noise, the same sound can't repeat too fast, only a few play at once, and moves further from your slime are quieter. All made in code, no recordings; the mute button mutes them.
+
+**Metal moves (build 110).** Metal, the first element you'll buy, has its moves: Bolt Spit to start, then a fan of 18 that splits on its first fork into two sides. Exhaust is fast and loud (Backfire, Piston Punch, Smoke Bomb, Turbo Ram, Nitro Blast, Afterburner, Muffler Mortar, Soot Spray, Spark Plugs) and leaves enemies Smoked, so they hit weaker. Rust is slow and grinding (Rust Slam, Scrap Shrapnel, Anvil Drop, Corrode Ray, Rust Chain, Scrap Storm, Iron Quake, Bear Trap, Wrecking Ball) and leaves them Corroded, so they take more and rot. Every move has its own pixel effects: billowing smoke, sparks, rust flakes, stains, cracks, a falling anvil, a real chain. Metal hits harder but fires slower, so it deals no more over time than the free elements. Nothing plays as Metal yet (no Metal slime or shop listing), so see them looping at moves-gallery.html#Metal. The Metal Egg art is drawn too.
+
+**Element Seeds (build 109).** New in the Lab: Element Seeds, bought with Goo Coins. Fire, Water, Earth, Wind and Light seeds cost 60; Ice, Magma, Poison, Lightning and Dark cost 120. Up to 9 of each. Pick a locked egg in the egg picker while you hold its seed and that run starts as that element; the seed is used when the run starts. Eggs you have already opened stay free.
+
+**Versus and Duel on hold (build 108).** Isaac: "those are going to be different now... put them on hold... I want them taken off the screen for now."
+- The Versus tile is gone from the main menu (three modes now: Story, Survival, Night Siege), Versus and Duel are gone from the online lobby's mode buttons, and their boards are gone from the League.
+- A saved choice of Versus or Duel falls back to Open World. The help page and the tour no longer mention them.
+- The code behind them is all still there: `data.js` `MODES.off` lists the modes on hold; take one out to bring it back.
+
+**Magma and Poison Eggs (build 107).** Neither element had small slimes, so each now has a line of its own:
+- **Magma Egg:** Molten Plubi, Molten Plubel, Molten Plub, then the Molten Barons (fire's first line, in magma: dark crust, glowing seams). It only ever grows into magma slimes.
+- **Poison Egg:** Toxic Zimi, Toxic Zimin, Toxic Zimer, then poison Barons (Embor and the rest). It only ever grows into poison slimes.
+- Each has its own egg: a dark Magma egg with orange seams, a sickly green Poison egg with purple spots. The picker now has 11 eggs: Clear and one for each of the ten elements, each base element followed by its other side (Fire, Magma, Water, Ice, Earth, Poison, ...).
+- **How you open them:** turn to Magma or Poison at the Baron split. Turning to any other side opens its egg the same way (Ice, Lightning, Dark).
+- Starting from either egg you are already the other side: no split.
+- Six new slime pictures; `js/branches.js` (`cloneLine`); tested in `scripts/branch-test.js`.
+- **Not checked:** two players online, a phone; whether these show up as wild slimes.
+
+**Fire melts ice bridges (build 106).** Isaac: "if I make an ice bridge or my follower makes an ice bridge and a fire person or a magma person steps on it, it will melt and drop them in the water."
+- A fire or magma slime (yours, a follower, or a wild one) that steps onto ice made by a move or an ice slime melts it at once, about a tile round it, with a puff of steam, and falls in: a splash, "Fell through!", 8% of its health (never the last point), soaked and held for a moment, then it climbs out on the nearest bank. Any burn on it is put out.
+- The hole it leaves is open water again, so the bridge is broken for everyone behind it.
+- Frozen lakes and winter ice do not melt this way; only bridges. Flying fire slimes pass over without touching it.
+- Numbers: `data.js` `CROSSING` (`melt`, `dunk`, `held`). Tested in `scripts/horde-water-test.js`.
+- **Not checked:** two players online, a phone.
+
+**Who crosses what: water, ice bridges, lava (build 105).** Isaac: "make it fair so the air ones, the water ones, and the ice ones can cross, but the other ones can't. However, if the ice one crosses and creates an ice bridge, then the ones that couldn't cross otherwise can. And I also like the idea that fire and magma guys can cross lava."
+- **Your horde crosses water by element now** (its body shape no longer counts): water and wind followers go straight over water; ice followers freeze the water round them and ahead of them as they go; everyone else (earth, poison, lightning, light, dark, fire, magma) waits on the bank.
+- **Ice bridges:** the ice an ice follower leaves (about a tile wide, for 14 seconds) is ground anyone can walk on, so the followers that could not cross follow it over. The same goes for the ice your own ice slime makes.
+- **Fire and magma walk on lava:** your slime, your followers and wild fire and Molten slimes. Not on water. And lava's edge no longer scorches a fire or magma slime.
+- Rules: `data.js` `CROSSING`. The map now has a fourth way to move: over lava but not water. Test: `scripts/horde-water-test.js`.
+- **Not checked:** two players online, a phone. Followers left far behind are still brought back by the leash after a while, as before.
+
+**Status effects, by move (build 104).** Isaac: "status effects based upon what move you're using. Freezing can freeze an opponent or more than one, depending on how strong the move is. Burning, same... poisoning... arcing with lightning, shock damage... all the elements should have some cool stuff... and I want it to look good."
+- **Stronger moves, stronger marks.** How often a move leaves its mark, and for how long, now goes by how far down its element's fan it is: the starter x1, the Job Lv 10 / 20 / 30 forks x1.3 / x1.65 / x2.1 as often (and longer). A last-fork ice move freezes about a third of what it hits, against one in ten for the starter.
+- **Marks spread.** From the Job Lv 20 fork on, a freeze, burn, poison, root, soak, curse or daze that takes jumps to the 2 nearest (Lv 20 moves, within 80 px) or 4 nearest (Lv 30 moves, within 120 px) as well, with a burst of colour from one to the next. One strong ice hit can freeze five at once.
+- **Lightning arcs.** A shock jumps on to 1 / 2 / 3 / 4 more slimes (by the move's fork), each taking 45% of the hit and a shock, drawn as a jagged bolt slime to slime.
+- **Poison stacks** up to 3 doses, each adding to its damage a second.
+- **Magma burns harder:** a magma slime's fire moves burn more often and for more, and leave fire on the ground more often.
+- **Every element's mark, on top of what was there:** fire burns, magma burns harder, ice freezes (bosses are chilled instead), water soaks (and soaked slimes freeze or shock easier), earth roots, poison poisons, wind blows back, lightning shocks and arcs, light dazes (they hit weaker), dark curses (they take more).
+- **Now they reach you too.** A wild slime's move that hits you can mark your slime: burn and poison eat at you (never your last point), a freeze holds you for under a second and then you cannot be frozen again for 3 seconds (only slowed), a shock holds you briefly, a soak or roots slow you, a curse makes hits hurt more, a daze weakens your moves, wind blows you back.
+- **Look:** every mark is drawn on the slime now, not only as a coloured pip: a block of ice, flames, sickly green bubbles, crackling sparks, drips, vines round the foot, frost glitter, dark wisps, stars round the head. Yours show on your own slime the same way.
+- Numbers: `data.js` `STATUS` (power, spread, arc, stack, onYou). Test: `scripts/status-test.js`.
+- **Not checked:** two players online (a friend's marks may not show on your screen), a phone, a big crowd for speed. The numbers are first guesses.
+
+**Element branches, and Magma (build 103).** Isaac: "the water one can be water or ice, the nature one nature or poison... you pick water, then your next branch is you can either double down on water and make it stronger, or become ice instead"; fire's other side is Magma; "really lean on the different stats... fire is faster, magma is slower but its moves hit harder, maybe a different kind of splash."
+- **Level 5:** a Clear Slime now chooses one of five base elements: Fire, Water, Earth, Wind, Light.
+- **The split, at the morph into a Baron** (the first morph after the pick): a box asks "Stay Water" or "Become Ice" (keys 1 and 2). The pairs: Fire or Magma, Water or Ice, Earth or Poison, Wind or Lightning, Light or Dark. Staying is "doubling down": +12% damage and health for the rest of the run. Turning morphs it into a Baron of the other element. It happens once. A CPU slime picks by itself.
+- **Every element leans your slime its own way** for the whole run (`data.js` `ELEMENT_STATS`):
+  - Fire: 15% faster, fires 12% quicker, 10% less health.
+  - Magma: 20% slower, 35% more damage, 25% more health, fires 15% slower, and its bursts, blasts, pools and swipes reach 45% wider.
+  - Water: 12% more health, pulls pickups 30% farther. Ice: 15% more damage, 12% wider blasts, a little slower.
+  - Earth: 30% more health, 5% more damage, 10% slower. Poison: fires 15% quicker, a bit more health, a bit less damage.
+  - Wind: 22% faster, pulls pickups 30% farther, 15% less health. Lightning: 20% more damage, fires 10% quicker, 15% less health.
+  - Light: 10% more health, fires 8% quicker. Dark: 28% more damage, 5% faster, 10% less health.
+- **Magma is new.** 26 Molten slimes, one for every grown fire slime (Baron and up), with the same shapes in a new body: dark crust with glowing orange seams. They learn fire's moves (the same fan); magma's stats make them land slower, harder and wider. Water and wind beat magma; magma beats ice and dark. They grow into Molten versions of whatever fire grows into.
+- **Poison is playable** now, as Earth's other side.
+- Turning into ice, lightning, dark or poison opens that slime's egg if it has one (Ice, Lightning and Dark Eggs).
+- Starting from the Ice, Lightning or Dark Egg: you are already the other side, so there is no split.
+- **Not done:** no Magma or Poison egg (no line starts as them); wild Molten slimes are in the game's lists but I did not check whether they turn up in the wild; Versus and Duel do not use the split. The stat numbers are first guesses.
+- Code: `js/branches.js`. Art: `make_slimes.py` (`magma` palette). Test: `scripts/branch-test.js`.
+
+**Horde tuning (build 102).** A bot played the game (12-minute fights, and one-life runs on 5 seeds), comparing points spent on the horde with points spent on stats.
+- **What it found with the old numbers:** a follower lived about 18 seconds and landed under a tenth of the kills; slots came slowly (3 by minute 12); and spending points on the horde did *worse* than spending them on stats (one-life runs lasted about 2 minutes against about 3).
+- **Changes** (`data.js` `HORDE`):
+  - Slots are cheaper: 2, 3, 4, 5, 6, 8 status points (were 3, 4, 6, 8, 10, 12).
+  - Followers are tougher and hit harder: health x2.2 (was x1.6), damage x1.6 (was x1.4).
+  - **New: a badly hurt follower falls back.** Under 35% health it leaves the fight, comes to your side ("Mending" shows over it) and heals 8% a second until it is at 90%, then goes back in. Every follower also heals 1% a second.
+- **What it does now:** a follower lasts about 4 to 5 minutes in a steady fight, you lose one every minute and a half or so, the horde lands 15 to 20% of the kills, and one-life runs with the horde lasted about 4 minutes against about 3 for stats only. So it is a fair choice, not a trap and not a must.
+- The bot is a worse player than you (it dies early), so these are comparisons, not promises. Not checked with two players online.
+
+**The fan drawn, and poison's own moves (build 101).** The two jobs parked on Dec 1.
+- **The skills window draws your element's moves as a tree**, under "Fire moves: your path" (and so on): your starter at the top, then the two first-fork moves, two under each of those, three under each of those, with "Job Lv 10 / 20 / 30" down the side. Gold rings and a gold line: the moves you took, with their level. Green: open to take now. Grey: opens at a later Job level. Faded with a red cross: closed, because you took its neighbour. Hover or tap one to read what it does and why it is closed; with a point to spend and no cards waiting, tap an open one twice to take it.
+- The list under it no longer repeats the closed and not-yet-open fan moves (they are in the tree); it keeps your moves and the ones open now, with their Equip and + buttons.
+- A Clear Slime is told its moves show up once it picks an element at level 5.
+- **The ten poison moves written for the fan** (Bog Burst, Sludge Slam, Venom Lance, Mire Trap, Ooze Skip, Muck Pop, Scum Drop, Slop Rebound, Bog Stream, Mire Gob) each have their own look now instead of one plain slime blob: five toxic colour sets (acid green, venom violet, bog brown, scum yellow, toxic teal), their own shapes, and their own way of landing (a violet ray, a teal jet, a puddle trap, ooze strands, a sealing splat, a web).
+- **Not checked:** the tree on a phone screen (it scales down; the 12 bottom moves get small). No poison slime can be hatched yet, so the poison looks are seen only on wild poison slimes and in testing.
+
+**Wild slimes use their element's moves (build 100).** Isaac: "make the wild slimes use the move fans."
+- Until now wild slimes could only bite. Now many carry one move from their own element's fan, picked by how grown they are: Seedlings their element's starter (Scorch Lob, Mist Plop...), Knights a first-fork move, Barons a second-fork move, Lords and Emperors a last-fork move. About 3 in 10 small slimes carry one, rising to every Emperor.
+- While one is coming for your slime and you are in reach (about 230 px), it uses its move every 3.5 to 6 seconds. Every move takes one of three shapes, and all can be dodged:
+  - **Shot** (projectiles, beams, chains, missiles): a glob in the move's colour flies at where you were. Step aside.
+  - **Ring** (bursts, novas, swipes): a coloured ring fills in round the slime for 0.75 s, then everything in it is hit. Step out.
+  - **Drop** (strikes, mines): a mark appears under you and fills for 0.85 s, then it lands there. Move off it.
+- Damage is 80% of that slime's bite (rings and drops 1.35 times that, since you see them coming), times its element against yours: fire hurts an ice slime more and a fire slime less. "Weak!" or "Resist" shows when it matters.
+- At most 5 moves a second across the whole world, so a crowd cannot bury you. Your own horde never fires at you; eggs and slimes at the ranch are not aimed at.
+- Numbers: `data.js` `WILD_MOVES` (`on: false` for bites only). Code: `js/net/wild-moves-sim.js`. Test: `scripts/wild-moves-test.js`.
+- **Not done:** wild slimes do not use moves on each other or on your horde, only on players' slimes. Moves do not set burn, freeze and the like on you yet. Rivals keep their own moves as before.
+- **Not checked:** two players online, a phone, a long run for balance. The numbers are first guesses.
+
+**One egg per element, and its slimes differ (build 99).** Isaac: "make them actually a little bit different, but still make it randomized when you pick the fire egg."
+- **The picker has 9 eggs:** Clear, Fire, Water, Ice, Wind, Earth, Lightning, Light, Dark. An element with several slime lines shows one egg, and it hatches one of them at random each run (Fire: 3, Wind: 3, Lightning: 3, Light: 4, Earth: 6).
+- **Each of those lines leans a different way**, for the whole run (`data.js` `FLAVORS`):
+  - Tough: 15% more health, 5% slower.
+  - Quick: 12% faster, 8% less health.
+  - Fierce: 12% more damage, 8% less health.
+  - Keen: pulls in pickups from 40% farther, 3% faster.
+  - Hardy: 8% more health and 5% more damage, 5% slower.
+  - Nimble: 6% faster and 6% more damage, 6% less health.
+  - Fire, Wind, Lightning get Tough, Quick, Fierce; Light adds Keen; Earth has all six. Water, Ice and Dark have one line each, so no lean.
+- A notice says which you got when it hatches ("It hatched a Tough one: more health, a little slower"), and when a Clear Slime takes its element. Hovering an egg in the picker lists its kinds.
+- **Unlocks:** taking an element as a Clear Slime opens that element's egg. Eggs opened before (one line each) still count: any line of an element opens its egg.
+- The Hatchery still raises single lines, as before.
+- **Not checked:** two players online, a phone. The numbers are first guesses.
+
+**Eggs show and say their element (build 98).** Isaac: "make them somewhat reflect what they are going to be... the clear egg kind of translucent with a shadow in the middle" and "just name them the elements instead of Plub or whatever."
+- **New shells, by element.** Fire: reds and oranges with flames. Water: blue waves. Ice: pale blue with a frost cap and crystals. Wind: yellow-green gusts and stripes. Earth: browns and greens with stones, patches and spots. Lightning: purple with a yellow bolt. Light: cream and gold with a sun and stars. Dark: a near-black shell with glowing crescents. Eggs of one element are shades of the same colour with different marks, so no two are alike.
+- **The Clear Egg** is see-through, with the dark shape of the slime sitting inside it and two small eyes.
+- **Names.** Eggs are called by element: Fire Egg 1 to 3, Water Egg, Ice Egg, Wind Egg 1 to 3, Earth Egg 1 to 6, Lightning Egg 1 to 3, Light Egg 1 to 4, Dark Egg. The picker lists them in that order after the Clear Egg. The slimes that hatch keep their own names (Plubi and so on), and the line under each egg still says them.
+- Art: `scripts/art/make_eggs.py` (`ELEMENT_OF`, `ELEMENT_LOOK`, `clear_egg`). Names: `egg-lines.js`.
+- **Not checked:** a phone.
+
+**Eggs are earned (build 97).** Isaac: "if we take the character selection away, it might take from the game... maybe after you become an element, you unlock that egg and you can start out as that element." This changes part of build 96 below: the egg picker stays, and clear is no longer forced.
+- **The Clear Egg is the only egg a new player has.** It is No. 001 in the picker; the other 22 show as locked.
+- **Taking an element opens that slime's egg for good.** The first time your Clear Slime becomes a line at level 5, that line's egg opens (a notice says so). Next run you can pick it and start as that slime the old way, from its own egg.
+- **Clear's reward:** 3 bonus status points when it takes its element (`data.js` `CLEAR.bonusPoints`), since an element egg skips the clear levels.
+- **Random egg** now picks among the eggs you have opened, not every egg in the game.
+- **Versus and Duel** have no Clear Slime: with the Clear Egg picked you get one of your opened eggs, or Plub if you have none.
+- **Changed for existing saves:** the five eggs that used to be open from the start (Plub, Nimb, Pomi, Morbi, Brimi) are locked until earned. Eggs already opened through the Hatchery stay open, and the Hatchery still opens eggs as before.
+- **Not done:** the Goo Coin item to start as an element (parked). Online, a guest's unlocked eggs are on their own device, so the host cannot check them.
+- **Not checked:** two players online, a phone.
+
+**Everyone starts as a Clear Slime (build 96).** Isaac: "the eggs didn't really make sense anymore... what if we pick clear, a white or see-through one, until we pick our first element... wait till level five before you choose."
+- **The start:** no egg to choose. Every run begins as the same small see-through Clear Slime. It has no element (nothing is strong or weak against it) and only the plain move. It never morphs by itself.
+- **Level 5:** a box asks "Choose your element" with eight buttons (keys 1 to 8): Fire, Water, Ice, Wind, Earth, Lightning, Light, Dark. You become a young slime (a Knight) of that element and can learn its first move. Where an element has several lines (Earth has six, Light four, Fire, Wind and Lightning three), the run's dice pick which. From there everything is as before.
+- **No Poison:** no line in the game starts as poison, so it is not on the list.
+- **Starting over** (Open World) brings you back as your chosen line's egg, not clear again. A CPU slime, or a player who has stepped away, takes an element at random.
+- **Unchanged:** Versus and Duel (they start grown, so they still use the egg pick) and a slime brought from the Hatchery. The old egg picker is still on the main menu's Eggs tile and in the online lobby, but what you pick there no longer matters outside Versus: the host puts everyone in as clear.
+- **Parked (Isaac: "we'll revisit that"):** a Goo Coin item in the Lab that lets you start as an element.
+- Rules: `data.js` `CLEAR` (`level`, `on: false` for the old eggs). Art: one new sheet, `clear.png`. Test: `scripts/clear-start-test.js`.
+- **Not checked:** two players online, a phone, a controller on the element box (keys and clicks were). The Clear Slime is pale: on snow it may be hard to see.
+
+**The hop, redrawn: twice the frames (build 95).** Isaac: "dedicate more resources to the slimes and how they move... I don't know how many more frames you need, but maybe double it."
+- **26 walk frames for every slime, up from 13,** played twice as fast, so a hop takes about as long as before and is twice as smooth. All 281 slimes, all five looks each, were redrawn.
+- **The frames now carry the shape of a jump,** not only a squash: it sinks and spreads to gather itself, springs off tall and thin with its top thrown forward, rounds out at the top, comes down belly first, flattens on the ground, and wobbles back to itself. Its face is left a little behind the body and looks the way it is going.
+- **Giants** still do not jump: they gather, heave their top forward and let the rest roll after, more strongly than before.
+- **Your own slime starts each move from the crouch** (it used to start wherever the world's clock was, sometimes mid-air), and when you let go in the air it finishes that hop instead of snapping to the ground.
+- The game still lifts the body for the height (a frame has no room for it); the squash it added in build 94 is turned down, since the frames do that now. Numbers: `make_slimes.py` `WALK_N`, `WALK_FPS`, `HOP_T`; `sprites.js` `HOP`.
+- Sheets are now two rows, so the widest is about 4,000 pixels across instead of 8,000.
+- **Cost:** the download grows (see the build size), and each slime kind on screen holds more frames in memory. Not checked on a phone or with a big crowd.
+
+**Slimes hop when they move (build 94).** Isaac: "it doesn't really look like I'm moving... like it's floating across the screen."
+- Every walking slime (yours, friends, wild ones, followers) now crouches, springs up, stretches in the air and flattens as it lands, with its shadow shrinking under it. Small and middle slimes jump about 11 to 20 px; giant slimes are too heavy, so they heave and roll instead.
+- **How:** no new pictures were drawn. The 13 walk frames each slime already had only rise a few pixels (all the frame has room for), so the game now carries the whole body through a bigger hop in step with those frames. Numbers: `sprites.js` `HOP` (`on: false` gives the old look).
+- Dust puffs now come once per hop, on the landing. Your health and XP bars ride a little higher while you move so the hop does not go through them. Hats follow the hop.
+- **Not checked:** on a phone, or with a big crowd on screen. Flying slimes and eggs are unchanged.
+
+**Crossing water (build 93).** Isaac: "water slimes... can cross water. Ice slimes can freeze water as they cross, just where they walk. And then air slimes can make a big leap over the water... automatically when you try to move over the water."
+- **Water slime:** walks straight into open water and swims.
+- **Ice slime:** the water freezes under and just ahead of it as it walks (about one tile around it); the ice melts again after 14 seconds. Others can walk on that ice while it lasts.
+- **Wind slime:** when it is pushed against water it springs over to the nearest ground in that direction, up to 460 px away (about 9 tiles). In the air it cannot be hit. Wider water than that: it stays on the bank.
+- **Everyone else** is stopped as before. The "too deep to wade" hint now names the three ways and does not show for those three.
+- The rule goes by the slime's element (the same one that picks its move fan). Numbers are in `data.js` `WATER_WAYS`. An egg does none of it.
+- **Not done / not checked:** your horde does not follow you over water (they wait and are pulled back by the leash). Wild slimes and CPU rivals do not use these. Lava is untouched. Checked alone in the browser with one slime of each kind; not checked with two players online or on a phone.
+- New test: `scripts/water-ways-test.js`.
+
+**The hologram is cut for good (build 92).** Isaac: "cut them for good."
+- **Deleted:** the hologram pictures (`assets/sprites/frames/keepers/`, 1.4 MB), the four tools that drew them (`make_keepers.py`, `holo2/3/4.py`), and about 480 lines in `sprites.js`: its sheets, the mist it stood on, its glow, its night re-draw, the smoke and the trail. Every place that drew one in play, on the menu tiles, the title, the lobby and the ranch is removed.
+- **The rival's name** used to hang over the rival's hologram, a few steps behind its slime. It now sits over the rival's slime.
+- **Found and fixed on the way: the ranch.** Since build 82 you were steering something invisible at the Slime Ranch while your slime trailed after it. You now move the slime itself there too, and there is no "walk up to your slime" before feeding.
+- **Still there, on purpose:** the list of the eight old colour names (old saves and rooms carry one), the hidden colour picker on the setup and lobby screens, and the old "slime follows you" rules behind `data.js` DIRECT, which four older tests still run. With the pictures gone, switching DIRECT off would give those rules with nothing to see.
+- **Not checked:** the rival's name over its slime was not seen in play (no rival turned up in the test run). The ranch was checked in the browser: the slime moved with the keys.
+
+**Hologram outfits removed (build 91).** Second of the three leftovers from "you are the slime".
+- **Cabinet:** the ten hologram outfits and their previews are gone. It now holds Titles, Slimepods and Ranch backdrops. Badges that used to hand out an outfit no longer hand out anything extra; the badges themselves are untouched.
+- **"Projection" is out of the text:** the setup tour step, the old pick-your-projection lines, the profile card's "X projection", the Cabinet's blurb. The secret chat code that unlocked a hidden hologram now does nothing.
+- **Titles tidied while there:** "Knight Player" and "Baron Player" (an awkward result of yesterday's rewording) are "Young Knight" and "Ring Baron"; "Partner" is "Good Company". The two Slimepedia titles are removed, since the Slimepedia is gone and nobody could earn them, with the leftover Slimepedia rules in `data.js`.
+- `js/outfits.js` is deleted. Nobody's save is harmed: an old outfit choice in a save is simply ignored.
+- **Still in the files, never shown:** the hologram pictures and the code that drew them, and the hidden picker on the setup and lobby screens. They are what the "one switch" (data.js DIRECT) would need to bring the hologram back. Say if you want them cut out for good.
+
+**Click a slime to send your horde at it (build 90).** Isaac: "when you click... that same clicking will make your swarm attack that."
+- The click (tap, or right stick + RT) that used to send your partner now sends the horde: every follower runs to the slime you picked and bites it, wherever it is within 900 px of you.
+- It stays their target until it falls, you pick another, or it gets more than 900 px from you. With nothing picked they guard you as before (whatever is hostile close to you).
+- A picked slime stays picked that far out for anyone with a horde slot (before, a pick was dropped past about 500 px).
+- A follower that is being bitten is held up by the hits, as any slime is.
+- `faction-sim.js` _rallyAct, `data.js` HORDE.send. Checked in `scripts/horde-test.js` (5 new checks) with the click sent straight to the game's rules; not clicked by hand in the browser.
+
+**"Keeper" and "partner" taken out of the game's text (build 89).** First of the three leftovers from "you are the slime" (build 82).
+- About 200 lines of on-screen text changed, in the menus, HUD, help, tour, Old Glop's Story lines, badges, items, Lab, ranch, modes and online messages.
+- **The words now:** "your partner" is "your slime" (or just "you"); "another keeper" is "another player"; "rival keeper" is "rival"; "CPU partners" are "CPU allies"; "Keeper Rank" is "Rank"; "Keeper Lv" is "Base Lv".
+- Lines that described the old way were rewritten, not just reworded: Old Glop's welcome ("That egg is you"), the phone stick tip, the level tips, the fall and come-back messages, the arena intro.
+- The default name and title for a player with none is "Slime" (was "Keeper"). The rank-5 title "Keeper" is now "Wanderer".
+- The pause sheet's "Keeper HP" bar is gone (the hologram could not be hurt anyway); "Partner HP" is "Health".
+- **Left for the next step (outfits):** every line that says "projection", the outfit names, and the projection picker.
+- **Not touched:** the names inside the code (functions, save fields, picture folders), the "Partner" title in the Goo Coin shop, and old entries in What's New. Versus and duel tips still say to tap a rival's slime to go after it, which is how that mode reads today; not rechecked in play.
+
+**Every egg of yours hatches right away (build 88).** Isaac: "no matter what, if you start out as an egg, it should hatch right away if you are the player."
+- The egg you come back as after falling in Open World now hatches in one second too (it was 8). `data.js` RESPAWN.hatchSec. With build 87's start-of-run change, there is no egg wait left for a player anywhere.
+- The 10 seconds of protection after coming back is unchanged.
+
+**Hatch straight away (build 87).** Isaac: "start off as an egg and hatch immediately."
+- A run starts with one second as the egg (long enough to see it crack), then you are out. It was 8 seconds. `data.js` HATCH.time.
+- Wild slimes arrive as you hatch, not a second before.
+- **Unchanged:** the egg you come back as after falling in Open World still takes 8 seconds (`RESPAWN.hatchSec`). Say if that should go too.
+- A run that ends inside that first second still does not use up packed items (it was: inside the first 8 seconds).
+
+**The Shop: accessories and skins, nothing on sale yet (build 86).** Isaac: "don't worry about adding the actual hats... I want to direct you in what hats or skins I'm going to want for sale... accessories and skins."
+- **Renamed and reshaped:** the front-screen button is SHOP. Two shelves: **Accessories** (hats, glasses and whatever else a slime wears; one per place: head, face) and **Skins** (a whole new look; one at a time).
+- **Empty on purpose:** the three hats of build 85 are off sale. `js/store-catalog.js` has no items; its header shows the one line it takes to put something on sale. Both shelves say "Nothing here yet."
+- **The three hat drawings are kept** as art (Top Hat, Party Hat, Winter Cap in `js/hats-data.js`), for sale to nobody. `DBH.debugHat("tophat")` still puts one on for a look.
+- **Payments unchanged** from build 85 (Stripe, switched off until the keys are set: `HOSTING.md`). The server test now brings its own stand-in items, one of each kind.
+- **Not drawn yet:** a face accessory and a skin can be listed, bought, owned and chosen, but nothing draws them on the slime yet. That is built with the first one of each (the metal skin Isaac plans). Head accessories are drawn (the hat system).
+- **Not done:** a skin that can only be had from the shop needs nothing extra, since nothing else gives skins. Still never run against the real Stripe.
+- Files renamed: `js/hat-shop.js` is now `js/store.js`, `js/hat-shop-data.js` is now `js/store-catalog.js`.
+
 **The Hat Shop: cosmetics for real money (build 85).** Isaac: "a shop in the front screen that we will use for real money... I want people to pay real money for these cosmetics."
 - **On the front screen:** a HAT SHOP button. Three hats to start: Top Hat, Party Hat, Winter Cap, each shown on your slime, moving.
 - **Wearing one:** your slime wears the hat you chose in play, pinned to its head like the crown. Friends in your game see it.

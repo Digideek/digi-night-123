@@ -1,0 +1,104 @@
+/* Element branches (Dec 2, Isaac): a Clear Slime picks one of five base elements at level 5; at the morph into a
+ * Baron it either doubles down on it or turns into its partner element (data.js BRANCH):
+ *   fire -> magma    water -> ice    earth -> poison    wind -> lightning    light -> dark
+ * Magma is new. It has no slimes of its own in the old roster, so this file makes them: a Molten version of every
+ * grown fire slime (Baron and up), with the same shape and fire's moves, a magma body (dark crust, glowing seams;
+ * scripts/art/slimes, el "magma") and magma's own stats (data.js ELEMENT_STATS: slow, tough, hard-hitting, wide
+ * blasts). Their morphs follow fire's, onto the Molten version of wherever fire would go.
+ * Load after egg-lines.js. */
+(function (root) {
+  var D = root.DBH, T = root.EVO_TREE || (typeof EVO_TREE !== "undefined" ? EVO_TREE : null);
+  if (!D || !D.SPECIES || !D.fanElementOf || !D.moveStageIdx || !T) return;
+  var SUF = "_mg", src = [], set = {}, id, k, c, i;
+  for (id in D.SPECIES) {
+    if (id.slice(-SUF.length) === SUF) continue;
+    if (D.fanElementOf(id) === "fire" && D.moveStageIdx(id) >= 3 && D.ENEMIES && D.ENEMIES[id] && T.species && T.species[id]) { src.push(id); set[id] = 1; }
+  }
+  function cl(o) { return o ? JSON.parse(JSON.stringify(o)) : o; }
+  function to(x) { return set[x] ? x + SUF : x; }
+  for (i = 0; i < src.length; i++) {
+    id = src[i]; k = id + SUF;
+    c = cl(D.SPECIES[id]); c.id = k; c.name = "Molten " + c.name; c.family = "magma"; c.molten = id;
+    c.color = "#6a1c0c"; c.belly = "#ff8a2a";
+    if (c.evolutions) c.evolutions = c.evolutions.map(function (e) { e = cl(e); e.to = to(e.to); return e; });
+    D.SPECIES[k] = c;
+    c = cl(D.ENEMIES[id]); c.id = k; c.name = "Molten " + (c.name || D.SPECIES[id].name); c.color = "#6a1c0c"; c.accent = "#ff8a2a"; c.molten = id;
+    D.ENEMIES[k] = c;
+    c = cl(T.species[id]); c.id = k; c.name = "Molten " + c.name; T.species[k] = c;
+    if (T.branches && T.branches[id]) T.branches[k] = T.branches[id].map(function (b) { b = cl(b); b.to = to(b.to); return b; });
+  }
+  D.MOLTEN = { suffix: SUF, of: function (x) { return set[x] ? x + SUF : null; }, list: src.map(function (x) { return x + SUF; }) };
+
+  /* ---- Magma and Poison eggs (Dec 2, Isaac). Neither element had small slimes, so each gets a line of its own:
+   *   Magma Egg   Molten Plubi -> Molten Plubel -> Molten Plub -> Molten Plubar (fire's Fire Egg 1 line, in magma)
+   *   Poison Egg  Toxic Zimi -> Toxic Zimin -> Toxic Zimer -> poison Barons (the water seedlings that grow into Zimer,
+   *               the one poison Knight, in poison)
+   * Their morphs keep to their own element. The egg opens when you turn to that element at the split (game.js). ---- */
+  function cloneLine(o) {
+    var L = D.LINES && D.LINES[o.src], ids = [L.egg, L.seedling, L.training, o.knight || L.knight], cset = {}, j, x, nid, sp, br, kept, std;
+    if (!L) return null;
+    for (j = 0; j < ids.length; j++) cset[ids[j]] = ids[j] + o.suf;
+    function map(t) { return cset[t] || (o.el === "magma" && D.MOLTEN.of(t)) || t; }
+    for (j = 0; j < ids.length; j++) {
+      x = ids[j]; nid = cset[x]; sp = cl(D.SPECIES[x]);
+      sp.id = nid; sp.name = sp.hatchTo ? "Egg" : o.prefix + sp.name; sp.family = o.family; sp.line = o.id; sp.molten = x; sp.color = o.color; sp.belly = o.belly;
+      if (sp.hatchTo) { sp.hatchTo = map(sp.hatchTo); sp.eggFrame = "egg_" + cset[L.seedling]; }
+      if (sp.evolutions) sp.evolutions = sp.evolutions.map(function (e) { e = cl(e); e.to = map(e.to); return e; }).filter(function (e) { return D.SPECIES[e.to] && (D.SPECIES[e.to].hatchTo || D.fanElementOf(e.to) === o.el || cset[e.to]); });
+      D.SPECIES[nid] = sp;
+      if (D.ENEMIES && D.ENEMIES[x]) { c = cl(D.ENEMIES[x]); c.id = nid; c.name = sp.name; c.color = o.color; c.molten = x; D.ENEMIES[nid] = c; }
+      if (T.species[x]) { c = cl(T.species[x]); c.id = nid; c.name = sp.name; T.species[nid] = c; }
+    }
+    /* morphs: only onto its own element (or the next of its own line); at least one ordinary way on */
+    for (j = 1; j < ids.length; j++) {
+      x = ids[j]; nid = cset[x]; br = (T.branches && T.branches[x]) || [];
+      kept = br.map(function (b) { b = cl(b); b.to = map(b.to); return b; }).filter(function (b) { return D.SPECIES[b.to] && (D.fanElementOf(b.to) === o.el || (cset[x] && b.to === cset[ids[j + 1]])); });
+      std = kept.filter(function (b) { return b.kind === "standard"; })[0];
+      if (!std && kept.length) { std = cl(kept[0]); std.kind = "standard"; std.priority = 52; kept.push(std); }
+      if (!kept.some(function (b) { return b.kind === "fallback"; }) && std) { var fb = cl(std); fb.kind = "fallback"; fb.priority = 20; kept.push(fb); }
+      T.branches[nid] = kept;
+    }
+    D.LINES[o.id] = { egg: cset[L.egg], seedling: cset[L.seedling], training: cset[L.training], knight: cset[ids[3]], baron: o.baron || map(L.baron) };
+    var egg = { id: o.id, name: o.eggName, egg: cset[L.egg], hatch: cset[L.seedling], frame: "egg_" + cset[L.seedling], element: o.el,
+      blurb: "Hatches into " + D.SPECIES[cset[L.seedling]].name + ", then " + D.SPECIES[cset[L.training]].name + ", then " + D.SPECIES[cset[ids[3]]].name + "." };
+    egg.sortKey = ["fire", "magma", "water", "ice", "earth", "poison", "wind", "lightning", "light", "dark"].indexOf(o.el) * 100 + 1; egg.siblings = [o.id];
+    D.EGGS.push(egg);
+    if (D.CLEAR && D.CLEAR.pool) D.CLEAR.pool[o.el] = [{ form: cset[ids[3]], egg: cset[L.egg], line: o.id, flavor: null }];
+    return cset;
+  }
+  var c;
+  if (D.LINES && D.EGGS && !D.LINES.magma) {
+    D.MAGMA_LINE = cloneLine({ id: "magma", src: "plub", suf: "_mg", el: "magma", family: "magma", prefix: "Molten ", eggName: "Magma Egg", color: "#6a1c0c", belly: "#ff8a2a" });
+    D.POISON_LINE = cloneLine({ id: "poison", src: "zimi", knight: "zimer", suf: "_tx", el: "poison", family: "slime", prefix: "Toxic ", eggName: "Poison Egg", color: "#4d7010", belly: "#c4e04a", baron: "embor" });
+    D.EGGS.sort(function (x, y) { return (x.clear ? -1 : (x.sortKey || 9999)) - (y.clear ? -1 : (y.sortKey || 9999)); });
+    D.EGG_LINE_COUNT = D.EGGS.length;
+  }
+
+  /* ---- the split itself (used by progression.js) ---- */
+  /* the element a form is, for the split: the five bases, their five partners */
+  function baseOf(form) { var el = D.fanElementOf(form), P = D.BRANCH && D.BRANCH.pairs; return P && P[el] ? el : null; }
+  /* is this morph the split? (from a base-element form below `at`, into a form at `at` or above, and not split yet) */
+  function due(p, toForm) {
+    var B = D.BRANCH;
+    if (!B || !B.on || !p || p.branchDone) return false;
+    if (D.moveStageIdx(p.form) >= B.at || D.moveStageIdx(toForm) < B.at) return false;
+    return !!baseOf(p.form);
+  }
+  /* the two ways it can go: stay (a Baron of its own element: where it was going, if that is its element) or turn */
+  function options(p, toForm, rng) {
+    var B = D.BRANCH, el = baseOf(p.form), other = B.pairs[el], stay = toForm, go = null, pool = [], x, L;
+    rng = rng || Math.random;
+    if (D.fanElementOf(stay) !== el) {
+      L = D.SPECIES[p.form] && D.SPECIES[p.form].line && D.LINES && D.LINES[D.SPECIES[p.form].line];
+      stay = L && L.baron && D.fanElementOf(L.baron) === el ? L.baron : null;
+      if (!stay) { for (x in D.SPECIES) if (D.ENEMIES[x] && D.moveStageIdx(x) === B.at && D.fanElementOf(x) === el && T.species[x]) pool.push(x); stay = pool.length ? pool[Math.floor(rng() * pool.length) % pool.length] : toForm; }
+    }
+    if (other === "magma") go = D.MOLTEN.of(stay) || D.MOLTEN.of(toForm) || D.MOLTEN.list[Math.floor(rng() * D.MOLTEN.list.length) % D.MOLTEN.list.length];
+    else {
+      pool = [];
+      for (x in D.SPECIES) if (D.ENEMIES[x] && D.moveStageIdx(x) === B.at && D.fanElementOf(x) === other && T.species[x] && T.branches && T.branches[x] && x.slice(-SUF.length) !== SUF) pool.push(x);
+      go = pool.length ? pool[Math.floor(rng() * pool.length) % pool.length] : null;
+    }
+    return { from: el, to: other, stay: stay, go: go };
+  }
+  D.branchDue = due; D.branchOptions = options; D.branchBaseOf = baseOf;
+})(typeof window !== "undefined" ? window : globalThis);

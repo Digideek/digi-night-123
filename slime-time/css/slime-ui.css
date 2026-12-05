@@ -1,0 +1,388 @@
+/* Slime Time menu skin (Dec 3, Isaac: "rework the layout and the look of the boxes on the main page and the whole
+ * UI... make them more slimy. Make them look good though, no chintzy stuff. Plenty of pixels, plenty of color, plenty
+ * of slime.")
+ *
+ * Loaded after every other stylesheet. Boxes wear a pixel goo frame with goo dripping off the top
+ * (assets/ui/goo-<colour>-panel.png, a 9-slice drawn by scripts/art/ui/make_goo.py); buttons are glossy jelly blobs
+ * (goo-<colour>-btn.png). Pick a colour with one of the .goo-* classes or by setting --goo-panel / --goo-btn.
+ * Art pixels show at 3 screen pixels (--gp), 2 on small screens. */
+
+:root {
+  --gp: 3px;
+  --goo-panel: url(../assets/ui/goo-mint-panel.png);
+  --goo-btn: url(../assets/ui/goo-slate-btn.png);
+  --goo-ink: #ffffff;
+  --goo-ink-shadow: #0b1020;
+}
+@media (max-height: 560px), (max-width: 760px) { :root { --gp: 2px; } }
+
+/* ---------- the colours ---------- */
+.goo-lime   { --goo-panel: url(../assets/ui/goo-lime-panel.png);   --goo-btn: url(../assets/ui/goo-lime-btn.png);   --goo-glow: #9dff5a; --goo-ink-shadow: #1d4a0c; }
+.goo-mint   { --goo-panel: url(../assets/ui/goo-mint-panel.png);   --goo-btn: url(../assets/ui/goo-mint-btn.png);   --goo-glow: #6dffd0; --goo-ink-shadow: #0b4636; }
+.goo-aqua   { --goo-panel: url(../assets/ui/goo-aqua-panel.png);   --goo-btn: url(../assets/ui/goo-aqua-btn.png);   --goo-glow: #6fe0ff; --goo-ink-shadow: #0b3a52; }
+.goo-grape  { --goo-panel: url(../assets/ui/goo-grape-panel.png);  --goo-btn: url(../assets/ui/goo-grape-btn.png);  --goo-glow: #c5a0ff; --goo-ink-shadow: #2e1660; }
+.goo-pink   { --goo-panel: url(../assets/ui/goo-pink-panel.png);   --goo-btn: url(../assets/ui/goo-pink-btn.png);   --goo-glow: #ff9ad8; --goo-ink-shadow: #5a1440; }
+.goo-gold   { --goo-panel: url(../assets/ui/goo-gold-panel.png);   --goo-btn: url(../assets/ui/goo-gold-btn.png);   --goo-glow: #ffd85a; --goo-ink-shadow: #5a3a06; }
+.goo-orange { --goo-panel: url(../assets/ui/goo-orange-panel.png); --goo-btn: url(../assets/ui/goo-orange-btn.png); --goo-glow: #ffaa66; --goo-ink-shadow: #5a2408; }
+.goo-berry  { --goo-panel: url(../assets/ui/goo-berry-panel.png);  --goo-btn: url(../assets/ui/goo-berry-btn.png);  --goo-glow: #ff7a90; --goo-ink-shadow: #5a0c1c; }
+.goo-slate  { --goo-panel: url(../assets/ui/goo-slate-panel.png);  --goo-btn: url(../assets/ui/goo-slate-btn.png);  --goo-glow: #a8b8e8; --goo-ink-shadow: #1c2440; }
+
+/* ---------- the two shapes ---------- */
+/* a goo box: frame with drips off its top, its inside a deep goo of the same colour */
+.goo-box {
+  border-style: solid; border-radius: 0;
+  border-width: calc(17 * var(--gp)) calc(7 * var(--gp)) calc(7 * var(--gp)) calc(7 * var(--gp));
+  border-image-source: var(--goo-panel); border-image-slice: 17 7 7 7 fill; border-image-width: 1; border-image-repeat: round stretch;
+  image-rendering: pixelated; background: none; box-shadow: none;
+  filter: drop-shadow(0 calc(2 * var(--gp)) 0 rgba(0, 0, 0, 0.45));
+}
+/* a jelly button */
+.goo-btn {
+  border-style: solid; border-radius: 0;
+  border-width: calc(6 * var(--gp)) calc(6 * var(--gp)) calc(7 * var(--gp)) calc(6 * var(--gp));
+  border-image-source: var(--goo-btn); border-image-slice: 6 6 7 6 fill; border-image-width: 1; border-image-repeat: stretch;
+  image-rendering: pixelated; background: none; box-shadow: none;
+  filter: drop-shadow(0 var(--gp) 0 rgba(0, 0, 0, 0.5));
+  color: var(--goo-ink); --px-color: var(--goo-ink); --px-shadow: var(--goo-ink-shadow);
+  text-shadow: 0 2px 0 var(--goo-ink-shadow);
+  transition: transform 0.12s ease-out, filter 0.12s;
+}
+.goo-btn:hover, .goo-btn.is-selected, .goo-btn:focus-visible {
+  transform: translateY(calc(-1 * var(--gp))) scale(1.04, 0.97); outline: none;
+  filter: drop-shadow(0 calc(2 * var(--gp)) 0 rgba(0, 0, 0, 0.5)) drop-shadow(0 0 10px var(--goo-glow, #fff)) brightness(1.08);
+  animation: goo-jiggle 0.5s ease-out;
+}
+.goo-btn:active { transform: translateY(var(--gp)) scale(1.06, 0.9); filter: drop-shadow(0 0 0 rgba(0, 0, 0, 0.5)); animation: none; }
+@keyframes goo-jiggle { 0% { transform: scale(1, 1); } 30% { transform: translateY(calc(-1 * var(--gp))) scale(1.09, 0.92); } 55% { transform: translateY(calc(-1 * var(--gp))) scale(0.97, 1.04); } 80% { transform: translateY(calc(-1 * var(--gp))) scale(1.03, 0.98); } 100% { transform: translateY(calc(-1 * var(--gp))) scale(1.04, 0.97); } }
+@media (prefers-reduced-motion: reduce) { .goo-btn:hover, .goo-btn.is-selected { animation: none; } }
+
+/* ===================================================================================================== */
+/* the main page                                                                                         */
+/* ===================================================================================================== */
+
+/* the four mode boxes and the egg box */
+#hub .hub-tile {
+  border-style: solid; border-radius: 0;
+  border-width: calc(17 * var(--gp)) calc(7 * var(--gp)) calc(7 * var(--gp)) calc(7 * var(--gp));
+  border-image-source: var(--goo-panel); border-image-slice: 17 7 7 7 fill; border-image-width: 1; border-image-repeat: round stretch;
+  image-rendering: pixelated; background: none; box-shadow: none; animation: none;
+  filter: drop-shadow(0 calc(2 * var(--gp)) 0 rgba(0, 0, 0, 0.45));
+  padding: 0 4px 6px; transition: transform 0.16s cubic-bezier(.3, 1.6, .5, 1), filter 0.16s;
+  overflow: visible;
+}
+#hub .hub-tile.is-story    { --goo-panel: url(../assets/ui/goo-mint-panel.png);  --goo-glow: #6dffd0; }
+#hub .hub-tile.is-survival { --goo-panel: url(../assets/ui/goo-gold-panel.png);  --goo-glow: #ffd85a; }
+#hub .hub-tile.is-siege    { --goo-panel: url(../assets/ui/goo-grape-panel.png); --goo-glow: #c5a0ff; }
+#hub .hub-tile.is-versus   { --goo-panel: url(../assets/ui/goo-orange-panel.png); --goo-glow: #ffaa66; }
+#hub .hub-tile.is-eggs     { --goo-panel: url(../assets/ui/goo-pink-panel.png);  --goo-glow: #ff9ad8; background: none; }
+#hub .hub-tile.is-play     { border-color: transparent; }
+#hub .hub-tile:hover, #hub .hub-tile.is-selected, #hub .hub-tile:focus-visible, #hub .hub-tile.is-open {
+  transform: translateY(calc(-3 * var(--gp))) scale(1.02); box-shadow: none; border-color: transparent;
+  filter: drop-shadow(0 calc(4 * var(--gp)) 0 rgba(0, 0, 0, 0.45)) drop-shadow(0 0 14px var(--goo-glow, #fff));
+}
+#hub .hub-tile.is-eggs:hover, #hub .hub-tile.is-disc:hover, #hub .hub-tile.is-onl:hover { box-shadow: none; border-color: transparent; }
+#hub .hub-tile:active { transform: translateY(var(--gp)) scale(1.03, 0.96); filter: drop-shadow(0 0 0 rgba(0, 0, 0, 0.45)); }
+/* the art inside sits a little lower, under the drips */
+#hub .hub-tile .hub-art { top: 0; }
+/* rising bubbles in every box */
+#hub .hub-tile::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none; z-index: 0; opacity: 0.55;
+  background: url(../assets/ui/goo-bubbles.png) 0 0 / calc(48 * var(--gp)) auto repeat; image-rendering: pixelated;
+  animation: goo-rise 9s linear infinite;
+  -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 40%, #000 100%); mask-image: linear-gradient(180deg, transparent 0, #000 40%, #000 100%);
+}
+@keyframes goo-rise { from { background-position: 0 0; } to { background-position: 0 calc(-48 * var(--gp)); } }
+@media (prefers-reduced-motion: reduce) { #hub .hub-tile::after { animation: none; } }
+#hub .hub-tile > * { z-index: 1; }
+/* the mode's tag ("SOLO OR CO-OP") as a little jelly label */
+#hub .hub-tag { border-radius: 0; box-shadow: 0 2px 0 rgba(0, 0, 0, 0.4); }
+
+/* the menu dock at the bottom: a row of jelly buttons, each its own colour */
+.hub-foot { gap: 10px; }
+button.btn.hub-mini {
+  border-style: solid; border-radius: 0;
+  border-width: calc(6 * var(--gp)) calc(6 * var(--gp)) calc(7 * var(--gp)) calc(6 * var(--gp));
+  border-image-source: var(--goo-btn); border-image-slice: 6 6 7 6 fill; border-image-width: 1; border-image-repeat: stretch;
+  image-rendering: pixelated; background: none; box-shadow: none; padding: 0 6px;
+  filter: drop-shadow(0 var(--gp) 0 rgba(0, 0, 0, 0.5));
+  --px-color: #ffffff; --px-shadow: var(--goo-ink-shadow);
+  transition: transform 0.12s ease-out, filter 0.12s;
+}
+button.btn.hub-mini:hover, button.btn.hub-mini.is-selected {
+  background: none; transform: translateY(calc(-1 * var(--gp))) scale(1.05, 0.96);
+  filter: drop-shadow(0 calc(2 * var(--gp)) 0 rgba(0, 0, 0, 0.5)) drop-shadow(0 0 10px var(--goo-glow, #fff)) brightness(1.08);
+  animation: goo-jiggle 0.5s ease-out;
+}
+button.btn.hub-mini:active { transform: translateY(var(--gp)) scale(1.07, 0.9); filter: none; animation: none; }
+#hub-cabinet { --goo-btn: url(../assets/ui/goo-orange-btn.png); --goo-glow: #ffaa66; --goo-ink-shadow: #5a2408; }
+#hub-lab     { --goo-btn: url(../assets/ui/goo-grape-btn.png);  --goo-glow: #c5a0ff; --goo-ink-shadow: #2e1660; }
+#hub-items   { --goo-btn: url(../assets/ui/goo-mint-btn.png);   --goo-glow: #6dffd0; --goo-ink-shadow: #0b4636; }
+#hub-dv      { --goo-btn: url(../assets/ui/goo-lime-btn.png);   --goo-glow: #9dff5a; --goo-ink-shadow: #1d4a0c; }
+#hub-badges  { --goo-btn: url(../assets/ui/goo-gold-btn.png);   --goo-glow: #ffd85a; --goo-ink-shadow: #5a3a06; }
+#hub-league  { --goo-btn: url(../assets/ui/goo-aqua-btn.png);   --goo-glow: #6fe0ff; --goo-ink-shadow: #0b3a52; }
+#hub-shop    { --goo-btn: url(../assets/ui/goo-pink-btn.png);   --goo-glow: #ff9ad8; --goo-ink-shadow: #5a1440; }
+#hub-help    { --goo-btn: url(../assets/ui/goo-slate-btn.png);  --goo-glow: #a8b8e8; --goo-ink-shadow: #1c2440; }
+
+/* the top bar: small jelly chips */
+#hub-top { gap: 6px; }
+.hub-chip, button.btn.hub-chip {
+  border-style: solid; border-radius: 0;
+  border-width: calc(4 * var(--gp)) calc(4 * var(--gp)) calc(5 * var(--gp)) calc(4 * var(--gp));
+  border-image-source: var(--goo-btn); border-image-slice: 6 6 7 6 fill; border-image-width: 1; border-image-repeat: stretch;
+  image-rendering: pixelated; background: none; box-shadow: none; padding: 0 4px;
+  color: #fff; text-shadow: 0 2px 0 var(--goo-ink-shadow); font-weight: 900;
+  filter: drop-shadow(0 var(--gp) 0 rgba(0, 0, 0, 0.5)); transition: transform 0.12s ease-out, filter 0.12s;
+}
+button.btn.hub-chip:hover { border-color: transparent; transform: translateY(-2px) scale(1.05, 0.96); filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.5)) drop-shadow(0 0 8px var(--goo-glow, #fff)) brightness(1.08); }
+.hub-chip b { color: #fff3a0; }
+#hub-news  { --goo-btn: url(../assets/ui/goo-grape-btn.png);  --goo-glow: #c5a0ff; --goo-ink-shadow: #2e1660; }
+#hub-daily { --goo-btn: url(../assets/ui/goo-gold-btn.png);   --goo-glow: #ffd85a; --goo-ink-shadow: #5a3a06; }
+#hub-dl    { --goo-btn: url(../assets/ui/goo-lime-btn.png);   --goo-glow: #9dff5a; --goo-ink-shadow: #1d4a0c; }
+#hub-gpu   { --goo-btn: url(../assets/ui/goo-slate-btn.png);  --goo-glow: #a8b8e8; --goo-ink-shadow: #1c2440; }
+#hub-join  { --goo-btn: url(../assets/ui/goo-mint-btn.png);   --goo-glow: #6dffd0; --goo-ink-shadow: #0b4636; }
+#hub-bits  { --goo-btn: url(../assets/ui/goo-aqua-btn.png);   --goo-ink-shadow: #0b3a52; }
+#hub-music { --goo-btn: url(../assets/ui/goo-slate-btn.png);  --goo-glow: #a8b8e8; --goo-ink-shadow: #1c2440; }
+.hub-dot { box-shadow: 0 2px 0 rgba(0, 0, 0, 0.45); }
+
+/* your name and rank, top left: a goo box of its own */
+.has-hub .profile-chip {
+  border-style: solid; border-radius: 0;
+  border-width: calc(10 * var(--gp)) calc(5 * var(--gp)) calc(6 * var(--gp)) calc(5 * var(--gp));
+  border-image-source: url(../assets/ui/goo-lime-panel.png); border-image-slice: 17 7 7 7 fill; border-image-width: 1; border-image-repeat: round stretch;
+  image-rendering: pixelated; background: none; box-shadow: none; padding: 0 6px 0 2px;
+  filter: drop-shadow(0 calc(2 * var(--gp)) 0 rgba(0, 0, 0, 0.45));
+}
+.has-hub .profile-chip:hover { box-shadow: none; filter: drop-shadow(0 calc(3 * var(--gp)) 0 rgba(0, 0, 0, 0.45)) drop-shadow(0 0 12px #9dff5a); }
+.has-hub .profile-chip canvas { border: 0; border-radius: 0; background: rgba(0, 0, 0, 0.25); }
+
+/* the panels that held the mode list and the menu dock are gone: the goo boxes and buttons stand on their own */
+#hub-modes, .hub-foot { background: none !important; border: 0 !important; box-shadow: none !important; }
+#hub-modes::before, #hub .hub-tiles.is-small::before { text-shadow: 0 2px 0 #000, 0 0 8px rgba(0, 0, 0, 0.6); color: #fff; }
+/* the wide menu: the mode boxes are short, so their goo is drawn finer and they get a little more height */
+@media (min-width: 1200px) and (min-height: 620px) {
+  #hub .hub-tile { --gp: 2px; }
+  #hub .hub-tile.is-mode { height: clamp(118px, calc((100vh - 250px) / 3.3), 168px); }
+  #hub .hub-tiles.is-small .hub-tile { height: clamp(96px, 14vh, 120px); }
+}
+button.btn.hub-chip.is-join, button.btn.hub-chip.is-join:hover { color: #fff; }
+@media (min-width: 1200px) and (min-height: 620px) {
+  #hub-modes { top: 118px; }
+  #hub .hub-tile.is-mode .hub-cap { line-height: 1.25; }
+}
+/* a phone held sideways: thinner goo on the small buttons, room for the labels, the boxes under your name box */
+@media (orientation: landscape) and (max-height: 500px) {
+  button.btn.hub-mini { border-width: calc(4 * var(--gp)) calc(5 * var(--gp)) calc(5 * var(--gp)) calc(5 * var(--gp)); padding: 0 2px; }
+  .hub-foot { gap: 6px; }
+  .hub-chip, button.btn.hub-chip { font-size: 12px; border-width: calc(3 * var(--gp)) calc(3 * var(--gp)) calc(4 * var(--gp)) calc(3 * var(--gp)); }
+  .has-hub .profile-chip { border-top-width: calc(7 * var(--gp)); }
+  #hub { top: 70px; }
+  #hub .hub-tile { --gp: 1.5px; }
+}
+@media (orientation: landscape) and (max-height: 500px) {
+  .has-hub .title-brand { display: none; }
+  button.btn.hub-chip.is-join { font-size: 12px; padding: 0 4px; min-height: 0; }
+  #hub-top { gap: 4px; }
+}
+
+/* ===================================================================================================== */
+/* every menu window                                                                                     */
+/* ===================================================================================================== */
+/* the big windows: a goo box each, its colour by what it is */
+.profile-box, .screen .panel, .hs-panel, .eg-panel, .lg-frame, #help-box.how-to, .gh-card {
+  border-style: solid !important; border-radius: 0 !important;
+  border-width: calc(17 * var(--gp)) calc(7 * var(--gp)) calc(7 * var(--gp)) calc(7 * var(--gp)) !important;
+  border-image-source: var(--goo-panel) !important; border-image-slice: 17 7 7 7 fill !important; border-image-width: 1 !important; border-image-repeat: round stretch !important;
+  image-rendering: pixelated; background: none !important; box-shadow: none !important; outline: 0;
+  filter: drop-shadow(0 calc(3 * var(--gp)) 0 rgba(0, 0, 0, 0.5)) drop-shadow(0 0 24px rgba(0, 0, 0, 0.35));
+}
+/* text inside stays sharp: the drop shadow above is on the box, not re-rendered per letter */
+.profile-box *, .screen .panel *, .hs-panel *, .eg-panel *, .lg-frame *, #help-box * { image-rendering: auto; }
+.profile-box canvas, .screen .panel canvas, .hs-panel canvas, .eg-panel canvas, .lg-frame canvas, #help-box canvas, .profile-box img, .hs-panel img, .eg-panel img { image-rendering: pixelated; }
+/* each window its own goo */
+#cosmetics-panel                   { --goo-panel: url(../assets/ui/goo-orange-panel.png); --goo-card: url(../assets/ui/goo-orange-card.png); }
+.items-box                         { --goo-panel: url(../assets/ui/goo-mint-panel.png);   --goo-card: url(../assets/ui/goo-mint-card.png); }
+.dv-card                           { --goo-panel: url(../assets/ui/goo-lime-panel.png);   --goo-card: url(../assets/ui/goo-lime-card.png); }
+.badges-box                        { --goo-panel: url(../assets/ui/goo-gold-panel.png);   --goo-card: url(../assets/ui/goo-gold-card.png); }
+.lg-frame                          { --goo-panel: url(../assets/ui/goo-aqua-panel.png);   --goo-card: url(../assets/ui/goo-aqua-card.png); }
+.hs-panel                          { --goo-panel: url(../assets/ui/goo-pink-panel.png);   --goo-card: url(../assets/ui/goo-pink-card.png); }
+#help-box.how-to                   { --goo-panel: url(../assets/ui/goo-slate-panel.png);  --goo-card: url(../assets/ui/goo-slate-card.png); }
+.news-card                         { --goo-panel: url(../assets/ui/goo-grape-panel.png);  --goo-card: url(../assets/ui/goo-grape-card.png); }
+.daily-card                        { --goo-panel: url(../assets/ui/goo-gold-panel.png);   --goo-card: url(../assets/ui/goo-gold-card.png); }
+.eg-panel                          { --goo-panel: url(../assets/ui/goo-pink-panel.png);   --goo-card: url(../assets/ui/goo-pink-card.png); }
+.gh-card                           { --goo-panel: url(../assets/ui/goo-slate-panel.png);  --goo-card: url(../assets/ui/goo-slate-card.png); }
+#join-panel, .screen .panel.px-panel { --goo-panel: url(../assets/ui/goo-mint-panel.png); --goo-card: url(../assets/ui/goo-mint-card.png); }
+#profile-panel .profile-box        { --goo-panel: url(../assets/ui/goo-lime-panel.png);   --goo-card: url(../assets/ui/goo-lime-card.png); }
+/* the dim behind a window: a deep green-black, like being inside a slime */
+.profile-overlay, #store, #egg-grid, #gpu-help { background: radial-gradient(ellipse at 50% 40%, rgba(16, 40, 30, 0.62), rgba(4, 10, 12, 0.84)) !important; }
+/* window titles: bigger, bright, with a goo shadow */
+.profile-box h2, .screen .panel h2, .hs-panel h2, .eg-panel h2, .lg-frame h2, #help-box h2, .gh-card h2 {
+  color: #fff; text-shadow: 0 3px 0 rgba(0, 0, 0, 0.55), 0 0 12px rgba(255, 255, 255, 0.15); letter-spacing: 0.04em;
+}
+
+/* the cards inside: a thin jelly rim of the window's colour */
+.cosmetics-card, .item-card, .badge-card, .hs-card, .eg-card, .lab-card, .dv-part, .profile-stat, .profile-rank, .news-item, .daily-card .daily-day, .gh-status {
+  border-style: solid !important; border-radius: 0 !important;
+  border-width: calc(5 * var(--gp)) !important;
+  border-image-source: var(--goo-card, url(../assets/ui/goo-slate-card.png)) !important; border-image-slice: 5 fill !important; border-image-width: 1 !important; border-image-repeat: stretch !important;
+  image-rendering: pixelated; background: none !important; box-shadow: none !important;
+  transition: transform 0.14s cubic-bezier(.3, 1.6, .5, 1), filter 0.14s;
+}
+@media (min-width: 761px) { .cosmetics-card, .item-card, .badge-card, .hs-card, .eg-card, .lab-card, .dv-part, .profile-stat, .profile-rank, .news-item, .daily-card .daily-day, .gh-status { border-width: calc(4 * var(--gp)) !important; } }
+.cosmetics-card:hover, .item-card:hover, .badge-card:hover, .hs-card:hover, .eg-card:hover, .lab-card:hover { transform: translateY(-3px); filter: brightness(1.12) drop-shadow(0 0 8px rgba(255, 255, 255, 0.18)); }
+/* a card that's picked, owned or new glows its colour */
+.cosmetics-card.is-equipped, .eg-card.is-on, .item-card.is-on, .badge-card.is-got, .badge-card.is-earned { filter: drop-shadow(0 0 7px rgba(255, 230, 120, 0.55)); }
+/* locked cards are sunk in the goo */
+.item-card.is-locked, .eg-card.is-locked, .badge-card.is-locked, .dv-part.is-locked { filter: saturate(0.4) brightness(0.8); }
+/* the Lab page: each upgrade a goo card on its own grape goo */
+.lab-card { --goo-card: url(../assets/ui/goo-grape-card.png); }
+
+/* every ordinary button in a menu: a jelly blob. The big go button is gold, online ones aqua */
+button.btn.px-btn {
+  border-style: solid; border-radius: 0;
+  border-width: calc(6 * var(--gp)) calc(6 * var(--gp)) calc(7 * var(--gp)) calc(6 * var(--gp));
+  border-image-source: var(--goo-btn); border-image-slice: 6 6 7 6 fill; border-image-width: 1; border-image-repeat: stretch;
+  image-rendering: pixelated; background: none !important; box-shadow: none !important; padding: 0 8px;
+  filter: drop-shadow(0 var(--gp) 0 rgba(0, 0, 0, 0.5));
+  --goo-btn: url(../assets/ui/goo-slate-btn.png); --goo-glow: #a8b8e8; --px-color: #ffffff; --px-shadow: #1c2440; color: #fff;
+  transition: transform 0.12s ease-out, filter 0.12s;
+}
+button.btn.px-btn.px-primary { --goo-btn: url(../assets/ui/goo-gold-btn.png); --goo-glow: #ffd85a; --px-color: #ffffff; --px-shadow: #5a3a06; }
+button.btn.px-btn.px-online  { --goo-btn: url(../assets/ui/goo-aqua-btn.png); --goo-glow: #6fe0ff; --px-color: #ffffff; --px-shadow: #0b3a52; }
+button.btn.px-btn:hover, button.btn.px-btn.is-selected, button.btn.px-btn:focus-visible {
+  background: none !important; outline: none; transform: translateY(calc(-1 * var(--gp))) scale(1.04, 0.97);
+  filter: drop-shadow(0 calc(2 * var(--gp)) 0 rgba(0, 0, 0, 0.5)) drop-shadow(0 0 10px var(--goo-glow)) brightness(1.08);
+  animation: goo-jiggle 0.5s ease-out;
+}
+button.btn.px-btn:active { transform: translateY(var(--gp)) scale(1.06, 0.9); filter: none; animation: none; }
+/* close buttons: a little berry jelly */
+.profile-x, .hs-x, .eg-x, .lg-x, .gh-x, button.btn.profile-x {
+  border-style: solid !important; border-radius: 0 !important; border-width: calc(4 * var(--gp)) calc(4 * var(--gp)) calc(5 * var(--gp)) calc(4 * var(--gp)) !important;
+  border-image: url(../assets/ui/goo-berry-btn.png) 6 6 7 6 fill / 1 / 0 stretch !important;
+  image-rendering: pixelated; background: none !important; box-shadow: none !important; color: #fff !important; text-shadow: 0 2px 0 #5a0c1c; font-weight: 900;
+  filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.5));
+}
+.profile-x:hover, .hs-x:hover, .eg-x:hover, .lg-x:hover, .gh-x:hover { transform: scale(1.12, 0.94); filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.5)) drop-shadow(0 0 8px #ff7a90); }
+
+/* the ordinary buttons inside windows (Open the Slimepod, Claim, Swap, Buy, Report a bug, Got it...): jelly too.
+ * Gold for the window's main action, slate for the rest. Cards, tabs and close buttons keep their own look. */
+:is(.profile-box, .hs-panel, .lg-frame, .gh-card, .eg-panel, #lab-screen, .screen .panel) :is(button.btn, .profile-btn, .hs-btn, .lg-btn):not([class*="card"]):not([class*="-x"]):not([class*="tab"]):not(.px-btn):not([class*="chip"]):not(.dv-part):not(.hub-mini) {
+  border-style: solid !important; border-radius: 0 !important;
+  border-width: calc(5 * var(--gp)) calc(5 * var(--gp)) calc(6 * var(--gp)) calc(5 * var(--gp)) !important;
+  border-image: var(--goo-btn) 6 6 7 6 fill / 1 / 0 stretch !important;
+  image-rendering: pixelated; background: none !important; box-shadow: none !important;
+  color: #fff !important; text-shadow: 0 2px 0 var(--goo-ink-shadow); font-weight: 900; padding: 2px 10px;
+  --goo-btn: url(../assets/ui/goo-slate-btn.png); --goo-glow: #a8b8e8; --goo-ink-shadow: #1c2440;
+  filter: drop-shadow(0 var(--gp) 0 rgba(0, 0, 0, 0.5)); transition: transform 0.12s ease-out, filter 0.12s;
+}
+:is(.profile-box, .hs-panel, .lg-frame, .gh-card, .eg-panel, #lab-screen, .screen .panel) :is(.profile-btn.is-primary, .daily-claim, .hs-btn.is-buy, .lab-buy, .gh-ok, button.btn:not(.ghost):not(.daily-swap)):not([class*="card"]):not([class*="-x"]):not([class*="tab"]):not(.px-btn):not([class*="chip"]):not(.dv-part):not(.hub-mini) {
+  --goo-btn: url(../assets/ui/goo-gold-btn.png); --goo-glow: #ffd85a; --goo-ink-shadow: #5a3a06;
+}
+:is(.profile-box, .hs-panel, .lg-frame, .gh-card, .eg-panel, #lab-screen, .screen .panel) .hs-btn.is-wear { --goo-btn: url(../assets/ui/goo-mint-btn.png); --goo-glow: #6dffd0; --goo-ink-shadow: #0b4636; }
+:is(.profile-box, .hs-panel, .lg-frame, .gh-card, .eg-panel, #lab-screen, .screen .panel) :is(button.btn, .profile-btn, .hs-btn, .lg-btn):not([class*="card"]):not([class*="-x"]):not([class*="tab"]):not(.px-btn):not([class*="chip"]):not(.dv-part):not(.hub-mini):hover {
+  transform: translateY(-2px) scale(1.04, 0.97); filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.5)) drop-shadow(0 0 9px var(--goo-glow)) brightness(1.08);
+}
+
+/* ===================================================================================================== */
+/* the run setup screen                                                                                  */
+/* ===================================================================================================== */
+.setup-card, .setup-strip, #skills-panel, #stats-panel {
+  border-style: solid !important; border-radius: 0 !important;
+  border-width: calc(17 * var(--gp)) calc(7 * var(--gp)) calc(7 * var(--gp)) calc(7 * var(--gp)) !important;
+  border-image: var(--goo-panel) 17 7 7 7 fill / 1 / 0 round stretch !important;
+  image-rendering: pixelated; background: none !important; box-shadow: none !important;
+  filter: drop-shadow(0 calc(2 * var(--gp)) 0 rgba(0, 0, 0, 0.45));
+}
+.setup-card, .setup-strip { --gp: 1.5px; }
+.setup-strip { border-top-width: calc(12 * var(--gp)) !important; box-sizing: content-box; overflow: visible; bottom: 4px !important; }
+
+#setup-keeper { --goo-panel: url(../assets/ui/goo-aqua-panel.png); }
+#setup-egg    { --goo-panel: url(../assets/ui/goo-pink-panel.png); }
+#setup-party  { --goo-panel: url(../assets/ui/goo-mint-panel.png); }
+.setup-strip  { --goo-panel: url(../assets/ui/goo-gold-panel.png); }
+#skills-panel { --goo-panel: url(../assets/ui/goo-aqua-panel.png); --goo-card: url(../assets/ui/goo-aqua-card.png); }
+#stats-panel  { --goo-panel: url(../assets/ui/goo-grape-panel.png); --goo-card: url(../assets/ui/goo-grape-card.png); }
+#skills-panel *, #stats-panel * { image-rendering: auto; }
+#skills-panel canvas, #stats-panel canvas { image-rendering: pixelated; }
+.setup-card.is-pickable:hover { filter: drop-shadow(0 calc(3 * var(--gp)) 0 rgba(0, 0, 0, 0.45)) drop-shadow(0 0 12px #ff9ad8); }
+/* the big go button: gold jelly */
+button.btn.setup-go {
+  border-style: solid; border-radius: 0; border-width: calc(6 * var(--gp)) calc(6 * var(--gp)) calc(7 * var(--gp)) calc(6 * var(--gp));
+  border-image: url(../assets/ui/goo-gold-btn.png) 6 6 7 6 fill / 1 / 0 stretch; image-rendering: pixelated;
+  background: none !important; box-shadow: none !important; padding: 2px 14px; --px-color: #ffffff; --px-shadow: #5a3a06;
+  filter: drop-shadow(0 var(--gp) 0 rgba(0, 0, 0, 0.5)) drop-shadow(0 0 10px rgba(255, 216, 90, 0.45));
+}
+button.btn.setup-go:hover, button.btn.setup-go.is-selected { background: none !important; transform: translateY(-2px) scale(1.05, 0.96); filter: drop-shadow(0 2px 0 rgba(0, 0, 0, 0.5)) drop-shadow(0 0 16px #ffd85a) brightness(1.08); }
+button.btn.setup-go.is-off { filter: grayscale(1) brightness(0.7); }
+/* the smaller buttons stacked beside it keep a thinner goo so all three fit */
+.setup-gos button.btn.hub-mini, button.btn.hub-mini.setup-back { --gp: 2px; border-width: calc(4 * var(--gp)) calc(5 * var(--gp)) calc(5 * var(--gp)) calc(5 * var(--gp)); padding: 0 4px; }
+.setup-gos { gap: 5px; }
+.setup-gos button.btn.setup-go { --gp: 2px; }
+#btn-setup-invite { --goo-btn: url(../assets/ui/goo-aqua-btn.png); --goo-glow: #6fe0ff; --goo-ink-shadow: #0b3a52; }
+#btn-setup-curses { --goo-btn: url(../assets/ui/goo-berry-btn.png); --goo-glow: #ff7a90; --goo-ink-shadow: #5a0c1c; }
+#btn-setup-back   { --goo-btn: url(../assets/ui/goo-slate-btn.png); }
+/* the mode and home picks: little jelly buttons */
+button.btn.setup-mode {
+  border-style: solid !important; border-radius: 0 !important; border-width: calc(4 * var(--gp)) calc(4 * var(--gp)) calc(5 * var(--gp)) calc(4 * var(--gp)) !important;
+  border-image: url(../assets/ui/goo-slate-btn.png) 6 6 7 6 fill / 1 / 0 stretch !important; image-rendering: pixelated;
+  background: none !important; box-shadow: none !important; color: #fff; text-shadow: 0 2px 0 #1c2440;
+}
+button.btn.setup-mode.is-on { border-image: url(../assets/ui/goo-gold-btn.png) 6 6 7 6 fill / 1 / 0 stretch !important; text-shadow: 0 2px 0 #5a3a06; }
+button.btn.setup-mode.is-on b, button.btn.setup-mode b { color: #fff !important; }
+
+/* Dec 4: the sky is on your slime's side (weather.js elementBoost): the Warp chip glows */
+#burst-chip.is-sky { box-shadow: 0 0 0 2px #ffe27a, 0 0 14px rgba(255, 226, 122, 0.7); animation: sky-pulse 1.6s ease-in-out infinite; }
+#burst-chip.is-sky::after { content: " \26A1"; color: #ffe27a; }
+@keyframes sky-pulse { 50% { box-shadow: 0 0 0 2px #ffe27a, 0 0 22px rgba(255, 226, 122, 0.95); } }
+
+/* Dec 4: what the Clear Slime has soaked up (data.js CLEAR.soak), under the Warp chip; click or Z to choose */
+#soak-chip { display: block; margin-top: 4px; max-width: 320px; padding: 4px 8px; border-radius: 8px; border: 1px solid rgba(180, 220, 255, 0.35);
+  background: rgba(10, 16, 30, 0.72); color: #e8f4ff; font: 700 11px/1.35 Trebuchet MS, sans-serif; text-align: left; cursor: pointer; }
+#soak-chip b { font-weight: 900; margin-right: 4px; text-shadow: 0 1px 0 #000; white-space: nowrap; }
+#soak-chip[hidden] { display: none; }
+.elem-offer-later { display: block; margin: 10px auto 0; padding: 6px 14px; border-radius: 0; border: 0; color: #fff; font-weight: 900; cursor: pointer;
+  border-style: solid; border-width: 10px 10px 12px 10px; border-image: url(../assets/ui/goo-slate-btn.png) 6 6 7 6 fill / 1 / 0 stretch; image-rendering: pixelated; background: none; text-shadow: 0 2px 0 #1c2440; }
+.elem-offer-later small { font-weight: 600; opacity: 0.8; }
+.elem-offer-later[hidden] { display: none; }
+
+/* Dec 4: the goo chip glows while your kills are speeding goo up (game.js, Night Siege) */
+.chip-goo.is-hot { color: #eaffd8; box-shadow: 0 0 0 2px rgba(120,240,120,0.55), 0 0 12px rgba(120,240,120,0.5); }
+
+/* Dec 4: the stat pick under the level-up cards (game.js statRowHtml; data.js STAT_PICKS) */
+.lu-stats { margin: 10px auto 4px; max-width: 720px; }
+.lu-stats-head { text-align: center; font: 700 13px/1.2 "Trebuchet MS", sans-serif; letter-spacing: 0.08em; text-transform: uppercase; color: #bfffd0; text-shadow: 0 2px 0 rgba(0,0,0,0.6); margin-bottom: 6px; }
+.lu-stats-row { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.lu-stat { position: relative; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 9px 6px 8px; border-radius: 14px; cursor: pointer;
+  border: 3px solid #1a1430; color: #fff; font-family: "Trebuchet MS", sans-serif;
+  background: linear-gradient(180deg, var(--c1, #4ad37a) 0%, var(--c2, #23864a) 100%);
+  box-shadow: inset 0 3px 0 rgba(255,255,255,0.35), inset 0 -4px 0 rgba(0,0,0,0.25), 0 4px 0 rgba(0,0,0,0.45); transition: transform .08s; }
+.lu-stat:hover, .lu-stat:focus-visible { transform: translateY(-2px) scale(1.03); outline: none; box-shadow: inset 0 3px 0 rgba(255,255,255,0.45), 0 0 0 3px #ffe070, 0 6px 0 rgba(0,0,0,0.45); }
+.lu-stat:active { transform: translateY(1px); }
+.lu-stat b { font-size: 17px; letter-spacing: 0.06em; text-shadow: 0 2px 0 rgba(0,0,0,0.5); }
+.lu-stat span { font-size: 14px; font-weight: 700; color: #fff6c8; text-shadow: 0 1px 0 rgba(0,0,0,0.6); }
+.lu-stat small { font-size: 10.5px; line-height: 1.2; opacity: 0.92; text-align: center; text-shadow: 0 1px 0 rgba(0,0,0,0.5); }
+.lu-stat kbd { position: absolute; top: -9px; left: -7px; min-width: 20px; padding: 1px 5px; border-radius: 8px; background: #1a1430; color: #ffe070; font: 700 12px/16px monospace; border: 2px solid #ffe070; }
+.lu-stat.is-str { --c1: #ff7a5a; --c2: #b8362a; }
+.lu-stat.is-agi { --c1: #6ae0ff; --c2: #2a86c8; }
+.lu-stat.is-vit { --c1: #7ae07a; --c2: #2e8a3e; }
+.lu-stat.is-int { --c1: #c08aff; --c2: #6a3ab8; }
+.lu-stat.is-dex { --c1: #ffd25a; --c2: #c88a1a; }
+.lu-stat.is-luk { --c1: #ff8ad8; --c2: #b83a8a; }
+.lu-stat.is-horde { --c1: #e8c88a; --c2: #8a6a3a; }
+@media (max-width: 640px) { .lu-stats-row { grid-template-columns: repeat(2, minmax(0, 1fr)); } .lu-stat small { display: none; } }
+/* Dec 4: stat pick tiers: +2 Good, +3 Rare, +4 Jackpot */
+.lu-stat b i { font-style: normal; color: #fff6c8; }
+.lu-tier { position: absolute; top: -10px; right: -6px; padding: 1px 7px; border-radius: 8px; font: 800 10px/15px "Trebuchet MS", sans-serif; letter-spacing: 0.08em; text-transform: uppercase; font-style: normal; border: 2px solid #1a1430; }
+.lu-stat.is-tier2 .lu-tier { background: #8af07a; color: #10301a; }
+.lu-stat.is-tier3 { box-shadow: inset 0 3px 0 rgba(255,255,255,0.35), 0 0 0 3px #c88aff, 0 0 16px rgba(200,138,255,0.7), 0 4px 0 rgba(0,0,0,0.45); }
+.lu-stat.is-tier3 .lu-tier { background: #c88aff; color: #200a3a; }
+.lu-stat.is-tier4 { box-shadow: inset 0 3px 0 rgba(255,255,255,0.4), 0 0 0 3px #ffe070, 0 0 22px rgba(255,224,112,0.9), 0 4px 0 rgba(0,0,0,0.45); animation: lu-jackpot 0.9s ease-in-out infinite alternate; }
+.lu-stat.is-tier4 .lu-tier { background: linear-gradient(90deg, #ffe070, #ff9af0, #8ae0ff); color: #2a1a00; }
+@keyframes lu-jackpot { from { filter: brightness(1); } to { filter: brightness(1.25) saturate(1.2); } }
+@media (prefers-reduced-motion: reduce) { .lu-stat.is-tier4 { animation: none; } }
+/* Dec 4: a Mastered move on the move bar: gold frame that glints */
+.mb-slot.is-master { box-shadow: 0 0 0 2px #ffe070, 0 0 10px rgba(255,224,112,0.75); }
+.mb-slot.is-master em { color: #ffe070; }
+
+/* Dec 4 (Isaac: the phone should play "just by directing yourself around and then picking the skills"): with touch
+ * controls, moves fire and the warp goes off by themselves, so the move bar and the soaking hint are left off the screen */
+body.touch-ui #move-bar, body.touch-ui #soak-chip, body.touch-ui #bag-row { display: none !important; }   /* it eats by itself too */
