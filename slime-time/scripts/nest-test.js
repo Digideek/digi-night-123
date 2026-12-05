@@ -26,7 +26,7 @@ const p = sim.players[0];
 Object.assign(p, { form: "plub", level: 3, hp: 100, maxHp: 100, x: 0, y: 0, mx: 0, my: 0, faint: 0, downed: false, hasKeeper: true, kind: "human", hatchLeft: 0 });
 sim.enemies.length = 0;
 for (let i = 0; i < 30 * 30; i++) { sim.time += 1 / 30; W.setTime(sim.time); sim._updateSpawns(1 / 30); }
-const wild = sim.enemies.filter(e => !e.rival && !e.plague && !e.lord && !e.war && !e.emperor);
+const wild = sim.enemies.filter(e => !e.plague && !e.lord && !e.war && !e.emperor);
 ok(wild.length > 0 && wild.every(e => e.nest), "half a minute in, every wild slime on the map belongs to a nest (" + wild.length + ")");
 const nk = wild[0].nest, st = sim.nests[nk];
 ok(wild.filter(e => e.nest === nk).every(e => Math.hypot(e.x - st.x, e.y - st.y) < 260), "a herd stands round its own nest");

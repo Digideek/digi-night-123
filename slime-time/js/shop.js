@@ -43,27 +43,29 @@
     /* Field Old Glop height as a fraction of the 56px keeper. */
     merchantHeightRatio: 5 / 6,
     priceGrowth: 1.5,
-    /* 17z33: Old Glop's stall, reworked. Always on the shelf: one food (at most perVisit a visit, so food
-     * stays hard-won) and Sprint Boots. The rest is his stock for this visit: a few picks from POOL,
+    /* 17z33: Old Glop's stall, reworked. Always on the shelf: Sprint Boots. The rest is his stock for this visit: a few picks from POOL,
      * different every time (shopStock), each one to a visit. Fixed prices; only the boots climb. */
     categories: [
       { id: "all", name: "All" }
     ],
-    always: ["meat1", "sprintBoots"],
+    always: ["sprintBoots"],   /* Dec 4: no food any more (feeding is gone) */
     stockCount: 4,
     pool: [
-      { pick: "ticket", w: 3 }, { pick: "seeds", w: 3 }, { pick: "gateKey", w: 2 }, { pick: "lure", w: 2 },
-      { pick: "map", w: 2 }, { pick: "shellstone", w: 1 }, { pick: "eraser", w: 1 }, { pick: "sigil", w: 0.5 }
+      { pick: "lure", w: 2 }, { pick: "map", w: 2 }, { pick: "shellstone", w: 1 }, { pick: "sigil", w: 0.5 }
     ],
+    /* Dec 3 (Isaac): for your home (data.js HOME.up, home-sim.js _homeUp). On the shelf whenever you have a home;
+     * each one dearer every time you buy it (priceGrowth). The level is your home's, shared with your side. */
+    home: ["homeWall", "homeTurret", "homeGuard", "homeHeart", "homeLand"],
     catalog: [
-      { id: "meat1", name: "Meat", desc: "One cut of meat for the ranch bag. Old Glop only has three a visit.", base: 20, fixed: true, perVisit: 3, kind: "food", food: "meat", count: 1, icon: "meatPack", category: "food" },
-      { id: "sprintBoots", name: "Sprint Boots", desc: "Your own run speed: +6% a level, up to level 5 (+30%). Your partner always keeps a step ahead of you. Lasts the run.", base: 30, kind: "upgrade", max: 5, icon: "sprintBoots", category: "battle" },
-      { id: "ticket", name: "Training Ticket", desc: "A fresh training session at the ranch, without beating 10 more wild slimes for it.", base: 45, fixed: true, perVisit: 1, kind: "instant", icon: "ticket", category: "farm", pickOf: "ticket" },
-      { id: "gateKey", name: "Gate Key", desc: "Opens a ranch gate right where you stand, once. Use it from the bag (I) out in the world.", base: 40, fixed: true, perVisit: 1, kind: "consumable", use: "world", icon: "gateKey", category: "farm", pickOf: "gateKey" },
+      { id: "sprintBoots", name: "Sprint Boots", desc: "Your own run speed: +6% a level, up to level 5 (+30%). Lasts the run.", base: 30, kind: "upgrade", max: 5, icon: "sprintBoots", category: "battle" },
       { id: "lure", name: "Lure", desc: "Use it from the bag (I): a pack of the kind you've beaten most comes running.", base: 55, fixed: true, perVisit: 1, kind: "consumable", use: "world", icon: "lure", category: "battle", pickOf: "lure" },
       { id: "map", name: "Treasure Map", desc: "Use it from the bag (I): the three nearest unbroken gloom pylons show on your minimap for two minutes.", base: 35, fixed: true, perVisit: 1, kind: "consumable", use: "world", icon: "map", category: "battle", pickOf: "map" },
-      { id: "eraser", name: "Care Reset", desc: "Clears one care mistake from this run. Use it from the bag at the ranch.", base: 40, fixed: true, perVisit: 1, kind: "consumable", use: "farm", icon: "eraser", category: "care", pickOf: "eraser" },
       { id: "warStandard", name: "War Standard", desc: "Your side's standard. Raise it from the bag (I) out in the world and two of your side's slimes come to fight beside you for 90 seconds. For Soldiers and above.", base: 70, fixed: true, perVisit: 1, kind: "consumable", use: "world", icon: "warStandard", category: "battle", side: true },
+      { id: "homeWall", name: "Goo Wall", desc: "Thick goo round your home: raiders there do 12% less damage a level.", base: 35, kind: "home", up: "wall", icon: "homeWall", category: "home" },
+      { id: "homeTurret", name: "Goo Turret", desc: "A turret at your home that shoots raiders and wild slimes nearby. One more a level.", base: 60, kind: "home", up: "turret", icon: "homeTurret", category: "home" },
+      { id: "homeGuard", name: "Home Guard", desc: "One more of your side's slimes guards your home, and every guard gets tougher.", base: 45, kind: "home", up: "guard", icon: "homeGuard", category: "home" },
+      { id: "homeHeart", name: "Sturdy Home", desc: "Your home gets 25% more health and mends faster.", base: 40, kind: "home", up: "heart", icon: "homeHeart", category: "home" },
+      { id: "homeLand", name: "Biome Sprout", desc: "Your land spreads: a few neighbouring cells round home turn to your side.", base: 70, kind: "home", up: "land", icon: "homeLand", category: "home" },
       { id: "sigil", name: "Sigil of Ember", desc: "Enables a surge morph even without a boss.", base: 160, fixed: true, perVisit: 1, kind: "key", item: "sigil", icon: "sigil", category: "evo", pickOf: "sigil" }
     ]
   };
@@ -113,10 +115,7 @@
   /* 17z33: seed packets (pick the vegetable you want) and the Shell Stones (each opens one warden
    * morph; the tree's generic "Shell Stone" condition is narrowed to the right one by
    * applyShellstones) join the catalogue */
-  var SEED_LIST = ["carrot", "cucumber", "tomato", "corn", "cabbage", "potato"];
-  SEED_LIST.forEach(function (c) {
-    D.SHOP.catalog.push({ id: "seeds_" + c, name: c.charAt(0).toUpperCase() + c.slice(1) + " Seeds", desc: "Two " + c + " seeds to plant at the ranch. " + (c === "carrot" ? "Carrots: partner speed." : c === "cucumber" ? "Cucumbers: attack rate." : c === "tomato" ? "Tomatoes: damage." : c === "corn" ? "Corn: pickup range." : c === "cabbage" ? "Cabbage: defence." : "Potatoes: max health."), base: 25, fixed: true, perVisit: 1, kind: "seed", seed: "seed_" + c, count: 2, icon: "seed_" + c, category: "farm", pickOf: "seeds" });
-  });
+  /* Dec 3: the vegetable seeds were for the ranch garden, gone with the ranch */
   var SHELLSTONES = {
     ss_ember:   { name: "Shell Stone of Ember", to: ["morbard"], from: "Morb" },
     ss_gold:  { name: "Shell Stone of Gold", to: ["morbeld"], from: "Morb or Gold Blimor" },
@@ -141,10 +140,9 @@
   if (typeof EVO_TREE !== "undefined") applyShellstones(EVO_TREE);
   if (D.EVO_TREE) applyShellstones(D.EVO_TREE);
 
-  /* which visit this is: a ranch visit, or one of Old Glop's rounds out in the world */
+  /* which visit this is: one of Old Glop's rounds out in the world */
   function shopKey(sim) {
     if (!sim) return "none";
-    if (sim.farm && sim.farm.active) return "f" + Math.round((sim.farm.since || 0) * 10);
     if (sim.merchant) return "m" + Math.round((sim.merchant.visit || 0) * 10);
     return "none";
   }

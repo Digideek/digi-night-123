@@ -6,64 +6,124 @@
   "use strict";
 
   var CARE = {
+    /* Dec 4 (Isaac): feeding ("Take the feeding mechanic out entirely") and happiness ("take the happiness out of
+     * the game") are both gone. The belly (fullness) is always full and nothing reads it any more. */
     fullnessMax: 100,
-    happinessMax: 100,
-    startFullness: 72,
-    startHappiness: 62,
-    fullnessDecayPerSec: 0.2,  /* 17z33: was 0.55 (1.05 before that): feeding is at the ranch now, so a full belly lasts about eight minutes */
-    lowFullnessThreshold: 22,
-    lowFullnessHappinessDecay: 1.4,
-    starveHappinessDecayPerSec: 3.2,
-    starveHpPerSec: 2.0,
-    feedFullness: 30,
-    feedHappiness: 10,
-    /* 17z33 (Isaac: "food needs to be at least 50% more rare, it's too readily available"): half as often from
-     * everything (was 0.22 / 0.6 / 1: a boss no longer always drops food). Old Glop's 3 meat a visit is unchanged. */
-    meatDropChance: 0.11,
-    eliteMeatDropChance: 0.3,
-    bossMeatDropChance: 0.5,
-    toyDropChance: 0.045,
-    worldFoodEvery: 7.5,
-    toyHappiness: 20,
+    startFullness: 100,
+    fullnessDecayPerSec: 0,
     killStreakWindow: 2.6,
     killStreakEvery: 5,
-    killStreakHappiness: 5,
-    heavyHitRatio: 0.16,
-    heavyHitHappinessLoss: 4,      /* 17z33: was 8 and 1.2 a hit: every scratch drained it, so only food ever raised it */
-    hitHappinessLoss: 0.35,
-    /* 17z33: hunger and happiness, each its own thing.
-     * Hunger is a need: under hungryAt a food bubble shows over the partner; at starveAt or below it's
-     * starving: slower (starveSpeed), weaker (starveDamage), and unhappy (starveJoyPerSec).
-     * Happiness is how you treat it: fights won together (kill streaks), bosses (bossJoy), level ups
-     * (levelJoy), its favourite food (favJoy), a rest somewhere quiet (restJoyPerSec, up to restJoyCap,
-     * no wild slimes within restQuiet px); it drops when it starves, faints (faintJoy), is hit hard.
-     * A full partner (fullRefuse) won't eat more. */
-    hungryAt: 35, starveAt: 10, starveSpeed: 0.8, starveDamage: 0.85, starveJoyPerSec: 0.8,
-    /* 17z33 (Isaac): hunger and misery never hurt or kill; they wear the partner down a little at a time
-     * instead, and bottom out. Hunger starts below hungryAt and is at its worst at an empty belly (hungerFloor);
-     * misery starts below miseryAt happiness and is at its worst at 0 (miseryFloor). See carePenalty(). */
-    hungerFloor: { speed: 0.8, damage: 0.85, rate: 0.92 },
-    miseryAt: 40, miseryFloor: { speed: 0.9, damage: 0.9, rate: 0.88 },
-    restJoyPerSec: 0.9, restJoyCap: 85, restQuiet: 320, restAfter: 2.5,
-    bossJoy: 8, levelJoy: 3, faintJoy: -12, favJoy: 12, fullRefuse: 96,
-    /* 17z33: a meal fills a set share of the belly: its favourite a third, ordinary food a quarter, food it
-     * dislikes a sixth (and makes it a bit grumpy). You carry at most bagMax pieces of food. */
-    fill: { fav: 33, normal: 25, dislike: 17 }, dislikeJoy: -3, bagMax: 10,
+    restQuiet: 320, restAfter: 2.5,
     desperationHpRatio: 0.25,
     desperationDamageOut: 1.55,
     desperationSpeed: 1.28,
     desperationFireRate: 1.4,
-    desperationDamageIn: 1.45,
-    desperationHappinessDrain: 5.5
+    desperationDamageIn: 1.45
   };
 
 
   /* Dec 1 (Isaac: "no more hologram... we're going to be the main slime"). You ARE the slime: your stick
    * moves it directly, and there is no projection walking about with a slime trailing after it.
    * Under the bonnet the "keeper" is still the thing your input moves (its position, its Base level and
-   * status points, the camera): the slime is simply pinned to it and it is never drawn (sprites.js
-   * drawKeeper, mission-sim.js _movePartner / _moveKeeper). CPU partners and the rival's slime are as before. */
+   * status points, the camera): the slime is simply pinned to it. (Dec 2: the hologram's pictures and the code
+   * that drew it are deleted, so turning this off would bring back the old follow rules with nothing to see.) (sprites.js
+   * drawKeeper, mission-sim.js _movePartner / _moveKeeper). CPU partners are as before. */
   var DIRECT = { on: true };
+
+  /* Dec 2 (Isaac): how YOUR slime gets over open water, by its element. It happens by itself as you steer at the water.
+   *   water      it swims: open water is no wall to it.
+   *   ice        the water freezes just where it walks: a patch `r` px round the spot ahead of it, for `sec` seconds.
+   *   wind       it leaps: pushed against water, it springs to the nearest shore in that direction, up to `max` px
+   *              away, at `speed` px a second, `height` px high at the top; `cd` seconds before the next.
+   * Every other element goes round, or uses a ford. Lava and the deep rivers of a few biomes stop everyone but a leaper.
+   * mission-sim.js _moveKeeper / _waterWay. */
+  /* Dec 2 (Isaac): "the eggs didn't really make sense anymore... we pick clear, a white or see-through one, until
+   * we pick our first element... wait till level five before you choose." Every run (but Versus and Duel, which
+   * start grown) begins as the same Clear Slime: no element, the plain move only. At `level` it is asked which
+   * element to take and becomes a young slime (a Knight) of it. The pools are worked out in egg-lines.js
+   * (D.CLEAR.pool): each egg line's Knight, under the Knight's own element. */
+  var CLEAR = { on: true, form: "clear", egg: "eggform_clear", line: "clear", level: 5, notModes: { versus: 1, duel: 1 },
+                /* Dec 4 (Isaac: "you kill X amount of slimes of that kind... it'll give you a chance whether you want to be
+                 * fire... you might have to go search out the specific slime you want to become"): a Clear Slime soaks up
+                 * the element of every slime it knocks out (a branch's counts for its base: ice for water, magma for fire...).
+                 * `need` of one element and it may become it (asked; "not now" keeps it earned, Z brings the choice back).
+                 * No choice by `fallback` level and it is offered what it soaked most of (or any, if nothing). */
+                soak: { need: 20, fallback: 10 },
+                bonusPoints: 3,     /* status points a Clear Slime gets when it takes its element: its reward for the slower start (an element egg skips those levels) */
+                order: ["fire", "water", "earth", "wind", "light"],         /* Dec 2: only the five base elements at level 5; the other five come at the split (BRANCH) */
+                names: { fire: "Fire", water: "Water", ice: "Ice", wind: "Wind", earth: "Earth", lightning: "Lightning", light: "Light", dark: "Dark", poison: "Poison", magma: "Magma" } };
+  /* Dec 2 (Isaac: "a clear slime could branch... the water one can be water or ice, the nature one nature or poison";
+   * "you pick water... then your next branch is you can either double down on water and make it stronger, or
+   * become ice instead"; fire's other side is Magma). The split comes at the morph into a Baron, the first one after
+   * the element is picked. Staying ("doubling down") gives `devoted`; turning means morphing into a Baron of the
+   * other element. Magma is new: fire's moves, on Molten versions of fire's grown slimes (js/branches.js). */
+  var BRANCH = { on: true, at: 3, pairs: { fire: "magma", water: "ice", earth: "poison", wind: "lightning", light: "dark" },
+                 devoted: { damage: 1.12, hp: 1.12 } };
+  /* Dec 2 (Isaac: "really lean on the different stats... fire is faster, magma is slower but its moves hit harder,
+   * maybe a different kind of splash"): what each element does to YOUR slime, for the whole run, on top of
+   * everything else. hp, speed, damage: multipliers. cd: time between moves (below 1 is faster). magnet: pickup
+   * reach. area: how wide bursts, blasts and pools spread. Wild slimes are not changed by this. */
+  var ELEMENT_STATS = {
+    fire:      { speed: 1.15, cd: 0.88, hp: 0.9,  says: "fast, quick to fire, a little fragile" },
+    magma:     { speed: 0.8,  damage: 1.35, hp: 1.25, cd: 1.15, area: 1.45, says: "slow and tough, hits hard, wide blasts" },
+    water:     { hp: 1.12, magnet: 1.3, says: "steady, pulls pickups from farther" },
+    ice:       { damage: 1.15, speed: 0.95, area: 1.12, says: "hits harder, a little slower" },
+    earth:     { hp: 1.3, speed: 0.9, damage: 1.05, says: "very tough, slower" },
+    poison:    { cd: 0.85, hp: 1.05, damage: 0.95, says: "fires faster, wears foes down" },
+    wind:      { speed: 1.22, hp: 0.85, magnet: 1.3, says: "the fastest, light on health" },
+    lightning: { damage: 1.2, cd: 0.9, hp: 0.85, says: "hard and fast hits, fragile" },
+    light:     { hp: 1.1, cd: 0.92, magnet: 1.1, says: "sturdy and quick to fire" },
+    dark:      { damage: 1.28, hp: 0.9, speed: 1.05, says: "the hardest hits, low health" },
+    /* Dec 3 (Isaac: "the sour's got stronger attacks, and maybe it can even take more hits, and the sweet can't, but it
+     * can bolster its little guys"): a Gummy's side, once its first fork is picked (gummy-moves.js). Sour is the
+     * fighter, Sweet the support. Still inside what the free elements get (magma hits 1.35, earth has 1.3 health). */
+    gold:       { hp: 1.0, says: "luck and riches: Midas gilds enemies to a crawl, Jackpot gambles every hit" },
+    gummy:      { hp: 1.0, says: "the crowd slime: leads the biggest horde; Sweet looks after it, Sour fights" },
+    gummySour:  { damage: 1.15, taken: 0.85, says: "the fighter: hits harder and takes hits better" },
+    gummySweet: { damage: 0.9, taken: 1.1, says: "the support: softer, heals and powers up its horde and friends" },
+    metal:     { hp: 1.3, speed: 0.85, says: "the toughest, slow; its moves hit hard but fire slowly" }      /* Dec 3: bought, so no better than the free ones (earth is hp 1.3, speed 0.9) */
+  };
+  /* Dec 2 (Isaac: "make them actually a little bit different, but still make it randomized when you pick the fire
+   * egg"): where an element has several slime lines, they share one egg (the picker shows one Fire Egg, not three),
+   * the egg hatches one of them at random, and each line leans a different way. Multipliers on the slime's own
+   * health, run speed, damage and pickup reach, for the whole run. Handed out in order (egg-lines.js), so the
+   * three fire lines are Tough, Quick and Fierce; Earth, with six, gets all of them. One-line elements get none. */
+  var FLAVORS = {
+    order: ["tough", "quick", "fierce", "keen", "hardy", "nimble"],
+    tough:  { name: "Tough",  hp: 1.15, speed: 0.95, says: "more health, a little slower" },
+    quick:  { name: "Quick",  speed: 1.12, hp: 0.92, says: "faster, a little less health" },
+    fierce: { name: "Fierce", damage: 1.12, hp: 0.92, says: "hits harder, a little less health" },
+    keen:   { name: "Keen",   magnet: 1.4, speed: 1.03, says: "pulls in pickups from farther away" },
+    hardy:  { name: "Hardy",  hp: 1.08, damage: 1.05, speed: 0.95, says: "a bit tougher and stronger, a bit slower" },
+    nimble: { name: "Nimble", speed: 1.06, damage: 1.06, hp: 0.94, says: "a bit faster and stronger, a bit less health" }
+  };
+  /* Dec 2 (Isaac: "make the wild slimes use the move fans"): js/net/wild-moves-sim.js.
+   *   chance   share of wild slimes that carry a move, by stage (Seedling I, Seedling II, Knight, Baron, Lord, Emperor)
+   *   first    seconds before the first use once it is after you; cd: seconds between uses after that
+   *   reach    how far off it will fire a shot (minReach: not when it is already on top of you, biting)
+   *   dmgMul   a move's damage as a share of its bite; bigMul: rings and drops (you see them coming) hit harder
+   *   speed, shotR  how fast a shot flies, and how big it is
+   *   ring, drop    how wide, and how long the warning before it lands
+   *   perSec   moves a second across the whole world, at most */
+  var WILD_MOVES = { on: true, chance: [0.3, 0.45, 0.6, 0.75, 0.9, 1], first: [1.2, 3.0], cd: [3.5, 6.0],
+                     reach: 230, minReach: 24, dmgMul: 0.8, bigMul: 1.35, speed: 210, shotR: 8,
+                     ring: { r: 64, warn: 0.75 }, drop: { r: 40, warn: 0.85 }, perSec: 5 };
+  /* Dec 2 (Isaac: "make it fair so the air ones, the water ones, and the ice ones can cross, but the other ones
+   * can't... if the ice one crosses and creates an ice bridge, then the ones that couldn't cross otherwise can...
+   * fire and magma guys can cross lava"). horde: how a follower crosses, by its element (its body no longer
+   * matters): 1 over water, 3 over lava; none = only on land and ice. iceAhead: an ice follower near water freezes
+   * the water round it and this far ahead of it (toward you) every half second, for WATER_WAYS.ice.sec: a bridge
+   * anyone can use. lavaProof: elements that walk on lava (you, your followers and wild slimes of them) and are not
+   * scorched by it. */
+  var CROSSING = { horde: { water: 1, wind: 1, ice: 1, fire: 3, magma: 3 }, iceAhead: 30, iceR: 52, lavaProof: { fire: 1, magma: 1 },
+    /* Dec 2 (Isaac): a fire or magma slime that steps on an ice bridge melts it (melt: how far round it) and falls in:
+     * it loses `dunk` of its health (never the last point), is held for `held` s soaking wet, and climbs out on the
+     * nearest bank. Frozen lakes and winter ice do not melt like that. */
+    melt: 44, dunk: 0.08, held: 0.6 };
+  var WATER_WAYS = {
+    ice: { r: 34, sec: 14, ahead: 22 },
+    wind: { max: 460, speed: 560, height: 54, cd: 0.5, step: 12 }
+  };
 
   var KEEPER = {
     maxHp: 84,
@@ -77,43 +137,6 @@
     carryMax: 3
   };
 
-  /* Pickup food. Enemies drop these in battle; they go to the bag and are fed at the ranch. */
-  var FOOD = {
-    /* 17z33: food fills first; only sweets (berries) are mostly about happiness. Its favourite (favouriteFood) adds CARE.favJoy */
-    meat:  { id: "meat",  name: "Meat",  group: "meat",  fullness: 32, happiness: 2, color: "#e85a4a", dropWeight: 1.0, desc: "Filling. Feed it at the ranch" },
-    fish:  { id: "fish",  name: "Fish",  group: "meat",  fullness: 24, happiness: 5, color: "#4ec8e0", dropWeight: 0.7, desc: "Fills it up a fair bit. Feed it at the ranch" },
-    berry: { id: "berry", name: "Berry", group: "fruit", fullness: 8, happiness: 16, color: "#e060b0", dropWeight: 0.55, desc: "A sweet treat: more happiness than filling. Feed it at the ranch" },
-    /* Garden vegetables: grown at the Slime Ranch, never dropped. 17z33: no healing any more; each one is the
-     * only way to get its own lasting boost for the run (vegBoosts): `per` a meal, counted up to VEG_MAX meals
-     * of that vegetable. The slow crops give more. */
-    carrot:   { id: "carrot",   name: "Carrot",   group: "veg", fullness: 16, happiness: 4, color: "#f08a28", veg: true, stat: "speed",  per: 0.015, desc: "+1.5% partner speed for the run" },
-    cucumber: { id: "cucumber", name: "Cucumber", group: "veg", fullness: 14, happiness: 5, color: "#5cb848", veg: true, stat: "rate",   per: 0.015, desc: "+1.5% attack rate for the run" },
-    tomato:   { id: "tomato",   name: "Tomato",   group: "veg", fullness: 16, happiness: 6, color: "#e83a30", veg: true, stat: "damage", per: 0.02,  desc: "+2% damage for the run" },
-    corn:     { id: "corn",     name: "Corn",     group: "veg", fullness: 22, happiness: 4, color: "#f4d040", veg: true, stat: "magnet", per: 0.04,  desc: "+4% pickup range for the run" },
-    cabbage:  { id: "cabbage",  name: "Cabbage",  group: "veg", fullness: 24, happiness: 3, color: "#9ad860", veg: true, stat: "guard",  per: 0.025, desc: "+2.5% defence (takes less damage) for the run" },
-    potato:   { id: "potato",   name: "Potato",   group: "veg", fullness: 30, happiness: 2, color: "#c8a060", veg: true, stat: "hp",     per: 0.03,  desc: "+3% max health for the run" },
-    /* Rare foods (17z33): only pylon chests hold them (TERRAIN.spire.chests). They don't count toward the
-     * bag's food limit, are fed at the ranch like any meal, and each does something special
-     * (net/progression.js _rareEat). Taste doesn't matter to them. */
-    sweet_nut:     { id: "sweet_nut",     name: "Sweet Nut",     group: "rare", rare: true, fullness: 10, happiness: 30, color: "#ffcf5a", desc: "A big happiness boost" },
-    protein_steak: { id: "protein_steak", name: "Protein Steak", group: "rare", rare: true, fullness: 25, happiness: 4, color: "#ff6a5a", desc: "Its next training session counts double", trainMul: 2 },
-    golden_meat:   { id: "golden_meat",   name: "Golden Meat",   group: "rare", rare: true, fullness: 100, happiness: 12, color: "#ffd84a", desc: "Fills it right up, and it loves it whatever its taste", fav: true },
-    goo_seed:     { id: "goo_seed",     name: "Goo Seed",     group: "rare", rare: true, fullness: 8, happiness: 4, color: "#3ad8a8", desc: "A lasting boost to one random training stat", statUp: 14 },
-    evo_fruit:     { id: "evo_fruit",     name: "Evo Fruit",     group: "rare", rare: true, fullness: 12, happiness: 6, color: "#c080ff", desc: "Its next morph may take a rare route", evoChance: 0.6 },
-    moldy_meat:    { id: "moldy_meat",    name: "Moldy Meat",    group: "rare", rare: true, fullness: 15, happiness: -10, color: "#9ab060", desc: "3 care mistakes: a shortcut toward dark forms", mistakes: 3 }
-  };
-
-  /* the garden's lasting boosts (17z33): from how many of each vegetable it has eaten this run */
-  var VEG_MAX = 10;
-  function vegBoosts(counts) {
-    var out = { speed: 0, rate: 0, damage: 0, magnet: 0, guard: 0, hp: 0, key: "" }, k, d, n;
-    for (k in FOOD) {
-      d = FOOD[k]; if (!d.veg || !d.stat) continue;
-      n = Math.min(VEG_MAX, (counts && counts[k]) || 0);
-      if (n) { out[d.stat] += d.per * n; out.key += k.charAt(0) + n; }
-    }
-    return out;
-  }
   /* 17z33: the three speeds. The partner's run speed: + trackPer for each point of the track's Agility
    * training, up to trackMax. The keeper's: Sprint Boots from Old Glop's stall, + per a level, max levels. */
   var SPEEDS = { trackPer: 0.002, trackMax: 0.15, boots: { per: 0.06, max: 5 } };   /* 17z33: track was +0.5% a point up to +60%; now slow and small */
@@ -121,117 +144,9 @@
    *   the punching bag (Offense):     physical moves hit harder
    *   the chalkboard (Intelligence):  special moves hit harder
    *   the running track (Agility):    the partner runs faster (SPEEDS above)
-   *   playing (Bond):                 a little more max health, a little luck (crits), and happiness drops slower
+   *   playing (Bond):                 a little more max health, and a little luck (crits)
    * Training starts from nothing each run, so these build up over a long run, never all at once. */
-  var TRAIN_FX = { phys: [0.002, 0.15], spec: [0.002, 0.15], bondHp: [0.0015, 0.10], bondCrit: [0.04, 3], bondCare: [0.003, 0.25] };
-  var RARE_FOODS = Object.keys(FOOD).filter(function (k) { return FOOD[k].rare; });   /* pylon chest foods, in FOOD order */
-  /* each slime's favourite food (17z33): meat, fish, berries or anything from the garden. It goes with
-   * the form, so tastes can change when it morphs. */
-  var FAV_KINDS = ["meat", "fish", "berry", "veg"];
-  /* Pinned (Dec 1): these were once worked out from the letters of each id. The numbers are kept here so that
-   * renaming an id can never change a hidden rule. An id with no entry falls back to the old sum. */
-  var FAVE_PIN = {"meloom":"veg","melar":"berry","plub":"berry","plub2":"fish","bolbar":"berry","blimoom":"fish","melor":"meat","pumoom":"berry","embar":"fish","phemorus":"meat","melorus":"meat","porbar":"meat","emb":"berry","mubogon":"veg","pumorus":"veg","belar":"berry","bolbor":"veg","bolb":"berry","bolb2":"fish","pluborus":"fish","flumoom":"meat","plubi":"fish","lumorus":"berry","bolbin":"berry","zimin":"berry","pluba":"berry","marboom":"berry","morbi":"meat","volm":"meat","blimi":"berry","whimar":"fish","lumi":"veg","zim":"veg","melin":"meat","whimoom":"fish","bel":"meat","plubin":"veg","morbin":"berry","brimar":"berry","mubar":"veg","mubar2":"veg","muborus":"berry","pumomar":"berry","eggform_meloom":"berry","eggform_melar":"veg","eggform_plub":"veg","eggform_plub2":"meat","eggform_bolbar":"veg","eggform_blimoom":"meat","eggform_melor":"veg","eggform_pumoom":"fish","eggform_embar":"berry","eggform_phemorus":"fish","eggform_melorus":"veg","eggform_porbar":"veg","eggform_emb":"veg","eggform_mubogon":"berry","eggform_pumorus":"berry","eggform_belar":"fish","eggform_bolbor":"meat","eggform_bolb":"fish","eggform_bolb2":"berry","eggform_pluborus":"berry","eggform_flumoom":"veg","eggform_plubi":"berry","eggform_lumorus":"fish","eggform_bolbin":"veg","eggform_zimin":"fish","eggform_pluba":"fish","eggform_marboom":"fish","eggform_morbi":"fish","eggform_volm":"veg","eggform_blimi":"veg","eggform_whimar":"meat","eggform_lumi":"berry","eggform_zim":"meat","eggform_melin":"veg","eggform_whimoom":"berry","eggform_bel":"veg","eggform_plubin":"meat","eggform_morbin":"veg","eggform_brimar":"veg","eggform_mubar":"meat","eggform_mubar2":"berry","eggform_muborus":"fish","eggform_pumomar":"veg","eggform_eggform_plub":"meat","eggform_eggform_morbi":"berry","eggform_eggform_blimi":"meat","eggform_eggform_lumi":"fish","eggform_eggform_nimb":"meat","eggform_eggform_pomi":"berry","eggform_eggform_mubi":"meat","eggform_eggform_geli":"veg","eggform_eggform_bolbi":"veg","eggform_eggform_whimi":"fish","eggform_eggform_zimi":"meat","eggform_eggform_brimi":"meat","eggform_eggform_slumi":"veg","eggform_eggform_porbi":"berry","eggform_eggform_meli":"veg","eggform_eggform_lombi":"berry","eggform_eggform_beli":"fish","eggform_eggform_flumi":"veg","eggform_eggform_embi":"berry","eggform_eggform_pumi":"veg","eggform_eggform_marbi":"berry","eggform_eggform_luli":"veg","eggform_bolboom":"meat","eggform_embard":"berry","eggform_geloom":"berry","eggform_muboom":"berry","eggform_gelar":"fish","eggform_mub":"meat","eggform_flumolm":"meat","eggform_flumorus":"veg","eggform_zimar":"veg","eggform_blim":"veg","eggform_halmoom":"berry","eggform_halmoom2":"meat","eggform_morbar":"veg","eggform_morbard":"berry","eggform_flumar":"berry","eggform_gelor":"fish","eggform_nimbar":"veg","eggform_beloom":"veg","eggform_nimb":"fish","eggform_nimb2":"berry","eggform_pomorus":"fish","eggform_zumboom":"veg","eggform_lular":"berry","eggform_porboom":"meat","eggform_nimbor":"berry","eggform_pumor":"fish","eggform_pumor2":"berry","eggform_brim":"fish","eggform_pum":"veg","eggform_pum2":"veg","eggform_pum3":"veg","eggform_pum4":"berry","eggform_pum5":"meat","eggform_pumum":"meat","eggform_mubor":"meat","eggform_bela":"veg","eggform_brimoom":"fish","eggform_pomin":"berry","eggform_muba":"fish","eggform_halmar":"fish","eggform_blimar":"fish","eggform_zima":"berry","eggform_zima2":"fish","eggform_lum":"meat","eggform_plubar":"veg","eggform_pomar":"fish","eggform_blimor":"meat","eggform_brimor":"veg","eggform_pom":"fish","eggform_pom2":"meat","eggform_lulin":"fish","eggform_blima":"meat","eggform_porbard":"fish","eggform_porb":"fish","eggform_blimorus":"fish","eggform_bolborus":"meat","eggform_lumar":"meat","eggform_blimomar":"veg","eggform_bolbolm":"fish","eggform_blimum":"fish","eggform_gelum":"veg","eggform_marborus":"berry","eggform_lumor":"veg","eggform_zimor":"berry","eggform_gelorus":"fish","eggform_gelogon":"fish","eggform_mubolm":"berry","eggform_emboom":"fish","eggform_whimor":"meat","eggform_whimolm":"meat","eggform_oldglop":"berry","eggform_pomi":"fish","eggform_zumbar":"veg","eggform_lumin":"fish","eggform_mubus":"fish","eggform_nimboom":"veg","eggform_marbar":"berry","eggform_halmolm":"fish","eggform_zumbin":"veg","eggform_gell":"fish","eggform_lombar":"meat","eggform_whim":"meat","eggform_plubel":"fish","eggform_mubi":"fish","eggform_bolbum":"berry","eggform_belor":"meat","eggform_shiloom":"veg","eggform_gelolm":"meat","eggform_bolba":"berry","eggform_flumaro":"meat","eggform_flumor":"fish","eggform_geli":"berry","eggform_halmor":"berry","eggform_marbolm":"berry","eggform_marbaro":"meat","eggform_blimolm":"fish","eggform_luma":"meat","eggform_brimorus":"meat","eggform_brimorus2":"berry","eggform_bliman":"fish","eggform_brimum":"meat","eggform_melolm":"fish","eggform_bolbomar":"veg","eggform_morbeld":"meat","eggform_belorus":"meat","eggform_nimbolm":"fish","eggform_zimoom":"meat","eggform_pomoom":"veg","eggform_lulorus":"meat","eggform_zumbolm":"fish","eggform_zimolm":"meat","eggform_whimum":"berry","eggform_plubor":"veg","eggform_nimborus":"veg","eggform_nimborus2":"meat","eggform_pluboom":"berry","eggform_emborus":"veg","eggform_lumoom":"berry","eggform_brimomar":"meat","eggform_gelin":"fish","eggform_blimin":"veg","eggform_nimbum":"berry","eggform_lumum":"veg","eggform_volmoom":"meat","eggform_whimin":"veg","eggform_brimolm":"fish","eggform_bolber":"veg","eggform_belolm":"fish","eggform_shilard":"fish","eggform_volmar":"veg","eggform_pumin":"veg","eggform_bolbi":"meat","eggform_belum":"fish","eggform_zimum":"meat","eggform_bolbaro":"fish","eggform_zimus":"berry","eggform_whimi":"meat","eggform_belin":"veg","eggform_morboom":"veg","eggform_marb":"fish","eggform_lomboom":"berry","eggform_mell":"berry","eggform_melard":"berry","eggform_belan":"meat","eggform_belaro":"meat","eggform_lomborus":"veg","eggform_zimi":"veg","eggform_belomar":"meat","eggform_lombin":"meat","eggform_morbolm":"berry","eggform_lumolm":"meat","eggform_mubum":"meat","eggform_porbin":"meat","eggform_brimi":"fish","eggform_halm":"fish","eggform_plubolm":"berry","eggform_nimbi":"meat","eggform_zumborus":"meat","eggform_slumi":"berry","eggform_porbi":"veg","eggform_meli":"berry","eggform_lombi":"veg","eggform_lumaro":"veg","eggform_luloom":"meat","eggform_flumum":"berry","eggform_marbor":"fish","eggform_beli":"meat","eggform_belus":"berry","eggform_zumbor":"fish","eggform_embomar":"veg","eggform_flumi":"berry","eggform_flumin":"fish","eggform_shilorus":"meat","eggform_puma":"veg","eggform_zimer":"berry","eggform_embolm":"fish","eggform_muban":"berry","eggform_melomar":"berry","eggform_embaro":"berry","eggform_embor":"meat","eggform_pumolm":"berry","eggform_brima":"fish","eggform_porbolm":"veg","eggform_puman":"berry","eggform_pumol":"veg","eggform_lumomar":"meat","eggform_fluman":"berry","eggform_halmomar":"meat","eggform_flum":"fish","eggform_luman":"berry","eggform_gelan":"fish","eggform_bolban":"meat","eggform_zimo":"fish","eggform_marbin":"meat","eggform_blimaro":"fish","eggform_whiman":"berry","eggform_pumaro":"berry","eggform_zumb":"meat","eggform_lull":"fish","eggform_lumol":"berry","eggform_ziman":"veg","eggform_marbum":"fish","eggform_brimin":"veg","eggform_embum":"berry","eggform_pomolm":"berry","eggform_blimol":"berry","eggform_embi":"fish","eggform_mubin":"meat","eggform_nimbin":"veg","eggform_lumel":"veg","eggform_pomor":"fish","eggform_morbor":"veg","eggform_melum":"meat","eggform_embin":"berry","eggform_porborus":"meat","eggform_morb":"berry","eggform_morb2":"veg","eggform_zimorus":"fish","eggform_mubol":"meat","eggform_belel":"meat","eggform_plubomar":"fish","eggform_plubomar2":"berry","eggform_pomaro":"veg","eggform_mubaro":"veg","eggform_nimbaro":"fish","eggform_morbaro":"berry","eggform_plubum":"fish","eggform_gela":"veg","eggform_gela2":"berry","eggform_marban":"fish","eggform_bolbel":"meat","eggform_belol":"fish","eggform_pumi":"berry","eggform_marbi":"veg","eggform_luli":"berry","eggform_flumol":"berry","eggform_fluma":"berry","eggform_zimaro":"berry","bolboom":"veg","embard":"veg","geloom":"veg","muboom":"veg","gelar":"berry","mub":"veg","flumolm":"veg","flumorus":"berry","zimar":"meat","blim":"meat","halmoom":"veg","halmoom2":"veg","morbar":"berry","morbard":"fish","flumar":"veg","gelor":"meat","nimbar":"berry","beloom":"meat","nimb":"berry","nimb2":"fish","pomorus":"meat","zumboom":"berry","lular":"veg","porboom":"veg","nimbor":"fish","pumor":"berry","pumor2":"fish","brim":"berry","pum":"berry","pum2":"berry","pum3":"meat","pum4":"fish","pum5":"fish","pumum":"veg","mubor":"veg","bela":"berry","brimoom":"meat","pomin":"fish","muba":"berry","halmar":"meat","blimar":"berry","zima":"fish","zima2":"berry","lum":"fish","plubar":"meat","pomar":"meat","blimor":"fish","brimor":"meat","pom":"berry","pom2":"fish","lulin":"meat","blima":"veg","porbard":"meat","porb":"berry","blimorus":"berry","bolborus":"veg","lumar":"veg","blimomar":"berry","bolbolm":"berry","blimum":"meat","gelum":"berry","marborus":"veg","lumor":"berry","zimor":"fish","gelorus":"berry","gelogon":"meat","mubolm":"veg","emboom":"berry","whimor":"veg","whimolm":"veg","oldglop":"fish","pomi":"meat","zumbar":"meat","lumin":"berry","mubus":"berry","nimboom":"meat","marbar":"fish","halmolm":"berry","zumbin":"meat","gell":"berry","lombar":"veg","whim":"veg","plubel":"berry","mubi":"berry","bolbum":"fish","belor":"fish","shiloom":"berry","gelolm":"veg","bolba":"fish","flumaro":"veg","flumor":"meat","geli":"fish","halmor":"veg","marbolm":"fish","marbaro":"fish","blimolm":"meat","luma":"veg","brimorus":"veg","brimorus2":"veg","bliman":"berry","brimum":"veg","melolm":"meat","bolbomar":"meat","morbeld":"fish","belorus":"veg","nimbolm":"meat","zimoom":"fish","pomoom":"berry","lulorus":"fish","zumbolm":"berry","zimolm":"veg","whimum":"fish","plubor":"meat","nimborus":"berry","nimborus2":"fish","pluboom":"veg","emborus":"berry","lumoom":"fish","brimomar":"fish","gelin":"berry","blimin":"berry","nimbum":"veg","lumum":"meat","volmoom":"veg","whimin":"meat","brimolm":"berry","bolber":"berry","belolm":"berry","shilard":"meat","volmar":"meat","pumin":"berry","bolbi":"fish","belum":"meat","zimum":"fish","bolbaro":"meat","zimus":"veg","whimi":"veg","belin":"meat","morboom":"berry","marb":"meat","lomboom":"fish","mell":"fish","melard":"veg","belan":"fish","belaro":"veg","lomborus":"berry","zimi":"berry","belomar":"veg","lombin":"veg","morbolm":"fish","lumolm":"fish","mubum":"fish","porbin":"veg","brimi":"berry","halm":"berry","plubolm":"veg","nimbi":"veg","zumborus":"veg","slumi":"fish","porbi":"meat","meli":"fish","lombi":"meat","lumaro":"berry","luloom":"fish","flumum":"fish","marbor":"berry","beli":"veg","belus":"fish","zumbor":"meat","embomar":"meat","flumi":"fish","flumin":"meat","shilorus":"veg","puma":"meat","zimer":"veg","embolm":"meat","muban":"fish","melomar":"veg","embaro":"veg","embor":"fish","pumolm":"fish","brima":"berry","porbolm":"meat","puman":"veg","pumol":"berry","lumomar":"fish","fluman":"veg","halmomar":"fish","flum":"meat","luman":"fish","gelan":"meat","bolban":"fish","zimo":"meat","marbin":"veg","blimaro":"meat","whiman":"fish","pumaro":"veg","zumb":"fish","lull":"meat","lumol":"veg","ziman":"berry","marbum":"berry","brimin":"meat","embum":"veg","pomolm":"veg","blimol":"veg","embi":"meat","mubin":"fish","nimbin":"berry","lumel":"meat","pomor":"berry","morbor":"berry","melum":"fish","embin":"veg","porborus":"fish","morb":"veg","morb2":"berry","zimorus":"berry","mubol":"veg","belel":"veg","plubomar":"meat","plubomar2":"veg","pomaro":"meat","mubaro":"meat","nimbaro":"berry","morbaro":"veg","plubum":"berry","gela":"meat","gela2":"fish","marban":"meat","bolbel":"veg","belol":"meat","pumi":"fish","marbi":"meat","luli":"fish","flumol":"veg","fluma":"fish","zimaro":"fish"};
-  var DIS_PIN = {"meloom":"fish","melar":"meat","plub":"meat","plub2":"veg","bolbar":"meat","blimoom":"veg","melor":"berry","pumoom":"meat","embar":"veg","phemorus":"berry","melorus":"berry","porbar":"berry","emb":"meat","mubogon":"fish","pumorus":"fish","belar":"meat","bolbor":"fish","bolb":"meat","bolb2":"veg","pluborus":"veg","flumoom":"berry","plubi":"veg","lumorus":"meat","bolbin":"meat","zimin":"meat","pluba":"meat","marboom":"meat","morbi":"berry","volm":"berry","blimi":"meat","whimar":"veg","lumi":"fish","zim":"fish","melin":"berry","whimoom":"veg","bel":"berry","plubin":"fish","morbin":"meat","brimar":"meat","mubar":"fish","mubar2":"fish","muborus":"meat","pumomar":"meat","eggform_meloom":"meat","eggform_melar":"fish","eggform_plub":"fish","eggform_plub2":"berry","eggform_bolbar":"fish","eggform_blimoom":"berry","eggform_melor":"fish","eggform_pumoom":"veg","eggform_embar":"meat","eggform_phemorus":"veg","eggform_melorus":"fish","eggform_porbar":"fish","eggform_emb":"fish","eggform_mubogon":"meat","eggform_pumorus":"meat","eggform_belar":"veg","eggform_bolbor":"berry","eggform_bolb":"veg","eggform_bolb2":"meat","eggform_pluborus":"meat","eggform_flumoom":"fish","eggform_plubi":"meat","eggform_lumorus":"veg","eggform_bolbin":"fish","eggform_zimin":"veg","eggform_pluba":"veg","eggform_marboom":"veg","eggform_morbi":"veg","eggform_volm":"fish","eggform_blimi":"fish","eggform_whimar":"berry","eggform_lumi":"meat","eggform_zim":"berry","eggform_melin":"fish","eggform_whimoom":"meat","eggform_bel":"fish","eggform_plubin":"berry","eggform_morbin":"fish","eggform_brimar":"fish","eggform_mubar":"berry","eggform_mubar2":"meat","eggform_muborus":"veg","eggform_pumomar":"fish","eggform_eggform_plub":"berry","eggform_eggform_morbi":"meat","eggform_eggform_blimi":"berry","eggform_eggform_lumi":"veg","eggform_eggform_nimb":"berry","eggform_eggform_pomi":"meat","eggform_eggform_mubi":"berry","eggform_eggform_geli":"fish","eggform_eggform_bolbi":"fish","eggform_eggform_whimi":"veg","eggform_eggform_zimi":"berry","eggform_eggform_brimi":"berry","eggform_eggform_slumi":"fish","eggform_eggform_porbi":"meat","eggform_eggform_meli":"fish","eggform_eggform_lombi":"meat","eggform_eggform_beli":"veg","eggform_eggform_flumi":"fish","eggform_eggform_embi":"meat","eggform_eggform_pumi":"fish","eggform_eggform_marbi":"meat","eggform_eggform_luli":"fish","eggform_bolboom":"berry","eggform_embard":"meat","eggform_geloom":"meat","eggform_muboom":"meat","eggform_gelar":"veg","eggform_mub":"berry","eggform_flumolm":"berry","eggform_flumorus":"fish","eggform_zimar":"fish","eggform_blim":"fish","eggform_halmoom":"meat","eggform_halmoom2":"berry","eggform_morbar":"fish","eggform_morbard":"meat","eggform_flumar":"meat","eggform_gelor":"veg","eggform_nimbar":"fish","eggform_beloom":"fish","eggform_nimb":"veg","eggform_nimb2":"meat","eggform_pomorus":"veg","eggform_zumboom":"fish","eggform_lular":"meat","eggform_porboom":"berry","eggform_nimbor":"meat","eggform_pumor":"veg","eggform_pumor2":"meat","eggform_brim":"veg","eggform_pum":"fish","eggform_pum2":"fish","eggform_pum3":"fish","eggform_pum4":"meat","eggform_pum5":"berry","eggform_pumum":"berry","eggform_mubor":"berry","eggform_bela":"fish","eggform_brimoom":"veg","eggform_pomin":"meat","eggform_muba":"veg","eggform_halmar":"veg","eggform_blimar":"veg","eggform_zima":"meat","eggform_zima2":"veg","eggform_lum":"berry","eggform_plubar":"fish","eggform_pomar":"veg","eggform_blimor":"berry","eggform_brimor":"fish","eggform_pom":"veg","eggform_pom2":"berry","eggform_lulin":"veg","eggform_blima":"berry","eggform_porbard":"veg","eggform_porb":"veg","eggform_blimorus":"veg","eggform_bolborus":"berry","eggform_lumar":"berry","eggform_blimomar":"fish","eggform_bolbolm":"veg","eggform_blimum":"veg","eggform_gelum":"fish","eggform_marborus":"meat","eggform_lumor":"fish","eggform_zimor":"meat","eggform_gelorus":"veg","eggform_gelogon":"veg","eggform_mubolm":"meat","eggform_emboom":"veg","eggform_whimor":"berry","eggform_whimolm":"berry","eggform_oldglop":"meat","eggform_pomi":"veg","eggform_zumbar":"fish","eggform_lumin":"veg","eggform_mubus":"veg","eggform_nimboom":"fish","eggform_marbar":"meat","eggform_halmolm":"veg","eggform_zumbin":"fish","eggform_gell":"veg","eggform_lombar":"berry","eggform_whim":"berry","eggform_plubel":"veg","eggform_mubi":"veg","eggform_bolbum":"meat","eggform_belor":"berry","eggform_shiloom":"fish","eggform_gelolm":"berry","eggform_bolba":"meat","eggform_flumaro":"berry","eggform_flumor":"veg","eggform_geli":"meat","eggform_halmor":"meat","eggform_marbolm":"meat","eggform_marbaro":"berry","eggform_blimolm":"veg","eggform_luma":"berry","eggform_brimorus":"berry","eggform_brimorus2":"meat","eggform_bliman":"veg","eggform_brimum":"berry","eggform_melolm":"veg","eggform_bolbomar":"fish","eggform_morbeld":"berry","eggform_belorus":"berry","eggform_nimbolm":"veg","eggform_zimoom":"berry","eggform_pomoom":"fish","eggform_lulorus":"berry","eggform_zumbolm":"veg","eggform_zimolm":"berry","eggform_whimum":"meat","eggform_plubor":"fish","eggform_nimborus":"fish","eggform_nimborus2":"berry","eggform_pluboom":"meat","eggform_emborus":"fish","eggform_lumoom":"meat","eggform_brimomar":"berry","eggform_gelin":"veg","eggform_blimin":"fish","eggform_nimbum":"meat","eggform_lumum":"fish","eggform_volmoom":"berry","eggform_whimin":"fish","eggform_brimolm":"veg","eggform_bolber":"fish","eggform_belolm":"veg","eggform_shilard":"veg","eggform_volmar":"fish","eggform_pumin":"fish","eggform_bolbi":"berry","eggform_belum":"veg","eggform_zimum":"berry","eggform_bolbaro":"veg","eggform_zimus":"meat","eggform_whimi":"berry","eggform_belin":"fish","eggform_morboom":"fish","eggform_marb":"veg","eggform_lomboom":"meat","eggform_mell":"meat","eggform_melard":"meat","eggform_belan":"berry","eggform_belaro":"berry","eggform_lomborus":"fish","eggform_zimi":"fish","eggform_belomar":"berry","eggform_lombin":"berry","eggform_morbolm":"meat","eggform_lumolm":"berry","eggform_mubum":"berry","eggform_porbin":"berry","eggform_brimi":"veg","eggform_halm":"veg","eggform_plubolm":"meat","eggform_nimbi":"berry","eggform_zumborus":"berry","eggform_slumi":"meat","eggform_porbi":"fish","eggform_meli":"meat","eggform_lombi":"fish","eggform_lumaro":"fish","eggform_luloom":"berry","eggform_flumum":"meat","eggform_marbor":"veg","eggform_beli":"berry","eggform_belus":"meat","eggform_zumbor":"veg","eggform_embomar":"fish","eggform_flumi":"meat","eggform_flumin":"veg","eggform_shilorus":"berry","eggform_puma":"fish","eggform_zimer":"meat","eggform_embolm":"veg","eggform_muban":"meat","eggform_melomar":"meat","eggform_embaro":"meat","eggform_embor":"berry","eggform_pumolm":"meat","eggform_brima":"veg","eggform_porbolm":"fish","eggform_puman":"meat","eggform_pumol":"fish","eggform_lumomar":"berry","eggform_fluman":"meat","eggform_halmomar":"berry","eggform_flum":"veg","eggform_luman":"meat","eggform_gelan":"veg","eggform_bolban":"berry","eggform_zimo":"veg","eggform_marbin":"berry","eggform_blimaro":"veg","eggform_whiman":"meat","eggform_pumaro":"meat","eggform_zumb":"berry","eggform_lull":"veg","eggform_lumol":"meat","eggform_ziman":"fish","eggform_marbum":"veg","eggform_brimin":"fish","eggform_embum":"meat","eggform_pomolm":"meat","eggform_blimol":"meat","eggform_embi":"veg","eggform_mubin":"berry","eggform_nimbin":"fish","eggform_lumel":"fish","eggform_pomor":"veg","eggform_morbor":"fish","eggform_melum":"berry","eggform_embin":"meat","eggform_porborus":"berry","eggform_morb":"meat","eggform_morb2":"fish","eggform_zimorus":"veg","eggform_mubol":"berry","eggform_belel":"berry","eggform_plubomar":"veg","eggform_plubomar2":"meat","eggform_pomaro":"fish","eggform_mubaro":"fish","eggform_nimbaro":"veg","eggform_morbaro":"meat","eggform_plubum":"veg","eggform_gela":"fish","eggform_gela2":"meat","eggform_marban":"veg","eggform_bolbel":"berry","eggform_belol":"veg","eggform_pumi":"meat","eggform_marbi":"fish","eggform_luli":"meat","eggform_flumol":"meat","eggform_fluma":"meat","eggform_zimaro":"meat","bolboom":"fish","embard":"fish","geloom":"fish","muboom":"fish","gelar":"meat","mub":"fish","flumolm":"fish","flumorus":"meat","zimar":"berry","blim":"berry","halmoom":"fish","halmoom2":"fish","morbar":"meat","morbard":"veg","flumar":"fish","gelor":"berry","nimbar":"meat","beloom":"berry","nimb":"meat","nimb2":"veg","pomorus":"berry","zumboom":"meat","lular":"fish","porboom":"fish","nimbor":"veg","pumor":"meat","pumor2":"veg","brim":"meat","pum":"meat","pum2":"meat","pum3":"berry","pum4":"veg","pum5":"veg","pumum":"fish","mubor":"fish","bela":"meat","brimoom":"berry","pomin":"veg","muba":"meat","halmar":"berry","blimar":"meat","zima":"veg","zima2":"meat","lum":"veg","plubar":"berry","pomar":"berry","blimor":"veg","brimor":"berry","pom":"meat","pom2":"veg","lulin":"berry","blima":"fish","porbard":"berry","porb":"meat","blimorus":"meat","bolborus":"fish","lumar":"fish","blimomar":"meat","bolbolm":"meat","blimum":"berry","gelum":"meat","marborus":"fish","lumor":"meat","zimor":"veg","gelorus":"meat","gelogon":"berry","mubolm":"fish","emboom":"meat","whimor":"fish","whimolm":"fish","oldglop":"veg","pomi":"berry","zumbar":"berry","lumin":"meat","mubus":"meat","nimboom":"berry","marbar":"veg","halmolm":"meat","zumbin":"berry","gell":"meat","lombar":"fish","whim":"fish","plubel":"meat","mubi":"meat","bolbum":"veg","belor":"veg","shiloom":"meat","gelolm":"fish","bolba":"veg","flumaro":"fish","flumor":"berry","geli":"veg","halmor":"fish","marbolm":"veg","marbaro":"veg","blimolm":"berry","luma":"fish","brimorus":"fish","brimorus2":"fish","bliman":"meat","brimum":"fish","melolm":"berry","bolbomar":"berry","morbeld":"veg","belorus":"fish","nimbolm":"berry","zimoom":"veg","pomoom":"meat","lulorus":"veg","zumbolm":"meat","zimolm":"fish","whimum":"veg","plubor":"berry","nimborus":"meat","nimborus2":"veg","pluboom":"fish","emborus":"meat","lumoom":"veg","brimomar":"veg","gelin":"meat","blimin":"meat","nimbum":"fish","lumum":"berry","volmoom":"fish","whimin":"berry","brimolm":"meat","bolber":"meat","belolm":"meat","shilard":"berry","volmar":"berry","pumin":"meat","bolbi":"veg","belum":"berry","zimum":"veg","bolbaro":"berry","zimus":"fish","whimi":"fish","belin":"berry","morboom":"meat","marb":"berry","lomboom":"veg","mell":"veg","melard":"fish","belan":"veg","belaro":"fish","lomborus":"meat","zimi":"meat","belomar":"fish","lombin":"fish","morbolm":"veg","lumolm":"veg","mubum":"veg","porbin":"fish","brimi":"meat","halm":"meat","plubolm":"fish","nimbi":"fish","zumborus":"fish","slumi":"veg","porbi":"berry","meli":"veg","lombi":"berry","lumaro":"meat","luloom":"veg","flumum":"veg","marbor":"meat","beli":"fish","belus":"veg","zumbor":"berry","embomar":"berry","flumi":"veg","flumin":"berry","shilorus":"fish","puma":"berry","zimer":"fish","embolm":"berry","muban":"veg","melomar":"fish","embaro":"fish","embor":"veg","pumolm":"veg","brima":"meat","porbolm":"berry","puman":"fish","pumol":"meat","lumomar":"veg","fluman":"fish","halmomar":"veg","flum":"berry","luman":"veg","gelan":"berry","bolban":"veg","zimo":"berry","marbin":"fish","blimaro":"berry","whiman":"veg","pumaro":"fish","zumb":"veg","lull":"berry","lumol":"fish","ziman":"meat","marbum":"meat","brimin":"berry","embum":"fish","pomolm":"fish","blimol":"fish","embi":"berry","mubin":"veg","nimbin":"meat","lumel":"berry","pomor":"meat","morbor":"meat","melum":"veg","embin":"fish","porborus":"veg","morb":"fish","morb2":"meat","zimorus":"meat","mubol":"fish","belel":"fish","plubomar":"berry","plubomar2":"fish","pomaro":"berry","mubaro":"berry","nimbaro":"meat","morbaro":"fish","plubum":"meat","gela":"berry","gela2":"veg","marban":"berry","bolbel":"fish","belol":"berry","pumi":"veg","marbi":"berry","luli":"veg","flumol":"fish","fluma":"veg","zimaro":"veg"};
-  function favouriteFood(form) {
-    var x = 0x811c9dc5, i, t = String(form || "");
-    if (FAVE_PIN[t]) return FAVE_PIN[t];
-    for (i = 0; i < t.length; i++) { x ^= t.charCodeAt(i); x = Math.imul(x, 16777619) >>> 0; }
-    return FAV_KINDS[x % FAV_KINDS.length];
-  }
-  /* ...and a food it dislikes (17z33): never the same as its favourite */
-  function dislikedFood(form) {
-    var x = 0x9e3779b9, i, t = "dis:" + String(form || ""), f = favouriteFood(form), k;
-    if (DIS_PIN[String(form || "")]) return DIS_PIN[String(form || "")];
-    for (i = 0; i < t.length; i++) { x ^= t.charCodeAt(i); x = Math.imul(x, 16777619) >>> 0; }
-    k = FAV_KINDS[x % FAV_KINDS.length];
-    return k === f ? FAV_KINDS[(x + 1) % FAV_KINDS.length] : k;
-  }
-  function isDisliked(form, kind) { var f = dislikedFood(form), d = FOOD[kind]; if (d && d.rare) return false; return !!d && (f === kind || (f === "veg" && !!d.veg)); }
-  function foodFill(form, kind) { var F = CARE.fill || {}; if (FOOD[kind] && FOOD[kind].rare) return FOOD[kind].fullness; return isFavourite(form, kind) ? (F.fav || 33) : (isDisliked(form, kind) ? (F.dislike || 17) : (F.normal || 25)); }
-  function isFavourite(form, kind) { var f = favouriteFood(form), d = FOOD[kind]; if (d && d.rare) return !!d.fav; return !!d && (f === kind || (f === "veg" && !!d.veg)); }
-  /* Crops. growSec is battle time (ranch visits and brawls do not count),
-   * so quick crops are ready by the next visit and slow ones take several.
-   * Seeds drop from enemies by seedWeight; rarer seeds grow slower. */
-  var CROPS = {
-    carrot:   { id: "carrot",   name: "Carrot",   seed: "seed_carrot",   growSec: 150, yield: [2, 3], seedWeight: 1.0 },
-    cucumber: { id: "cucumber", name: "Cucumber", seed: "seed_cucumber", growSec: 240, yield: [2, 3], seedWeight: 0.85 },
-    tomato:   { id: "tomato",   name: "Tomato",   seed: "seed_tomato",   growSec: 330, yield: [2, 4], seedWeight: 0.7 },
-    corn:     { id: "corn",     name: "Corn",     seed: "seed_corn",     growSec: 420, yield: [2, 3], seedWeight: 0.55 },
-    cabbage:  { id: "cabbage",  name: "Cabbage",  seed: "seed_cabbage",  growSec: 540, yield: [1, 2], seedWeight: 0.45 },
-    potato:   { id: "potato",   name: "Potato",   seed: "seed_potato",   growSec: 720, yield: [3, 5], seedWeight: 0.35 }
-  };
-  var SEED_DROP = { chance: 0.06, eliteChance: 0.25, bossChance: 1 };
-  var CROP_ORDER = ["carrot", "cucumber", "tomato", "corn", "cabbage", "potato"];
-  function seedId(crop) { return "seed_" + crop; }
-  function cropOfSeed(id) { return (id && id.indexOf("seed_") === 0) ? id.slice(5) : null; }
-  function isSeed(id) { var c = cropOfSeed(id); return !!(c && CROPS[c]); }
-  function rollSeedKind(r) {
-    var total = 0, i;
-    for (i = 0; i < CROP_ORDER.length; i++) total += CROPS[CROP_ORDER[i]].seedWeight;
-    var t = r * total;
-    for (i = 0; i < CROP_ORDER.length; i++) {
-      t -= CROPS[CROP_ORDER[i]].seedWeight;
-      if (t <= 0) return seedId(CROP_ORDER[i]);
-    }
-    return seedId("carrot");
-  }
-  /* Garden plots in farm-yard coordinates, from FARM_CFG.garden. */
-  function gardenPlots(cfg) {
-    var g = (cfg && cfg.garden) || { x: 470, y: 540, cols: 3, rows: 2, plotW: 96, plotH: 58, gapX: 22, gapY: 20, radius: 46 };
-    var out = [], r, c;
-    for (r = 0; r < g.rows; r++) {
-      for (c = 0; c < g.cols; c++) {
-        var x = g.x + c * (g.plotW + g.gapX), y = g.y + r * (g.plotH + g.gapY);
-        out.push({ i: out.length, x: x, y: y, w: g.plotW, h: g.plotH, cx: x + g.plotW / 2, cy: y + g.plotH / 2, radius: g.radius || 46 });
-      }
-    }
-    return out;
-  }
-  function cropStage(plot, now) {
-    if (!plot || !plot.crop) return -1;
-    var span = Math.max(1, (plot.readyAt || 0) - (plot.plantedAt || 0));
-    var f = ((now || 0) - (plot.plantedAt || 0)) / span;
-    if (f >= 1) return 2;
-    return f < 0.35 ? 0 : 1;
-  }
-
-  /* A diet is balanced when meat/fish and vegetables are both at least
-   * `minShare` of the meals that count (after `minMeals`). */
-  var DIET = { minMeals: 4, minShare: 0.3, joyBonus: 0.5 };
-  function dietOf(counts) {
-    counts = counts || {};
-    var meat = 0, veg = 0, fruit = 0, k, g;
-    for (k in counts) {
-      if (!Object.prototype.hasOwnProperty.call(counts, k) || !FOOD[k] || FOOD[k].rare) continue;
-      g = FOOD[k].group;
-      if (g === "meat") meat += counts[k];
-      else if (g === "veg") veg += counts[k];
-      else fruit += counts[k];
-    }
-    var total = meat + veg + fruit;
-    var mostVeg = null, best = 0, tie = false;
-    for (k in counts) {
-      if (!Object.prototype.hasOwnProperty.call(counts, k) || !FOOD[k] || !FOOD[k].veg) continue;
-      if (counts[k] > best) { best = counts[k]; mostVeg = k; tie = false; }
-      else if (counts[k] === best && best > 0) tie = true;
-    }
-    var balanced = total >= DIET.minMeals && meat / Math.max(1, total) >= DIET.minShare && veg / Math.max(1, total) >= DIET.minShare;
-    return { meat: meat, veg: veg, fruit: fruit, total: total, vegRatio: total ? veg / total : 0, mostVeg: tie ? null : mostVeg, balanced: balanced };
-  }
-
-  /* Battle food drops go straight into the bag (no cap) and can only be
-   * fed to the partner at the Slime Ranch. Picks meat / fish / berry by
-   * FOOD[].dropWeight. `r` is a 0..1 roll. */
-  function rollFoodKind(r) {
-    var ids = ["meat", "fish", "berry"], total = 0, i; /* vegetables are grown, not dropped */
-    for (i = 0; i < ids.length; i++) total += FOOD[ids[i]].dropWeight || 0;
-    var t = r * total;
-    for (i = 0; i < ids.length; i++) {
-      t -= FOOD[ids[i]].dropWeight || 0;
-      if (t <= 0) return ids[i];
-    }
-    return "meat";
-  }
+  var TRAIN_FX = { phys: [0.002, 0.15], spec: [0.002, 0.15], bondHp: [0.0015, 0.10], bondCrit: [0.04, 3] };
 
   /* Lava: nobody can walk on it. A partner right at its edge is scorched
    * (never below 1 HP, so the lava alone cannot end a run). Enemies are not
@@ -308,7 +223,7 @@
       ice:     { label: "attacks 7% sooner", cooldown: 0.93 },
       water:   { label: "heals 0.4% health a second", regen: 0.004 },
       nature:  { label: "+12% max health", maxHp: 1.12 },
-      wind:    { label: "+10% partner speed", budSpeed: 1.10 },
+      wind:    { label: "+10% slime speed", budSpeed: 1.10 },
       machine: { label: "takes 8% less damage", guard: 0.92 },
       beast:   { label: "+6% critical chance", crit: 6 },
       slime:   { label: "+25% pickup range", magnet: 1.25 },
@@ -357,12 +272,11 @@
        * rumbleSec warning, the evil mini boss below (bigSpeed: it hunts you down). Beat all of it for a chest. */
       roll: { small: 0.7, mixed: 0.2, big: 0.1 }, smallCount: [5, 6], mixedCount: [3, 3], mixedLeaders: [1, 2],
       rumbleSec: 1.6, bigSpeed: 1.15, forgetSec: 420,
-      /* each chest: Drops, a chunk of Hatchery data of one random element, and one rare food picked by weight
-       * (loot). The better the chest, the better the odds of the good ones. Moldy Meat can be in any of them. */
+      /* each chest: Drops (Dec 4: the rare foods inside went with feeding) */
       chests: {
-        bronze: { bits: [20, 40], data: 40, loot: { sweet_nut: 45, protein_steak: 33, moldy_meat: 14, golden_meat: 8 } },
-        silver: { bits: [60, 100], data: 75, loot: { protein_steak: 28, golden_meat: 24, goo_seed: 24, sweet_nut: 8, moldy_meat: 11, evo_fruit: 5 } },
-        gold: { bits: [160, 260], data: 250, loot: { goo_seed: 28, golden_meat: 24, evo_fruit: 20, moldy_meat: 15, protein_steak: 13 } }
+        bronze: { bits: [20, 40], data: 40 },
+        silver: { bits: [60, 100], data: 75 },
+        gold: { bits: [160, 260], data: 250 }
       },
       dataTypes: ["fire", "ice", "water", "dark", "holy", "machine", "nature", "slime", "wind", "beast"],
       /* who comes out, by year: the first of these the game knows, picked by the pylon's place */
@@ -370,7 +284,36 @@
              ["belolm", "gelolm", "belaro", "nimboom", "bolbaro", "pomoom", "mubaro"],
              ["belomar", "belorus", "pluborus", "muborus", "zumborus", "brimorus"]]
     },
-    cache: { bits: [6, 14], xpOrbs: 3 }
+    cache: { bits: [0, 0], xpOrbs: 3 }        /* Dec 3: a cache is a chest now (LOOT): it costs Drops and holds an item */
+  };
+  /* Chests (Dec 3, Isaac: Megabonk's chests, "every time you pick it up, it costs more"). A cache on the map
+   * (TERRAIN.cache) costs Drops to open, and each one you open makes your next one dearer (cost: base x grow^n,
+   * rounded to 5). Inside is one item for this run, picked by rarity; the same item again stacks.
+   * An enemy drops about 3 Drops, so the first chest is about 5 kills. js/net/loot-sim.js. */
+  var LOOT = {
+    cost: { base: 15, grow: 1.4, round: 5, max: 900 },
+    odds: { common: 68, rare: 26, epic: 6 },
+    list: [
+      { id: "l_glove",  rarity: "common", name: "Sticky Glove",  text: "+6% damage",               fx: { dmg: 1.06 } },
+      { id: "l_quick",  rarity: "common", name: "Quick Goo",     text: "attacks 5% faster",        fx: { cd: 0.95 } },
+      { id: "l_boots",  rarity: "common", name: "Bouncy Boots",  text: "+6% move speed",           fx: { mspd: 1.06 } },
+      { id: "l_gel",    rarity: "common", name: "Thick Gel",     text: "+8% health",               fx: { hp: 1.08 } },
+      { id: "l_magnet", rarity: "common", name: "Magnet Jelly",  text: "+20% pickup reach",        fx: { magnet: 1.2 } },
+      { id: "l_clover", rarity: "common", name: "Lucky Clover",  text: "+3% critical chance",      fx: { crit: 3 } },
+      { id: "l_snack",  rarity: "common", name: "Pack Treat",    text: "your horde hits 8% harder", fx: { horde: 1.08 } },
+      { id: "l_shell",  rarity: "rare",   name: "Hard Shell",    text: "takes 7% less damage",     fx: { guard: 0.93 } },
+      { id: "l_leech",  rarity: "rare",   name: "Leech Drop",    text: "a crit heals 1%",          fx: { leech: 0.01 } },
+      { id: "l_core",   rarity: "rare",   name: "Warm Core",     text: "heals 0.3% a second",      fx: { regen: 0.003 } },
+      { id: "l_book",   rarity: "rare",   name: "Study Snack",   text: "+10% XP",                  fx: { xp: 1.1 } },
+      { id: "l_heart",  rarity: "epic",   name: "Big Heart",     text: "+15% health, +5% damage",  fx: { hp: 1.15, dmg: 1.05 } },
+      { id: "l_golden", rarity: "epic",   name: "Golden Goo",    text: "+10% damage, attacks 6% faster", fx: { dmg: 1.1, cd: 0.94 } },
+      { id: "l_crown",  rarity: "epic",   name: "Pack Crown",    text: "your horde hits 20% harder", fx: { horde: 1.2 } },
+      /* Dec 3: pickups that grow your home (HOME.up). Only in your chests while you have a home. */
+      { id: "l_brick",  rarity: "common", name: "Goo Brick",     text: "your home gets a goo wall", home: "wall" },
+      { id: "l_spark",  rarity: "rare",   name: "Turret Spark",  text: "your home gets a turret", home: "turret" },
+      { id: "l_sprout", rarity: "rare",   name: "Biome Sprout",  text: "your land spreads round home", home: "land" },
+      { id: "l_hearth", rarity: "epic",   name: "Hearth Stone",  text: "your home gets sturdier", home: "heart" }
+    ]
   };
   /* Status effects and ground patches (mission-sim.js "_applyElement", "_addPatch").
    * Every hit a partner, ally or teammate lands carries its move's element and
@@ -416,7 +359,33 @@
     slime:   { s: "poison", chance: 0.25, time: 6,   dps: 0.12 },
     dark:    { s: "curse",  chance: 0.2,  time: 4,   taken: 1.2 },
     holy:    { s: "daze",   chance: 0.2,  time: 4,   dealt: 0.7 },
-    slow: { wet: 0.85, root: 0.4, poison: 0.85, chill: 0.6 },
+    magma:   { s: "burn",   chance: 0.35, time: 4,   dps: 0.35 },      /* Dec 2: magma's burn is heavier, and it leaves fire on the ground more often */
+    /* Dec 3: Metal's two sides (metal-moves.js). Smoked: choking, it hits weaker. Corroded: its skin rusts through, so
+     * it takes more from every hit and rots a little each second. */
+    exhaust: { s: "smoke",   chance: 0.3,  time: 3,   dealt: 0.72 },
+    rust:    { s: "corrode", chance: 0.3,  time: 5,   taken: 1.18, dps: 0.05 },
+    /* Dec 3: Gummy's two sides (gummy-moves.js). Sticky: gummed to the spot, it moves slowly. Sour: puckered up, it hits
+     * weaker, and it stings a little each second. */
+    sweet:   { s: "sticky",  chance: 0.35, time: 2.5 },
+    sour:    { s: "sour",    chance: 0.3,  time: 4,   dealt: 0.8, dps: 0.04 },
+    midas:   { s: "gilded",  chance: 0.3,  time: 2.2 },               /* Dec 3: Gold's Midas side: skin stiffening to gold, slow */
+    jackpot: { s: "dazzled", chance: 0.25, time: 2.5, taken: 1.15 },  /* Dec 3: Gold's Jackpot side: blinded by glitter, takes more */
+    slow: { wet: 0.85, root: 0.4, poison: 0.85, chill: 0.6, sticky: 0.55, gilded: 0.5 },
+    /* Dec 2 (Isaac: "status effects based upon what move you're using. Freezing can freeze an opponent or more than
+     * one, depending on how strong the move is... arcing with lightning, shock damage... I want it to look good"):
+     *   power   chance and time multipliers by how far down its element's fan the move is (0 the starter or any
+     *           other move, 1 / 2 / 3 the forks at Job Lv 10 / 20 / 30)
+     *   spread  from fork `minFork` on, a mark that takes also jumps to up to n[fork] more within r[fork] of it
+     *           (freeze, burn, poison, root, wet, curse, daze): one frozen, then a few round it
+     *   arc     lightning: a shock jumps on to the nearest n[fork] slimes within r, each taking dmg of the hit and a shock
+     *   stack   poison piles up to `max` doses, each adding to the damage a second
+     *   onYou   wild slimes' moves (wild-moves-sim.js) mark YOUR slime: chance for a shot / a ring or drop; how long
+     *           each lasts on you (shorter than on them), a freeze then leaves you unfreezable for `freezeGuard` s */
+    power: [1, 1.3, 1.65, 2.1],
+    spread: { minFork: 2, n: [0, 0, 2, 4], r: [0, 0, 80, 120], kinds: { freeze: 1, burn: 1, poison: 1, root: 1, wet: 1, curse: 1, daze: 1, chill: 1, smoke: 1, corrode: 1, sticky: 1, sour: 1, gilded: 1, dazzled: 1 } },
+    arc: { n: [1, 2, 3, 4], r: 130, dmg: 0.45, time: 0.5 },
+    stack: { max: 3 },
+    onYou: { shot: 0.3, big: 0.55, freeze: 0.8, freezeGuard: 3, shock: 0.4, burn: 3, poison: 5, wet: 4, root: 1.2, curse: 3, daze: 3, chill: 2, smoke: 3, corrode: 4, sticky: 2, sour: 3, gilded: 1.5, dazzled: 2, dps: 0.2, knock: 46 },
     chillTime: 2.4,
     bossTime: 0.5,
     patch: {
@@ -544,9 +513,6 @@
     post: { max: 2, near: 3, far: 13, apart: 4, every: 40, guards: 3, capR: 80, secs: 6, newGuards: 2, rearm: 120, quiet: 700, pushMul: 1.25, reach: 2, forget: 26, payR: 400, pay: { bits: 30, merit: 50 } },
     caravan: { first: 200, every: [110, 170], max: 1, len: [7, 11], enemyShare: 0.5, hpMul: 5, speed: 0.55, escorts: 2, arriveR: 90, maxSecs: 150,
       bonusMul: 1.3, bonusSecs: 120, escortR: 360, escortShare: 0.5, escortPay: { bits: 30, merit: 35 }, payR: 900, raidPay: { bits: 35, merit: 30 } },
-    /* the rival joins the enemy pressing your side hardest: its side pushes `pushMul` x harder within `reach` cells of
-     * it while it's out on the field; beating it pays `merit` war merit on top */
-    rival: { pushMul: 1.35, reach: 2.5, merit: 60 },
     /* your side shapes your partner: with this much war merit, a morph route to a slime at home in your
      * side's biome wins over others it qualifies for at the same rank (progression.js _pickEvo) */
     evoMerit: 50
@@ -624,21 +590,13 @@
   var SIM_LOD = { far: 2600, every: 4 };
   /* 17z33 (Isaac): daily gifts and quests (js/daily.js). gift: Goo Coins for day 1..7 in a row.
      quests: goal and Goo Coin pay for each kind; three are picked each day. */
-  /* 17z33 (Isaac): the Slimepedia (js/slimepedia.js). steps: [share of a page's marks, Goo Coins for a 40-Slime
-     page] (bigger pages pay more). titles: earned by how much of the whole Dex you've seen. */
-  var DEX = {
-    steps: [[0.25, 40], [0.5, 90], [0.75, 160], [1, 350]],
-    titles: [{ id: "title-dex-half", frac: 0.5 }, { id: "title-dex-all", frac: 1 }]
-  };
   /* 17z33 (Isaac): curses, the optional run modifiers (js/curses.js, js/net/curse-sim.js). k: how strong;
      bonus: extra share of the run's rank XP and Goo Coins. They stack (added up). Never in Versus or a Duel. */
   var CURSES = [
     { id: "swift", name: "Swift Foes", text: "Wild slimes move 25% faster.", k: 1.25, bonus: 0.2 },
     { id: "tough", name: "Thick Hides", text: "Wild slimes have 40% more health.", k: 1.4, bonus: 0.25 },
     { id: "fierce", name: "Sharp Fangs", text: "Wild slimes hit 30% harder.", k: 1.3, bonus: 0.25 },
-    { id: "glass", name: "Glass Partner", text: "Your partner has 30% less max health.", k: 0.7, bonus: 0.2 },
-    { id: "hungry", name: "Bottomless Belly", text: "Your partner gets hungry twice as fast.", k: 2, bonus: 0.15 },
-    { id: "nofarm", name: "No Ranch", text: "The ranch is closed for the whole run.", bonus: 0.2 },
+    { id: "glass", name: "Glass Slime", text: "Your slime has 30% less max health.", k: 0.7, bonus: 0.2 },
     { id: "closed", name: "Closed Shop", text: "Old Glop never brings his shop.", bonus: 0.15 }
   ];
   var DAILY = {
@@ -682,10 +640,10 @@
     list: [
       { id: "story", group: "story", name: "Story", short: "Learn with Old Glop", blurb: "Old Glop gives you one goal at a time and the rest of the game opens up as you go. Solo or with friends: the party shares the goals." },
       { id: "open", group: "survival", name: "Open World", short: "Revive", blurb: "With friends: fall, and a friend can revive you where you fell before your timer runs out (45 s, then 20 s longer each time). Too late, and you start over as an egg near the start. Everyone down: the run is over. Alone: one life, unless your home still stands." },
-      { id: "survival", group: "survival", name: "One Life", short: "One life", blurb: "One life. When your partner falls, the run is over." },
-      { id: "ranked", group: "survival", name: "Ranked", short: "Hardcore", blurb: "One life, no CPU partners, scored for the Ranked board.", ranked: true },
+      { id: "survival", group: "survival", name: "One Life", short: "One life", blurb: "One life. When your slime falls, the run is over." },
+      { id: "ranked", group: "survival", name: "Ranked", short: "Hardcore", blurb: "One life, no CPU allies, scored for the Ranked board.", ranked: true },
       { id: "weekly", group: "survival", name: "Weekly Map", short: "This week", blurb: "One life on this week's map: the same world for everyone. Scored for the Weekly board.", ranked: true },
-      { id: "siege", group: "siege", name: "Night Siege", short: "One life", blurb: "Level up and stock up by day. At night wave after wave comes for you: hold out till dawn, then do it again. One life." },
+      { id: "siege", group: "siege", name: "Night Siege", short: "One life", blurb: "Pick your element, then level up and stock up by day. At night wave after wave comes for your castle: hold out till dawn, then do it again. One life." },
       { id: "versus", group: "versus", name: "Versus", short: "Race", online: true, blurb: "Seven minutes to race to Emperor, each on your own side of the map, starting as a Knight. Then everyone is pulled into an arena: best of three." },
       /* (17z33, Isaac) a straight duel: your Hatchery slimes as it is, thrown straight into the arena; nothing is
        * lost (it isn't spent, nothing it has changes) and nothing is levelled */
@@ -693,12 +651,18 @@
     ],
     main: [
       { id: "story", name: "Story", tag: "Solo or co-op", blurb: "New to Slime Time? Old Glop walks you through it, one goal at a time." },
-      { id: "survival", name: "Survival", tag: "Solo or co-op", blurb: "Everything on: turf wars, PvP, rivals, world events. Last as many seasons as you can." },
+      { id: "survival", name: "Survival", tag: "Solo or co-op", blurb: "Everything on: turf wars, PvP, world events. Last as many seasons as you can." },
       { id: "siege", name: "Night Siege", tag: "Solo or co-op", blurb: "Grow by day. Hold out against the waves by night. One life." },
       { id: "versus", name: "Versus", tag: "Online only", blurb: "Race to Emperor, then fight a real player. Or duel straight away with your Hatchery slimes. Best of three." }
     ],
+    /* Dec 2 (Isaac: "those are going to be different now... put them on hold... I want them taken off the screen
+     * for now"): modes switched off. They are left out of the main menu and the online lobby, and a saved choice of
+     * one falls back to Open World. The code behind them is still there; delete a line here to bring one back. */
+    off: { versus: 1, duel: 1 },
     score: { perLandMinute: 40, perMinute: 10, perLevel: 25, perKill: 1, perLord: 300, perBoss: 60, perPvp: 150, emperor: 2000, emperorMin: 500, emperorLatePerMin: 15 }
   };
+  MODES.main = MODES.main.filter(function (m) { return !MODES.off[m.id]; });
+  MODES.shown = MODES.list.filter(function (m) { return !MODES.off[m.id]; });
   /* Night Siege (17z33, net/siege-sim.js). Nights follow the day clock (seasons.js, 243 s a day):
    * waves from `startAt` of the day (dusk) till `endAt` (dawn). Every waveEvery seconds a ring of
    * attackers comes for each keeper: base + perNight a night (+ perPlayer for each extra keeper),
@@ -717,6 +681,9 @@
      * (about a third of a screen): then they turn on them, and only go back to the eggs once everyone is
      * past `release`. They never try to go round you. A smashed egg stays smashed; a cracked one mends
      * at dawn. All of them smashed: the run is over. */
+    /* Dec 4: the castle behind the eggs is solid: a box this wide either side of the nest, from `back` to `front` above
+     * the nest's middle (the castle's base sits at front). Attackers hit the eggs from the sides and the front. */
+    castle: { half: 52, back: 92, front: 44 },
     nest: { eggs: 5, ring: 40, offset: 110, eggR: 13, hp: 300, aggro: 420, release: 520, biteMul: 1,
       /* each egg is one of these Babies' eggs; one that has seen `hatchAfter` dawns unbroken hatches (one a
        * dawn, while fewer than `helpers` hatchlings are up) into that Seedling, which fights at your side, and a
@@ -733,7 +700,25 @@
      * inside) has to break the piece in its way; gaps let them through. Pieces mend at dawn and toughen each
      * night held; a broken one has to be rebuilt. Wood drops only in Night Siege: woodChance of kills (a raider
      * more often, a boss always, woodBoss of it), and there's no limit on how much you carry. */
-    fence: { spots: 12, rx: 124, ry: 92, hp: 220, hpPerNight: 0.3, wood: 3, coins: 10, reach: 60, hold: 0.8,
+    /* Dec 4 (Isaac: "instead of making them wood, we should make them slime walls... whatever element we are... solid walls
+     * that... look like mounds... instead of the enemies dropping it... over time we gather this resource. So the longer we
+     * keep our castle alive, the more"): the pieces are goo walls now, in your element's colour, built with goo (still
+     * `wood` inside the code), and no Drops. Goo comes in by itself while the castle stands: 1 every `goo.every` s, quicker by
+     * goo.perNight s for every night held (down to goo.min), and goo.dawn more for each night held, every dawn. Kills drop none. */
+    /* Dec 4 (Isaac: "I don't want to be able to constantly build up my walls and never get attacked... make there be a good
+     * balance... doesn't make you unbeatable"). Measured: a full ring was 36 goo, under two days' goo, and every dawn mended
+     * every wall for free, so after day 2 they cost nothing. Now: each wall costs `perWall` more goo for every wall already
+     * standing (a full ring is 102 goo, about five good days), dawn only mends `dawnMend` of a wall, walls toughen half as
+     * fast as before, and dwarves are built to break them (breaker: a Guard's hammer x3, an Ironbeard's axe x1.5). Bolters
+     * shoot over them. */
+    fence: { spots: 12, rx: 124, ry: 92, hp: 220, hpPerNight: 0.15, wood: 3, perWall: 1, coins: 0, reach: 60, hold: 0.8, dawnMend: 0.35,
+      breaker: { dw_hammer: 3, dw_axe: 1.5 },
+      goo: { every: 12, perNight: 1, min: 5, dawn: 1,
+        /* Dec 4 (Isaac: "the more... dwarves you kill, the faster you... produce goo... the longer you wait in between kills,
+         * it'll... reduce the speed... in the lull, it slows down to a trickle"): your goo runs at `every`'s pace times
+         * (trickle + perKill x heat). Every dwarf you knock out adds 1 heat (up to maxHeat); `grace` s after your last one it
+         * starts to cool, losing `cool` of it a second. */
+        trickle: 0.3, perKill: 0.2, maxHeat: 10, grace: 2, cool: 0.25 },
       woodChance: 0.3, woodRaider: 0.5, woodBoss: 6 },   /* 17z33: twice as much wood (Isaac only got one fence up) */
     /* special nights (17z33). Night Siege never ends: no last night, no win, the nights keep coming till the
      * eggs are gone or your partner falls. From night `from`, every `every` nights is a special one, in
@@ -756,7 +741,25 @@
      * about 50 s for a partner built for that night. A giant is nights.giant.hp of that (+hpPerLap a lap). A boss
      * doesn't leave at dawn: it stays, day and all, till it's beaten. Players get more players' worth: x (1 +
      * perPlayer) for each keeper past the first. */
-    boss: { hp: 6000, from: 3, perNight: 1.3, perPlayer: 0.6 } };
+    boss: { hp: 6000, from: 3, perNight: 1.3, perPlayer: 0.6 },
+    /* Dec 4 (Isaac: "change the enemy from slimes to like dwarves... they're just neutral element... axes, bows... just
+     * running up and trying to kill you... give them a move set... two or three... kind of annoying and constantly get
+     * tougher as the waves go on and more of them"; he picked Ironbeard, Bolter (a crossbow) and Guard). Night Siege has
+     * no slimes to fight at all now: only dwarves (net/dwarf-sim.js, art scripts/art/dwarves). They have no element:
+     * nothing is strong or weak against them, but your slimes' burns, freezes and so on still land on them.
+     * The night's numbers (night 1..8, then the endless climb above): health, bite, XP and level. They follow what the
+     * slime attackers had (measured Dec 4), so the nights are as hard as before. Each kind takes its share (hp/dmg/xp).
+     * mix: how often each kind comes, by night (axe, crossbow, hammer). By day a few scouts come at you (day), so
+     * there is still something to level up on. */
+    dwarves: {
+      hp:  [30, 55, 95, 160, 260, 420, 640, 900],
+      dmg: [6, 10, 14, 19, 25, 32, 40, 46],
+      xp:  [15, 22, 30, 42, 58, 85, 120, 158],
+      lv:  [3, 6, 9, 13, 17, 21, 26, 31],
+      mix: [[1, 0.35, 0], [1, 0.5, 0.25], [1, 0.6, 0.45]],
+      boss: "dw_hammer", giant: "dw_axe", volley: "dw_xbow",
+      day: { every: 3.2, cap: 4, perNight: 1, max: 10, ring: [460, 620], from: 0.03 },
+      perSec: 6 } };
   /* Versus (17z33, net/versus-sim.js): a race of `race` seconds, each keeper on their own side of the
    * map (spread from the middle); caches of XP every cacheEvery seconds and mini bosses at bossAt in
    * the middle; then the showdown, best of toWin rounds, in an arena in the middle. */
@@ -786,25 +789,6 @@
     /* with more than one hatched in the Hatchery (17z33: three slots) they go out together: the best one's finds,
      * +team for each other one, the data shared out over their elements */
     team: 0.15 };
-  /* 17z33 (Isaac): the Hatchery as a game of its own (js/hatch-life.js). All on the one Hatchery screen.
-   *   needs     four meters 0-100 that drift in real time while you're away (per minute): hunger, mood, energy
-   *             (refills while asleep), and mess (a dropping every `poopMin` awake minutes, up to 3). Away for
-   *             days, they bottom out but nothing dies: it just counts care mistakes (one per need per
-   *             `mistakeGapMin`).
-   *   act       what each button does to the meters, and what it costs.
-   *   train     points per session, and the most it can learn per stage (Seedling .. Baron), carried into a run as
-   *             stat points.
-   *   pers      personalities, from how it was raised (the tallies), and what each does in a run.
-   *   steer     how care bends morph: each care mistake since it last grew multiplies the neglect paths;
-   *             a clean stage (no mistakes, good average mood) can open a Hatchery-only path.
-   *   treats    one per biome: brought home from a run (a treat per `perMin` minutes spent in that biome, up to
-   *             `cap` each; your side's biome +1 if it holds `sideShare` of the land); fed on the stand they fill
-   *             the belly, cheer it up, and pull its next morph toward the biome's element (`pull` data's
-   *             worth, which doesn't count toward growing).
-   *   land      a run pays (1 + share x landMul) times the data, share = your side's part of the land.
-   *   visitor   after a run, `chance` that a wild slime from a biome you were in comes by (stays `stay` runs).
-   *   hall      retiring a Baron: +dataPer data from runs for each one in the Hall (up to dataMax), and its
-   *             line gains a trait level. */
   /* 17z33 (Isaac): your home biome (js/net/home-sim.js, js/home-ui.js). On the setup screen you pick a biome to
    * start in (or go freelance, biomeless). Your side's home stands in its land near the start, and everything
    * turns on it. Not in Night Siege, Story, Versus or a Duel.
@@ -827,36 +811,28 @@
     land: { dmg: 1.12, xp: 1.2, deep: 2, deepDmg: 0.88 },
     gate: { King: 1.15, Emperor: 1.4, "Emperor+": 1.4, cap: { King: 0.35, Emperor: 0.5, "Emperor+": 0.5 } },
     radius: 12, score: 40,
-    free: { xp: 1.15, bits: 1.25 }
+    free: { xp: 1.15, bits: 1.25 },
+    /* Dec 3 (Isaac: "things you can buy at the shop and things you can pick up will help your biome grow and defend
+     * itself"). Upgrades to your side's home, bought from Old Glop (shop.js, kind "home") or found in chests
+     * (LOOT, fx.home). Shared by everyone on that home. home-sim.js _homeUp.
+     *   wall    goo walls: raiders at the home do `cut` less damage a level
+     *   turret  one more turret a level: shoots the nearest raider or wild slime in `range` every `every` s,
+     *           harder as the run goes on (dmg x (1 + time / grow))
+     *   guard   one more guard a level, each guard `hp`/`dmg` tougher a level
+     *   heart   a sturdier home: +`hp` of its health and +`regen` mending a level
+     *   land    your land spreads: up to `cells` neighbouring cells near home turn to your side */
+    /* how it looks (home-ui.js): a slime hut, then a house, a fortress, a castle, as its strength (every upgrade
+     * level, plus a point for each tenth of the land round it your side holds) reaches these */
+    looks: { house: 4, fortress: 10, castle: 17 },
+    up: {
+      wall:   { max: 5, cut: 0.12 },
+      turret: { max: 4, every: 1.3, range: 300, dmg: 9, grow: 200 },
+      guard:  { max: 4, hp: 0.2, dmg: 0.15 },
+      heart:  { max: 5, hp: 0.25, regen: 0.5 },
+      land:   { max: 4, cells: 3 }
+    }
   };
-  var HATCH_LIFE = {
-    drift: { hunger: 1 / 6, mood: 1 / 10, energy: 1 / 8, sleepEnergy: 1 / 2, sleepHunger: 1 / 12 },
-    poopMin: 45, poopMax: 3, mistakeGapMin: 120, awayCapMin: 1440,
-    act: {
-      feed: { hunger: 35, mood: 3, over: 85, overMood: -6 },
-      treat: { hunger: 20, mood: 12 },
-      clean: { mood: 4 },
-      play: { mood: 15, energy: -12, hunger: -6, needEnergy: 15 },
-      train: { energy: -22, hunger: -10, mood: -3, needEnergy: 25, needMood: 20, needHunger: 15 },
-      sleep: { minTired: 80, wakeEarly: 60, wakeMood: -8 }
-    },
-    train: { per: 1, cap: [2, 4, 7, 10] },
-    pers: [
-      { id: "brave", name: "Brave", text: "+8% damage, but takes 5% more damage.", fx: { dmg: 1.08, guard: 1.05 } },
-      { id: "gentle", name: "Gentle", text: "Slowly heals (0.3% of its health a second).", fx: { regen: 0.003 } },
-      { id: "lazy", name: "Lazy", text: "+12% health, but runs 6% slower.", fx: { hp: 1.12, mspd: 0.94 } },
-      { id: "smart", name: "Smart", text: "+10% job XP, moves recharge 4% faster.", fx: { xp: 1.1, cd: 0.96 } },
-      { id: "cheerful", name: "Cheerful", text: "The warp meter fills 15% faster.", fx: { burst: 1.15 } },
-      { id: "grumpy", name: "Grumpy", text: "+5% critical chance, but gets hungry 20% faster.", fx: { crit: 5, hunger: 1.2 } }
-    ],
-    steer: { mistakeMul: 1.6, goodMood: 60, hatchOnly: 80 },
-    treats: { perMin: 4, cap: 3, sideShare: 0.3, pull: 40,
-      list: { plains: ["Meadow Apple", "beast"], forest: ["Forest Mushroom", "nature"], swamp: ["Bog Lily", "slime"], desert: ["Cactus Fruit", "wind"],
-        snow: ["Snow Berry", "ice"], volcano: ["Ember Pepper", "fire"], circuit: ["Chip Cookie", "machine"], glitch: ["Glitch Candy", "dark"] } },
-    land: { landMul: 0.6, max: 0.5 },
-    visitor: { chance: 0.45, stay: 3 },
-    hall: { dataPer: 0.02, dataMax: 0.2, max: 60 }
-  };
+
   var VERSUS = { race: 420, spread: 1900, cacheEvery: 60, cacheOrbs: 9, cacheLv: 0.14, bossAt: [105, 210, 315], toWin: 2, countdown: 3, between: 3, roundSec: 75, arena: 650, clear: 1300, reviveSec: 6, reviveHp: 0.6,
     /* (17z33, Isaac) a 7-minute race where Emperor is in reach. Everyone starts as a Knight: Plub, Nimb or Morb,
      * or any Knight they've raised (vs-knight.js). XP and level-ups are as usual; what's different is morphing:
@@ -873,7 +849,8 @@
     /* Duel (MODES "duel"): no race; each keeper's partner is their Hatchery slimes as it is (form, its stage's
      * job level, its bloodline), or `fallback` at `fallbackLevel` for someone with nothing hatched yet */
     duel: { fallback: "plub", fallbackLevel: 8 } };
-  var RESPAWN = { hatchSec: 8, near: [250, 520], shield: 10, zone: { cradle: 1300, seedling: 2200, knight: 4500 }, catchUp: 1.75, catchUpGap: 2,
+  /* Dec 1 (Isaac: "no matter what, if you start out as an egg, it should hatch right away if you are the player"): hatchSec 1, was 8 */
+  var RESPAWN = { hatchSec: 1, near: [250, 520], shield: 10, zone: { cradle: 1300, seedling: 2200, knight: 4500 }, catchUp: 1.75, catchUpGap: 2,
     startLv: 3, startHp: 1, startHerd: 2, freshSec: 30 };   /* in the Sprout zone: wild levels capped at startLv, no LEVELS toughening, herds of
                                                              startHerd (+1 from a nest); a partner beaten within freshSec of hatching makes no nemesis */   /* in the Sprout zone: wild levels capped at startLv, no LEVELS toughening (playtest, Nov 20) */
   var BOUNTY = { streak: 3, base: 300, per: 150 };
@@ -909,44 +886,18 @@
     season: { spring: 1, summer: 1.25, fall: 1.4, winter: 0.35 },    /* how readily it creeps, by season */
     wetSpread: 0.35, wetLife: 0.6                                    /* in rain: creeps less, burns out sooner */
   };
-  /* The rival (js/net/rival-sim.js). Every run has one: another keeper with a
-   * partner from another egg line, living on the same map for the whole run.
-   * Its partner plays by the partner rules: the same XP for a kill, the same
-   * job and base level curves, the same status point costs and formulas, the
-   * game's own move picker for its skill points, its real moves fired at the
-   * wild slimes it hunts. It morphs along its line's plain route.
-   *
-   *   arriveAt   seconds into the run it shows up, already hatched
-   *   talent     how good this run's rival is at the grind (rolled from the seed)
-   *   away       its pace while it is somewhere you cannot see: kills a minute of
-   *              the wild slimes of the moment. Near you it has to kill them for real.
-   *   nearField  within this of a keeper it is on the field, further and it is elsewhere
-   *   drift      how often it heads back your way, and how close it aims
-   *   hunt       how far it looks for wild slimes to fight
-   *   sight      it goes for your partner on seeing it this close; giveUp: how far
-   *              you must get before it loses interest
-   *   calm       after you shake it off it leaves your partner alone this long
-   *   hpMul      its health is a partner's by the same rules, times this, so a
-   *              duel lasts longer than a blink
-   *   pvp        the share of its move damage that lands on your partner
-   *   evo        job level and seconds in its form before it morphs, by stage
-   *   ranch       it takes a ranch break every so often: gone for `stay`, back healed,
-   *              with `train` extra status points and what it would have earned out there
-   *   down       beat its partner and it is carried off for `away` seconds, and you
-   *              are paid; it comes back healed, no weaker, and keeps growing
-   */
   /* Keeper Rank: the one thing a run always leaves behind. Rank XP is paid when a
    * run ends, to the profile; ranks never reset. Every rank pays Goo Coins and
    * the milestone ranks open a title in the Cabinet. */
   var RANK = {
     max: 50,
     need: { base: 120, step: 45 },          // XP from rank r to r+1 = base + step * (r - 1)
-    pay: { perMinute: 10, perKill: 0.25, boss: 30, rivalWin: 40, turfWar: 200, turfUnderdog: 150,
+    pay: { perMinute: 10, perKill: 0.25, boss: 30, turfWar: 200, turfUnderdog: 150,
       stage: { "Seedling": 0, "Squire": 15, "Knight": 50, "Baron": 120, "Warden": 120, "Hybrid": 120, "King": 260, "Emperor": 500, "Emperor+": 650 } },
     bits: { base: 15, perRank: 5 },         // Goo Coins paid on reaching rank r
     titles: [
       { rank: 3, id: "title-rank-3", name: "Field Runner" },
-      { rank: 5, id: "title-rank-5", name: "Keeper" },
+      { rank: 5, id: "title-rank-5", name: "Wanderer" },
       { rank: 10, id: "title-rank-10", name: "Sigil Bearer" },
       { rank: 15, id: "title-rank-15", name: "Night Walker" },
       { rank: 20, id: "title-rank-20", name: "Gate Keeper" },
@@ -963,42 +914,46 @@
     runBitsPer: 8,                          // a finished run pays 1 Goo Coin per this much rank XP
     /* upgrades taken out of the Lab: whatever was spent on them is given back once (lab.js refundRetired).
      * Ranch Pass (17z33, Isaac): longer ranch visits, but the ranch has no time limit any more. */
-    retired: { farm: { name: "Ranch Pass" } },
+    retired: { farm: { name: "Ranch Pass" }, tap: { name: "Goo Tap" }, thumb: { name: "Green Thumb" } },   /* Dec 3: Goo Tap fed the Hatchery and Green Thumb the Ranch garden, both gone */
     list: [
-      { id: "vital",  name: "Vital Goo",  stat: "hp",     per: 0.02,  unit: "%", text: "Partner max health" },
+      { id: "vital",  name: "Vital Goo",  stat: "hp",     per: 0.02,  unit: "%", text: "Slime max health" },
       { id: "power",  name: "Battle Goo", stat: "dmg",    per: 0.015, unit: "%", text: "Damage from every move" },
       { id: "scan",   name: "Scan Range",  stat: "magnet", per: 0.05,  unit: "%", text: "Pickup range" },
       { id: "study",  name: "Study Goo",  stat: "xp",     per: 0.02,  unit: "%", text: "Job XP gained" },
       { id: "bits",   name: "Bit Finder",  stat: "bits",   per: 0.05,  unit: "%", text: "Drops found in a run" },
       { id: "warp",   name: "Warp Coil",   stat: "burst",  per: 0.04,  unit: "%", text: "Warp meter fills by itself faster" },
-      { id: "swift",  name: "Swift Goo",  stat: "speed",  per: 0.01,  unit: "%", text: "Partner move speed" },
+      { id: "swift",  name: "Swift Goo",  stat: "speed",  per: 0.01,  unit: "%", text: "Slime move speed" },
       { id: "notes",  name: "Field Notes", stat: "bxp",    per: 0.02,  unit: "%", text: "Base XP gained" },
-      { id: "tap",    name: "Goo Tap",    stat: "data",   per: 0.04,  unit: "%", text: "Hatchery goo from a run" },
-      { id: "thumb",  name: "Green Thumb", stat: "crop",   per: 0.04,  unit: "%", text: "Crops grow faster" },
-      { id: "belly",  name: "Full Belly",  stat: "belly",  per: 0.03,  unit: "%", text: "Fullness lasts longer" },
       /* one level only, its own price: a second Sigil slot (see ITEMS) */
       { id: "port",   name: "Slimepod Port", stat: "slot", per: 1,     unit: "slot", text: "A second Sigil slot in your Slimepod", max: 1, costs: [300] },
       /* 17z33: a fourth one-run item */
       { id: "kit",    name: "Kit Bag",       stat: "useslot", per: 1,  unit: "slot", text: "Take a fourth one-run item into a run", max: 1, costs: [260] },
       /* 17z33 (Isaac): a big saving goal, +1 only: one more equipped move at every stage (skill-tree.js EQUIP) */
-      { id: "moveslot", name: "Move Slot",   stat: "moveslot", per: 1, unit: "move", text: "One more equipped move at every stage (3 as a Sprout, 4 as a Knight, 5 from Baron)", max: 1, costs: [1500] }
+      { id: "moveslot", name: "Move Slot",   stat: "moveslot", per: 1, unit: "move", text: "One more equipped move at every stage (3 as a Sprout, 4 as a Knight, 5 from Baron)", max: 1, costs: [1500] },
+      /* Dec 4 (Isaac): more level-up rerolls (REROLL) */
+      { id: "dice",  name: "Lucky Dice",    stat: "reroll", per: 1, unit: "reroll", text: "One more level-up reroll at the start of every run", max: 5, costs: [60, 120, 200, 300, 420] }
     ]
   };
 
+  /* Element Seeds (Dec 3; Isaac, Dec 2: "a consumable item that you just get with Goo Coins... I'm going to use my
+   * goo coins to start out as a fire element"). Bought in the Lab, one kind per element; picking a locked egg in the
+   * egg picker while you have its seed starts that run as that element, and the seed is used up when the run starts.
+   * An egg you have opened needs no seed. price: the five base elements, and their other sides (which also skip
+   * the split, so cost more). max: how many of one kind you can hold. */
+  var SEEDS = { price: { base: 60, other: 120 }, max: 9 };
   /* Items you keep between runs. Three kinds, found as rare drops:
    *   sigil  a Sigil Piece, plugged into the Slimepod (one slot; the Lab's Slimepod Port adds a
    *          second). Information and utility. Dropped by biome lords.
    *   charm  worn by the partner (one slot). A small trait. Dropped by bosses.
-   *   cons   used up by a run (one per run, chosen beforehand). Dropped by bosses and rivals.
-   * A beaten rival also leaves a scroll of one of its skills (kept as { skill } in the stash).
+   *   cons   used up by a run (one per run, chosen beforehand). Dropped by bosses.
    * `fx` is what it does: mission-sim.js _gear reads the numbers, game.js the screen-side ones. */
   var ITEMS = {
     /* 17z33: one-run items also turn up by luck out on the map: field (any wild slimes you beat), elite
      * (a big or elite one), and in pylon chests by tier */
-    drop: { boss: 1 / 3, bossCharm: 0.6, lord: 0.5, rivalCons: 1 / 3, rarity: { common: 0.75, rare: 0.21, prismatic: 0.04 },
+    drop: { boss: 1 / 3, bossCharm: 0.6, lord: 0.5, rarity: { common: 0.75, rare: 0.21, prismatic: 0.04 },
       field: 0.004, elite: 0.04, chest: { bronze: 0.08, silver: 0.18, gold: 0.4 },
-      /* 17z33: Slimepod parts (js/slimepod.js): from bosses, lords, big slimes, pylon chests and the rival */
-      part: { boss: 0.3, lord: 0.5, elite: 0.012, rival: 0.25, chest: { bronze: 0.05, silver: 0.15, gold: 0.35 } } },
+      /* 17z33: Slimepod parts (js/slimepod.js): from bosses, lords, big slimes and pylon chests */
+      part: { boss: 0.3, lord: 0.5, elite: 0.012, chest: { bronze: 0.05, silver: 0.15, gold: 0.35 } } },
     useSlots: 3, useSlotsMax: 4,                               // one-run items a run can take; the Lab's Kit Bag adds one
     dupeBits: { common: 15, rare: 40, prismatic: 120 },      // gear you already own turns into Goo Coins
     maxStack: 9, maxScrolls: 12,
@@ -1006,9 +961,7 @@
       { id: "c_weather", kind: "sigil", rarity: "common", name: "Weather Eye", text: "A minute's warning before storms, meteor showers and eclipses.", fx: { weather: 1 } },
       { id: "c_egg", kind: "sigil", rarity: "common", name: "Egg Sense", text: "Slimes your horde has room for show on the minimap.", fx: { eggsense: 1 } },
       { id: "c_farm", kind: "sigil", rarity: "common", name: "Ranch Clock", text: "Slime Ranch visits last 20 seconds longer.", fx: { farm: 20 } },
-      { id: "c_scan", kind: "sigil", rarity: "rare", name: "Rival Scan", text: "The rival's position and job level, always on the minimap.", fx: { scan: 1 } },
       { id: "c_hatch", kind: "sigil", rarity: "rare", name: "Hatch Light", text: "+15% job XP for the first three minutes.", fx: { earlyXp: 1.15, earlyUntil: 180 } },
-      { id: "c_twin", kind: "sigil", rarity: "prismatic", name: "Twin Sigil", text: "Rival Scan and Weather Eye in one piece.", fx: { scan: 1, weather: 1 } },
       { id: "m_fire", kind: "charm", rarity: "common", name: "Ember Charm", text: "+10% damage from Fire moves.", fx: { elem: "fire" } },
       { id: "m_ice", kind: "charm", rarity: "common", name: "Frost Charm", text: "+10% damage from Ice moves.", fx: { elem: "ice" } },
       { id: "m_water", kind: "charm", rarity: "common", name: "Tide Charm", text: "+10% damage from Water moves.", fx: { elem: "water" } },
@@ -1020,15 +973,14 @@
       { id: "m_wind", kind: "charm", rarity: "common", name: "Gale Charm", text: "+10% damage from Wind moves.", fx: { elem: "wind" } },
       { id: "m_beast", kind: "charm", rarity: "common", name: "Fang Charm", text: "+10% damage from Beast moves.", fx: { elem: "beast" } },
       { id: "m_bell", kind: "charm", rarity: "common", name: "Magnet Bell", text: "+20% pickup range.", fx: { magnet: 1.2 } },
-      { id: "m_heart", kind: "charm", rarity: "common", name: "Hearty Charm", text: "+6% partner health.", fx: { hp: 1.06 } },
+      { id: "m_heart", kind: "charm", rarity: "common", name: "Hearty Charm", text: "+6% slime health.", fx: { hp: 1.06 } },
       { id: "m_tag", kind: "charm", rarity: "rare", name: "Swift Tag", text: "The warp burst meter fills 20% faster.", fx: { burst: 1.2 } },
-      { id: "m_leech", kind: "charm", rarity: "rare", name: "Leech Charm", text: "A critical hit heals 1% of your partner's health.", fx: { leech: 0.01 } },
+      { id: "m_leech", kind: "charm", rarity: "rare", name: "Leech Charm", text: "A critical hit heals 1% of your slime's health.", fx: { leech: 0.01 } },
       { id: "m_clock", kind: "charm", rarity: "prismatic", name: "Old Clock", text: "Warp bursts last a second longer.", fx: { burstTime: 1 } },
       { id: "m_prism", kind: "charm", rarity: "prismatic", name: "Prism Shard", text: "Three times the chance of a shiny morph.", fx: { shiny: 3 } },
-      { id: "u_protein", kind: "cons", rarity: "common", name: "Protein", text: "Your partner hatches at job level 3, with two skill points to spend.", fx: { level: 3 } },
+      { id: "u_protein", kind: "cons", rarity: "common", name: "Protein", text: "Your slime hatches at job level 3, with two skill points to spend.", fx: { level: 3 } },
       { id: "u_lucky", kind: "cons", rarity: "rare", name: "Lucky Charm", text: "The first morph this run is 20 times likelier to turn shiny.", fx: { luckyShiny: 20 } },
-      { id: "u_bait", kind: "cons", rarity: "rare", name: "Rival Bait", text: "The rival hunts you from the moment it arrives. Beating it pays double and always drops something.", fx: { bait: 1 } },
-      { id: "u_wind", kind: "cons", rarity: "prismatic", name: "Second Wind", text: "Once this run, a blow that would finish your partner leaves it on half health instead.", fx: { wind: 1 } },
+      { id: "u_wind", kind: "cons", rarity: "prismatic", name: "Second Wind", text: "Once this run, a blow that would finish your slime leaves it on half health instead.", fx: { wind: 1 } },
       /* 17z33: small head starts */
       { id: "u_str", kind: "cons", rarity: "common", name: "Power Seed", text: "Start the run with +3 STR.", fx: { attr: { str: 3 } } },
       { id: "u_agi", kind: "cons", rarity: "common", name: "Swift Seed", text: "Start the run with +3 AGI.", fx: { attr: { agi: 3 } } },
@@ -1037,7 +989,6 @@
       { id: "u_dex", kind: "cons", rarity: "common", name: "Keen Seed", text: "Start the run with +3 DEX.", fx: { attr: { dex: 3 } } },
       { id: "u_luk", kind: "cons", rarity: "common", name: "Clover Seed", text: "Start the run with +3 LUK.", fx: { attr: { luk: 3 } } },
       { id: "u_bits", kind: "cons", rarity: "common", name: "Bit Pouch", text: "Start the run with 50 Drops.", fx: { bits: 50 } },
-      { id: "u_lunch", kind: "cons", rarity: "common", name: "Lunchbox", text: "Start the run with a full belly and 3 meat in the bag.", fx: { belly: 3 } },
       { id: "u_tonic", kind: "cons", rarity: "common", name: "Sprout Tonic", text: "Crops grow 30% faster this run.", fx: { crop: 1.3 } },
       { id: "u_egg", kind: "cons", rarity: "rare", name: "Lucky Egg", text: "+10% job XP this run.", fx: { xp: 1.1 } },
       { id: "u_shiny", kind: "cons", rarity: "rare", name: "Shiny Charm", text: "Twice the chance of a shiny all run.", fx: { shiny: 2 } },
@@ -1053,14 +1004,14 @@
       { id: "p_whip", kind: "part", slot: "antenna", rarity: "common", name: "Whip Antenna", text: "The warp burst meter fills 8% faster.", fx: { burst: 1.08 } },
       { id: "p_long", kind: "part", slot: "antenna", rarity: "rare", name: "Long Antenna", text: "+30% pickup range, warp meter 10% faster.", fx: { magnet: 1.3, burst: 1.1 } },
       { id: "p_booster", kind: "part", slot: "antenna", rarity: "prismatic", name: "Signal Booster", text: "Warp meter 25% faster, warp bursts last a second longer.", fx: { burst: 1.25, burstTime: 1 } },
-      { id: "p_aa", kind: "part", slot: "battery", rarity: "common", name: "AA Battery", text: "+5% partner health.", fx: { hp: 1.05 } },
-      { id: "p_coin", kind: "part", slot: "battery", rarity: "common", name: "Coin Cell", text: "Your partner runs 4% faster.", fx: { mspd: 1.04 } },
-      { id: "p_lith", kind: "part", slot: "battery", rarity: "rare", name: "Lithium Cell", text: "+10% partner health, runs 5% faster.", fx: { hp: 1.1, mspd: 1.05 } },
-      { id: "p_solar", kind: "part", slot: "battery", rarity: "rare", name: "Solar Cell", text: "Your partner slowly heals (0.3% of its health a second).", fx: { regen: 0.003 } },
-      { id: "p_over", kind: "part", slot: "battery", rarity: "prismatic", name: "Overcharge Cell", text: "+12% partner health and heals 0.4% a second.", fx: { hp: 1.12, regen: 0.004 } },
+      { id: "p_aa", kind: "part", slot: "battery", rarity: "common", name: "AA Battery", text: "+5% slime health.", fx: { hp: 1.05 } },
+      { id: "p_coin", kind: "part", slot: "battery", rarity: "common", name: "Coin Cell", text: "Your slime runs 4% faster.", fx: { mspd: 1.04 } },
+      { id: "p_lith", kind: "part", slot: "battery", rarity: "rare", name: "Lithium Cell", text: "+10% slime health, runs 5% faster.", fx: { hp: 1.1, mspd: 1.05 } },
+      { id: "p_solar", kind: "part", slot: "battery", rarity: "rare", name: "Solar Cell", text: "Your slime slowly heals (0.3% of its health a second).", fx: { regen: 0.003 } },
+      { id: "p_over", kind: "part", slot: "battery", rarity: "prismatic", name: "Overcharge Cell", text: "+12% slime health and heals 0.4% a second.", fx: { hp: 1.12, regen: 0.004 } },
       { id: "p_power", kind: "part", slot: "chip", rarity: "common", name: "Power Chip", text: "+5% damage.", fx: { dmg: 1.05 } },
       { id: "p_speed", kind: "part", slot: "chip", rarity: "common", name: "Speed Chip", text: "Moves recharge 5% faster.", fx: { cd: 0.95 } },
-      { id: "p_guard", kind: "part", slot: "chip", rarity: "rare", name: "Guard Chip", text: "Your partner takes 10% less damage.", fx: { guard: 0.9 } },
+      { id: "p_guard", kind: "part", slot: "chip", rarity: "rare", name: "Guard Chip", text: "Your slime takes 10% less damage.", fx: { guard: 0.9 } },
       { id: "p_hyper", kind: "part", slot: "chip", rarity: "prismatic", name: "Hyper Chip", text: "+10% damage, moves recharge 8% faster.", fx: { dmg: 1.1, cd: 0.92 } }
     ]
   };
@@ -1073,7 +1024,7 @@
     slotNames: { sigil: "Sigil", screen: "Screen", antenna: "Antenna", battery: "Battery", chip: "Card Slot" },
     models: [
       { id: "dv01", name: "Slimepod", from: "", slots: ["sigil", "screen", "battery"], fx: {}, text: "The classic. Three sockets." },
-      { id: "d3", name: "Pod Mk II", from: "", rank: 5, slots: ["sigil", "screen", "antenna", "battery"], fx: { hp: 1.04 }, text: "Four sockets, and +4% partner health." },
+      { id: "d3", name: "Pod Mk II", from: "", rank: 5, slots: ["sigil", "screen", "antenna", "battery"], fx: { hp: 1.04 }, text: "Four sockets, and +4% slime health." },
       { id: "dpower", name: "Pod Mk III", from: "", rank: 12, slots: ["sigil", "screen", "antenna", "battery", "chip"], fx: { dmg: 1.04 }, text: "Five sockets with a card slot, and +4% damage." },
       { id: "dark", name: "Pod Mk IV", from: "", rank: 25, slots: ["sigil", "screen", "antenna", "battery", "chip", "chip"], fx: { dmg: 1.04, xp: 1.04 }, text: "Six sockets, two card slots, +4% damage and job XP." }
     ]
@@ -1086,9 +1037,6 @@
     max: 3
   };
 
-  /* Rival trophies: beating the rival banks it. One trophy per rival per run,
-   * kept at the strongest state you beat it in. */
-  var TROPHY = { max: 40 };
 
   /* Infected slimes (js/net/plague-sim.js). A wild slime carrying a blight: tinted purple, it
    * attacks any slimes it can see. It goes for a keeper's side first, then for wild slimes
@@ -1114,16 +1062,43 @@
    * never came near (within `near`). */
   var WORLD_EVENTS = {
     roll: [0.55, 0.35], window: [480, 3000], gap: 600, warn: 25, near: 1400, dist: [1300, 2100], hpPer: 0.6,
-    kinds: ["outbreak", "surge", "rampage"],
-    dur: { outbreak: 300, surge: 300, rampage: 360 },
+    kinds: ["outbreak", "surge", "rampage", "blight"],
+    dur: { outbreak: 300, surge: 300, rampage: 360, blight: 1e9 },
     reward: { xp: 0.6, away: 0.5, keeper: 0.4, bits: 90, bitsPerMin: 0.03 },
     outbreak: { hpMul: 4, dmgMul: 1.2, carriers: 2, ultAt: 20, leaves: 8, leaveR: 1500 },
     surge: { hpMul: 1.8, spdMul: 0.75, emperorAt: 30, every: 4, perStep: 3, maxRing: 4 },
     rampage: { hpMul: 1.3, spdMul: 1.1 },
+    /* Dec 4 (Isaac: "a big one drops down with a big group, and it starts spreading really quickly... so you want to join
+     * together and fight it to eradicate it"; "only after seven minutes"; "no limit on how many it can infect... the game
+     * doesn't end unless the Blight Mother kills you and your teammates"): Blight Fall. Never before `minTime` s into the
+     * run, only with company. The Brood Mother lands with `pack` infected round her. Every Blight slime puffs spores every
+     * `spore` s, infecting the nearest healthy wild slime within `sporeR` `chance` of the time (no cap); a newly caught one
+     * spreads only after `mature` s. Where Blight slimes go, the land turns to the Blight biome (`land` every `landEvery`
+     * s under each one), and healthy wild slimes on Blight land catch it (`landCatch` of them every `landEvery` s).
+     * No clock and no limit: it goes on until every Blight slime is dead (pay x`payMul`, the land handed back). The run
+     * only ends the usual way, when everyone is down. */
+    blight: { minTime: 420, hpMul: 5, dmgMul: 1.3, size: 1.3, pack: 8, spore: [9, 14], sporeR: 240, chance: 0.6, mature: 20, landEvery: 3, landCatch: 0.08, payMul: 1.5 },
     /* 17z33 (Isaac: make multiplayer more appealing): with 2+ keepers in the run, events stop being rare.
      * The first comes `first` seconds in (counted from when the second keeper is there), then one every `every`
      * seconds after the last one ended. Solo keeps the rare roll. `crew`: +pay for every other keeper who came. */
     together: { players: 2, first: [300, 600], every: [900, 1500], crew: 0.2, crewMax: 0.6 }
+  };
+
+  /* Dec 4 (Isaac: "how can we make the multiplayer feel more real in survival mode... more streamlined and dynamic"):
+   * net/rally-sim.js. All only with `players` or more keepers in a Survival run.
+   *   wanted  every `every` s the leading keeper (level, then KOs) is Most Wanted: marked on every minimap, with a price on
+   *           their head (base Drops, +perMin a minute they stay on top, up to max) paid to whoever beats them in PvP
+   *   cache   a Sky Cache falls between the keepers (first after `first`, then every `every` s), announced `warn` s ahead;
+   *           the first to open it takes bits, xp (of a level) and a gold chest's worth
+   *   turf    every `every` s: when a side's land passes one of `marks`, or a side is wiped off the map, everyone is told,
+   *           with the names of the keepers on that side
+   *   truce   while a world event is live, keepers cannot hurt each other (they have a common enemy) */
+  var RALLY = {
+    players: 2,
+    wanted: { every: 60, base: 200, perMin: 40, max: 1500 },
+    cache: { first: [240, 420], every: [360, 540], warn: 15, bits: [250, 400], xp: 0.5 },
+    turf: { every: 10, marks: [0.25, 0.5, 0.75] },
+    truce: true
   };
 
   var PLAGUE = {
@@ -1133,35 +1108,46 @@
     caught: { hpMul: 1.6, dmgMul: 1.2, spdMul: 1.05 },
     wildMul: 2.2, biteCd: 0.8,
     grow: [4, 6, 12, 24, 40], feedHeal: 0.1,
-    spreadFrom: 3, spreadChance: 0.3,
+    /* Dec 4 (Isaac: "an infected slime... aggressive towards everything, and if it levels up and gets to a really big form,
+     * it can spread its disease around"): it spreads once it has grown to `spreadFrom` (4: King): by its bite (spreadChance),
+     * and with a spore cloud every `spores.every` s that infects one wild slime within `spores.r` (never more than cap). */
+    spreadFrom: 4, spreadChance: 0.35, spores: { every: [9, 14], r: 150 },
     fightBack: 3,
     pay: { xpOrbs: 5, xpMul: 1.2, bits: 18, data: 8 },
     forgetAt: 2400
   };
 
-  var RIVAL = {
-    arriveAt: 45,
-    talent: [0.8, 1.15],
-    away: { killsPerMin: 15 },
-    /* Where it lives: it enters `enterAt` px from you and keeps to a home range of `roam` px around
-     * that spot, on its own business. It never heads for you; it only turns on you inside `sight`.
-     * If you travel more than `homeMax` from its range, it settles a new one `enterAt` from you, so
-     * it can always be found. On the field it leaves alone wild slimes within `shy` px of a keeper. */
-    enterAt: 2200, roam: 1500, homeMax: 4200, shy: 520, fieldGain: 1,   /* fieldGain: its usual pace while it wanders near you with nothing of its own to fight */
-    nearField: 900, drift: { every: [14, 30], step: 620 },
-    hunt: 460, sight: 290, giveUp: 640, calm: 40,
-    hpMul: 3, pvp: 0.6,
-    /* 17z33 (Isaac): how it sizes up a fight. It takes on a boss, Emperor or lord only if it would win with `margin`
-     * to spare (a big one hits `bigHit` times its bite), and prefers those (`bigPref`); one it can't beat it backs
-     * away from inside `avoid`. Under `lowHp` it breaks off and gets clear; with nothing near it heals `regen` a
-     * second. Beaten by a wild slime it's gone `wildAway` of its usual time. */
-    ai: { margin: 0.6, bigHit: 1.8, bigPref: 0.7, avoid: 380, lowHp: 0.3, regen: 0.03, wildAway: 0.5 },
-    evo: { level: [3, 8, 15, 24, 34], time: [100, 220, 400, 600, 900] },
-    farm: { every: 360, stay: 40, train: 3 },
-    down: { away: 150, xpOrbs: 10, xpMul: 2, bits: 40, bitsPerWin: 15 },
-    names: ["Fang", "Ember", "Onyx", "Rook", "Vesper", "Flint", "Talon", "Sable", "Jinx", "Cinder", "Thorn", "Echo", "Blitz", "Nox", "Ridge", "Ash"]
-  };
+  /* Dec 4: the rival (another keeper and slime on the map) is gone (Isaac: "since we got away from the... tamer thing, the
+   * rival doesn't really make sense"). */
   var SKILL_CARDS = { count: 3, newWeight: 3, ownedWeight: 2, passiveWeight: 1 };
+  /* Dec 4 (Isaac: "I want the same stat like abilities and roles to be accessible to the enemies... I want them to level up
+   * as they kill things, and I want them to also increase stats... some of them might be able to use their stats and
+   * skills to their advantage and be stronger than you"). Any enemy (wild slime, dwarf, Crowned, boss) that knocks
+   * something out earns XP: `xp` for what it beat (your slime, a slime fighting at your side or in your horde, another
+   * wild slime, an egg in Night Siege). Every `need` XP (+ needPer more for each level it already grew) it goes up a
+   * level, with no cap (max 0), and raises a stat the way you do (STAT_PICKS: same tiers), leaning `lean` of the time to
+   * what suits it: a bruiser STR and VIT, a swarm slime AGI, a crossbowman DEX, the rest whatever it raised before.
+   * What a point does for it (`per`): STR and INT its bite and moves, VIT its health (and it heals that much), AGI its
+   * speed and dodging, DEX its aim, LUK its chance of a critical hit on you. Its move comes round faster by `moveCd` a
+   * level. A grown one shows little gold chevrons over its health bar. */
+  var FOE_GROW = { on: true, xp: { player: 6, ally: 2, wild: 1, egg: 2 }, need: 2, needPer: 1, max: 0, lean: 0.6,   /* max 0: no cap (Dec 4, Isaac: "Don't cap it. They can just keep growing") */ heal: 0.25,
+    per: { str: 0.05, int: 0.05, vit: 0.07, agi: 0.025, agiFlee: 2, dex: 3, luk: 1.5 }, critMul: 1.5, moveCd: 0.06, moveCdMin: 0.5 };
+  /* Dec 4 (Isaac: "incorporate it into the skill card area. So when we get a skill level up, um, below it, we should have
+   * like three or four... different stats... the only way we can level them up is just kind of like random... it rotates
+   * randomly. That way, your build doesn't necessarily go the way you want"). Base levels no longer give status points to
+   * spend. Instead every job level comes with a pick: `count` stats at random (of STR, AGI, VIT, INT, DEX, LUK), and the
+   * one you click goes up by `raise`. Measured: the old base levels gave about one raise a job level, so the pace is the
+   * same. While your horde can still grow, `hordeChance` of the time one of the picks is a horde slot instead (the slots
+   * used to be bought with status points). A Clear Slime's reward for taking its element is `clearPicks` extra picks. */
+  /* Dec 4 (Isaac: "sometimes... instead of luck being plus one or plus two, it's like plus three or four... rare... different
+   * tiers"): each stat on offer rolls its own tier. tiers: how much it raises the stat, how often (weights), and its name on
+   * the button. On average a pick gives about 1.3 (it was 1). */
+  /* Dec 4 (Isaac: "a reroll button for when we get our skills... roll both the skill and the stat upgrades"): one reroll
+   * deals new skill cards and new stat picks together (only the ones still waiting). A run starts with `start`, gets one
+   * more every `every` job levels, and the Lab's Lucky Dice adds more at the start. */
+  var REROLL = { on: true, start: 2, every: 5 };
+  var STAT_PICKS = { on: true, count: 4, raise: 1, hordeChance: 0.3, clearPicks: 3,
+    tiers: [ { raise: 1, w: 78 }, { raise: 2, w: 15, name: "Good" }, { raise: 3, w: 5.5, name: "Rare" }, { raise: 4, w: 1.5, name: "Jackpot" } ] };
 
   /* Pacing (Nov 16): the opening was slow for what it paid.
    *   jobEarly              the first job levels cost this fraction of the curve,
@@ -1221,29 +1207,8 @@
 
   var FAINT = {
     duration: 3.2,
-    joyLoss: 18,
     reviveHpRatio: 0.22
   };
-
-  var NEGLECT = {
-    hungryFullness: 40,
-    starvingFullness: 18,
-    sadHappiness: 40,
-    miserableHappiness: 20,
-    hungry:    { move: 0.86, fire: 0.9,  acquire: 0.75 },
-    starving:  { move: 0.64, fire: 0.72, acquire: 0.5 },
-    sad:       { move: 0.9,  fire: 1,    acquire: 0.85 },
-    miserable: { move: 0.78, fire: 1,    acquire: 0.65 }
-  };
-
-  /* Happiness combat tiers. Threshold is inclusive minimum. */
-  var HAPPINESS_TIERS = [
-    { min: 90, id: "joyful", name: "Joyful", fireRate: 1.35, extraShots: 1, damage: 1.1 },
-    { min: 70, id: "happy", name: "Happy", fireRate: 1.2, extraShots: 1, damage: 1.0 },
-    { min: 40, id: "content", name: "Content", fireRate: 1.1, extraShots: 0, damage: 1.0 },
-    { min: 20, id: "unhappy", name: "Unhappy", fireRate: 1.0, extraShots: 0, damage: 1.0 },
-    { min: 0, id: "miserable", name: "Miserable", fireRate: 0.88, extraShots: 0, damage: 0.9 }
-  ];
 
   var WEAPONS = {
     emberLob: {
@@ -1540,7 +1505,7 @@
 
   /* Evolution rules:
    * to: form id
-   * minLevel, minFood (meals eaten), minHappiness, minHpRatio
+   * minLevel, minHpRatio (Dec 4: food and happiness are gone)
    * optional: kind "neglect" | "recover" | "standard"
    */
   var SPECIES = {
@@ -1583,7 +1548,7 @@
       base: { maxHp: 62, speed: 108, magnet: 74, damage: 0.7 },
       startWeapon: "plainSpurt",
       evolutions: [
-        { to: "plubel", kind: "standard", minLevel: 2, minFood: 2, minHappiness: 35, minHpRatio: 0.3 }
+        { to: "plubel", kind: "standard", minLevel: 2, minHpRatio: 0.3 }
       ]
     },
     plubel: {
@@ -1597,7 +1562,7 @@
       base: { maxHp: 82, speed: 124, magnet: 80, damage: 0.85 },
       startWeapon: "scorchLob",
       evolutions: [
-        { to: "plub", kind: "standard", minLevel: 4, minFood: 5, minHappiness: 45, minHpRatio: 0.35 }
+        { to: "plub", kind: "standard", minLevel: 4, minHpRatio: 0.35 }
       ]
     },
     nimbi: {
@@ -1611,7 +1576,7 @@
       base: { maxHp: 62, speed: 108, magnet: 74, damage: 0.7 },
       startWeapon: "plainSpurt",
       evolutions: [
-        { to: "nimbin", kind: "standard", minLevel: 2, minFood: 2, minHappiness: 35, minHpRatio: 0.3 }
+        { to: "nimbin", kind: "standard", minLevel: 2, minHpRatio: 0.3 }
       ]
     },
     nimbin: {
@@ -1625,7 +1590,7 @@
       base: { maxHp: 82, speed: 126, magnet: 80, damage: 0.85 },
       startWeapon: "shiverSlug",
       evolutions: [
-        { to: "nimb", kind: "standard", minLevel: 4, minFood: 5, minHappiness: 45, minHpRatio: 0.35 }
+        { to: "nimb", kind: "standard", minLevel: 4, minHpRatio: 0.35 }
       ]
     },
     plub: {
@@ -1644,16 +1609,12 @@
           to: "plubar",
           kind: "standard",
           minLevel: 8,
-          minFood: 15,
-          minHappiness: 55,
           minHpRatio: 0.4
         },
         {
           to: "volmar",
           kind: "neglect",
           minLevel: 8,
-          maxFood: 7,
-          maxHappiness: 25,
           minHpRatio: 0
         }
       ]
@@ -1673,8 +1634,6 @@
           to: "pluboom",
           kind: "standard",
           minLevel: 15,
-          minFood: 40,
-          minHappiness: 65,
           minHpRatio: 0.5
         }
       ]
@@ -1693,8 +1652,6 @@
           to: "plubomar",
           kind: "standard",
           minLevel: 22,
-          minFood: 75,
-          minHappiness: 75,
           minHpRatio: 0.6
         }
       ]
@@ -1724,8 +1681,6 @@
           to: "plubar",
           kind: "recover",
           minLevel: 10,
-          minFood: 22,
-          minHappiness: 70,
           minHpRatio: 0.5
         }
       ]
@@ -1748,16 +1703,12 @@
           to: "nimbor",
           kind: "standard",
           minLevel: 8,
-          minFood: 15,
-          minHappiness: 55,
           minHpRatio: 0.4
         },
         {
           to: "volmar",
           kind: "neglect",
           minLevel: 8,
-          maxFood: 7,
-          maxHappiness: 25,
           minHpRatio: 0
         }
       ]
@@ -1777,8 +1728,6 @@
           to: "nimbaro",
           kind: "standard",
           minLevel: 15,
-          minFood: 40,
-          minHappiness: 65,
           minHpRatio: 0.5
         }
       ]
@@ -1797,8 +1746,6 @@
           to: "nimborus",
           kind: "standard",
           minLevel: 22,
-          minFood: 75,
-          minHappiness: 75,
           minHpRatio: 0.6
         }
       ]
@@ -1828,8 +1775,9 @@
    * No enemies spawn until `enemyLead` seconds before the hatch, then the
    * opening wave floods in (`openingFlood` Belin). */
   var HATCH = {
-    time: 8,             /* Nov 20: 8 s, the same as a respawned egg (RESPAWN.hatchSec) */
-    enemyLead: 1,
+    time: 1,             /* Dec 1 (Isaac: "start off as an egg and hatch immediately"): one second, long enough to see it crack. Was 8.
+                          * An egg you come back as after falling is the same (RESPAWN.hatchSec). */
+    enemyLead: 0,        /* nothing arrives before you are out of the shell (was 1 s before the hatch) */
     openingFlood: 4,
     feedBonus: 0,
     protectBonus: 0,
@@ -1916,7 +1864,25 @@
       contactCd: 0.7,
       elite: true,
       boss: true
-    }
+    },
+    /* Dec 4: Night Siege's dwarves (SIEGE.dwarves, net/dwarf-sim.js). Only ever in Night Siege (dwarf). Their health,
+     * bite and XP are the night's (SIEGE.dwarves) times their own share (hpK, dmgK, xpK). moves: what each one does
+     * besides walking up and hitting you; every move is one you can see coming and step out of:
+     *   shot  something flies at where you were (look: how it looks)     ring  it swings round itself after a wind-up
+     *   drop  a mark under you, then it lands there (mark: what it leaves on you, for markT s)
+     * reach [min, max]: how far you have to be; cd [min, max] s between uses; dmg: of its bite; from: the first night it
+     * knows it. keep: a crossbowman holds off about this far and shoots. */
+    dw_axe: { id: "dw_axe", name: "Ironbeard", dwarf: "axe", role: "bruiser", color: "#b04a3a", accent: "#9aa2b0", radius: 13, hp: 30, speed: 92, damage: 6, xp: 15, contactCd: 0.8,
+      hpK: 1, dmgK: 1, xpK: 1, says: "Axe. Chops up close, throws his axe from further off, and spins it round when you crowd him.",
+      moves: [ { id: "dw_throw", name: "Axe Throw", shape: "shot", look: "axe", reach: [110, 270], cd: [4, 6], dmg: 0.9, speed: 240, r: 9 },
+               { id: "dw_spin", name: "Whirl", shape: "ring", reach: [0, 76], cd: [5, 7], dmg: 1.3, r: 74, warn: 0.7, from: 2 } ] },
+    dw_xbow: { id: "dw_xbow", name: "Bolter", dwarf: "xbow", role: "ranged", color: "#2e6a5a", accent: "#e8c050", radius: 12, hp: 20, speed: 80, damage: 4, xp: 13, contactCd: 1,
+      hpK: 0.65, dmgK: 0.8, xpK: 0.9, keep: 190, says: "Crossbow. Keeps his distance and shoots; later on he looses three at once.",
+      moves: [ { id: "dw_bolt", name: "Bolt", shape: "shot", look: "bolt", reach: [40, 330], cd: [2.0, 2.8], dmg: 1.25, speed: 380, r: 6 },
+               { id: "dw_volley", name: "Volley", shape: "shot", look: "bolt", n: 3, spread: 0.24, reach: [40, 300], cd: [7, 9], dmg: 0.9, speed: 340, r: 6, from: 3 } ] },
+    dw_hammer: { id: "dw_hammer", name: "Guard", dwarf: "hammer", role: "tank", color: "#3a5a9a", accent: "#e88a3a", radius: 15, hp: 60, speed: 66, damage: 8, xp: 26, contactCd: 1,
+      hpK: 2, dmgK: 1.35, xpK: 1.7, says: "War hammer. Slow and tough. Smashes up close, and slams the ground where you stand: it holds you in place.",
+      moves: [ { id: "dw_slam", name: "Ground Slam", shape: "drop", reach: [0, 150], cd: [5, 7], dmg: 1.5, r: 54, warn: 0.9, mark: "root", markT: 1.1 } ] }
   };
 
   /* Wave timeline: at `at` seconds, these spawn rates (seconds per spawn) apply.
@@ -1974,13 +1940,28 @@
    *   lost      a follower that falls is gone, and its slots are free again.
    *   dmgMul/hpMul  a follower against a wild one of its own kind. small/big/tough: what one level of a
    *             horde card adds (skill-tree.js HORDE_PASSIVES: Small Fry, Big Bruisers, Thick Skins; Room for More adds a slot).
-   *   leash     farther from you than this and it is brought back to your side. */
+   *   leash     farther from you than this and it is brought back to your side.
+   *   retreat/mend/back/regen   below `retreat` of its health a follower falls back to your side and heals `mend` of
+   *             its health a second until it is at `back`, then goes back in; every follower heals `regen` a second.
+   * Dec 2 tuning (a bot played 12-minute runs, scripts/horde-tune notes in WHATS_NEW): with the first numbers a
+   * follower lived about 18 s and landed under a tenth of the kills, and spending points on the horde did worse than
+   * spending them on stats. Now: slots cheaper, followers tougher and harder-hitting, and they fall back to heal. */
   var HORDE = {
-    maxSlots: 6, slotCost: [3, 4, 6, 8, 10, 12],
+    maxSlots: 6, slotCost: [2, 3, 4, 5, 6, 8],
+    /* Dec 3 (Isaac: "maximum three for other people... only to the four slot. That way, the only one that can get the
+     * biggest slime is the... sweet jelly slime"). Gummy is the crowd slime: it buys all maxSlots and takes every
+     * level of Room for More. Every other slime buys `baseSlots` and Room for More gives it `baseCard` at most, so
+     * 3 slots (three small ones, a Knight and a small one, or one Baron), 4 with the card (a King). An Emperor
+     * (5 slots) only ever follows a Sweet Gummy. */
+    baseSlots: 3, baseCard: 1, crowd: { gummy: 1 }, emperorRank: 5,
+    sourLess: 1,
+    friendShare: 0.5,    /* Dec 3: a Sweet move's heal and power-up on another player's slime, against on a follower */         /* Dec 3 (Isaac: "maybe one less"): a Sour Gummy leads one slot fewer than a Sweet one, 7 to 8 */
     cost: [1, 1, 2, 3, 4, 5],
     waitSec: 14, range: 92,
-    dmgMul: 1.4, hpMul: 1.6, small: 0.08, big: 0.08, tough: 0.06,
-    leash: 1000, ring: [86, 58]
+    dmgMul: 1.6, hpMul: 2.2, small: 0.08, big: 0.08, tough: 0.06,
+    retreat: 0.35, mend: 0.08, back: 0.9, regen: 0.01,
+    leash: 1000, ring: [86, 58],
+    send: 900            /* click a slime and the whole horde goes for it, if it is within this of you (faction-sim.js _rallyAct) */
   };
 
   /* Wild hordes (Dec 1, Isaac: "random hordes of slimes roaming around"). js/net/horde-sim.js.
@@ -2067,26 +2048,6 @@
     return Math.max(1, Math.round((XP.base * Math.pow(level, XP.power) + 8 * level) * (early || 1)));
   }
 
-  /* 17z33 (Isaac): how much hunger and misery are holding the partner back right now. Grows step by step
-   * (5% of the way at a time) as the belly empties below hungryAt or happiness falls below miseryAt, and
-   * stops at the floor: an empty belly and zero happiness can't get any worse. Never costs health.
-   * speed / damage / rate are multipliers (rate: attacks per second). */
-  function carePenalty(fullness, happiness) {
-    var C = CARE, HF = C.hungerFloor || {}, MF = C.miseryFloor || {}, hAt = C.hungryAt || 35, mAt = C.miseryAt || 40;
-    var h = Math.max(0, Math.min(1, (hAt - (fullness || 0)) / hAt)), m = Math.max(0, Math.min(1, (mAt - (happiness || 0)) / mAt));
-    h = Math.round(h * 20) / 20; m = Math.round(m * 20) / 20;
-    function at(floor, k, t) { return 1 - (1 - (floor[k] != null ? floor[k] : 1)) * t; }
-    return { hunger: h, misery: m, key: Math.round(h * 20) + "." + Math.round(m * 20),
-      speed: at(HF, "speed", h) * at(MF, "speed", m), damage: at(HF, "damage", h) * at(MF, "damage", m), rate: at(HF, "rate", h) * at(MF, "rate", m) };
-  }
-
-  function happinessTier(value) {
-    var i;
-    for (i = 0; i < HAPPINESS_TIERS.length; i++) {
-      if (value >= HAPPINESS_TIERS[i].min) return HAPPINESS_TIERS[i];
-    }
-    return HAPPINESS_TIERS[HAPPINESS_TIERS.length - 1];
-  }
 
   function waveAt(time) {
     var found = WAVES[0];
@@ -2099,7 +2060,6 @@
 
   global.DBH = {
     CARE: CARE,
-    HAPPINESS_TIERS: HAPPINESS_TIERS,
     WEAPONS: WEAPONS,
     STAT_UPGRADES: STAT_UPGRADES,
     SPECIES: SPECIES,
@@ -2114,46 +2074,34 @@
     EMPEROR_SPAWN: EMPEROR_SPAWN,
     CROWNED: CROWNED,
     DIRECT: DIRECT,
+    WATER_WAYS: WATER_WAYS,
+    CLEAR: CLEAR,
+    SEEDS: SEEDS,
+    CROSSING: CROSSING,
+    BRANCH: BRANCH,
+    ELEMENT_STATS: ELEMENT_STATS,
+    WILD_MOVES: WILD_MOVES,
+    FLAVORS: FLAVORS,
     HORDE: HORDE,
     WILD_HORDE: WILD_HORDE,
     XP: XP,
     PLAYER: PLAYER,
     KNOCKBACK: KNOCKBACK,
     KEEPER: KEEPER,
-    FOOD: FOOD,
-    rollFoodKind: rollFoodKind,
-    RARE_FOODS: RARE_FOODS,
     SPEEDS: SPEEDS,
     TRAIN_FX: TRAIN_FX,
-    vegBoosts: vegBoosts,
-    VEG_MAX: VEG_MAX,
-    CROPS: CROPS,
-    CROP_ORDER: CROP_ORDER,
-    SEED_DROP: SEED_DROP,
-    seedId: seedId,
-    cropOfSeed: cropOfSeed,
-    isSeed: isSeed,
-    rollSeedKind: rollSeedKind,
-    DIET: DIET,
-    dietOf: dietOf,
-    gardenPlots: gardenPlots,
-    cropStage: cropStage,
     LEASH: LEASH,
     PACING: PACING,
     LEVEL_PAUSE: LEVEL_PAUSE,
-    SKILL_CARDS: SKILL_CARDS,
+    SKILL_CARDS: SKILL_CARDS, STAT_PICKS: STAT_PICKS, REROLL: REROLL, FOE_GROW: FOE_GROW,
     TERRAIN: TERRAIN,
+    LOOT: LOOT,
     STORM: STORM,
     LIVING: LIVING,
     NESTS: NESTS,
     LEVELS: LEVELS,
     SIM_LOD: SIM_LOD,
     MODES: MODES,
-    favouriteFood: favouriteFood,
-    isFavourite: isFavourite,
-    dislikedFood: dislikedFood,
-    isDisliked: isDisliked,
-    foodFill: foodFill,
     SIEGE: SIEGE,
     VERSUS: VERSUS,
     BLOODLINE: BLOODLINE,
@@ -2165,9 +2113,10 @@
     PVP: PVP,
     ALLY_GROWTH: ALLY_GROWTH,
     WAR: WAR, WARPLAY: WARPLAY, WAREND: WAREND, WARFRONT: WARFRONT,
-    RIVAL: RIVAL,
+
     PLAGUE: PLAGUE,
     WORLD_EVENTS: WORLD_EVENTS,
+    RALLY: RALLY,
     DOWN_TIMER: DOWN_TIMER,
     /* where the ranch partner walks this frame: { mx, my, moving } (farm.js and progression.js both use it) */
     farmFollow: function (x, y, mx, my, dt, cfg) {
@@ -2181,13 +2130,11 @@
     LAB: LAB,
     DAILY: DAILY,
     CURSES: CURSES,
-    DEX: DEX,
     SLIMEPOD: SLIMEPOD,
-    HATCH_LIFE: HATCH_LIFE,
     HOME: HOME,
     MEMORY: MEMORY,
     ITEMS: ITEMS,
-    TROPHY: TROPHY,
+
     GRASSFIRE: GRASSFIRE,
     STATUS: STATUS,
     GROUND_STRIKE: GROUND_STRIKE,
@@ -2200,12 +2147,10 @@
     LAVA: LAVA,
     PACKS: PACKS,
     FAINT: FAINT,
-    NEGLECT: NEGLECT,
     SAVE_KEY: SAVE_KEY,
     PALETTE: PALETTE,
     FX: FX,
     xpForLevel: xpForLevel,
-    happinessTier: happinessTier, carePenalty: carePenalty,
     waveAt: waveAt,
     /* End-of-round survivor brawl. everyLevels: 1 = after every level-up, 3 = every third. */
     /* What morphing gives on the spot, per morph (hatching does
@@ -2217,7 +2162,7 @@
     KEEPER_LEVEL: { xpMul: 7, luckyEvoPer: 0.004, luckyEvoMax: 0.25 },
     /* Eggs beyond the five starters open by defeating that Seedling in the wild:
      * `first` for the first egg won, `step` more for each one after. */
-    EGG_UNLOCK: { first: 1000, step: 250, starters: ["plub", "nimb", "pomi", "morbi", "brimi"] },
+    EGG_UNLOCK: { first: 1000, step: 250, common: ["plub", "nimb", "pomi", "morbi", "brimi"], starters: ["clear"]   /* Dec 2: only the Clear Egg is open at first; the rest are earned (CLEAR) */ },
     EVO_BOOST: { damage: 0.08, cooldown: 0.03, speed: 0.03, minHpRatio: 0.75, maxCount: 6 },
     /* 17z33 (Isaac): the morph cinema (game.js): how long it plays, when the flash comes, how soon it can be
      * skipped, the most the sim holds the keeper out of the fight if the client never says it is over, the grace after */
@@ -2276,20 +2221,10 @@
       noTimeLimit: true,           /* 17z33: stay as long as you like (the world goes on; the belly empties); leave by the gate */
       exitGate: { y: 784, reach: 66 },
       warnAt: [15, 5],
-      petJoy: 8,
       petRadius: 58,
       /* 17z33 (Isaac): the partner hangs back, so feeding means walking up to it. It only follows once you're
        * `leash` away, and stops `gap` from you (outside petRadius); walk up to it and it stays put. */
       follow: { gap: 84, leash: 120 },
-      trainJoy: 6,
-      trainBond: 10,
-      trainCooldown: 0,   /* no wait between training sessions (Nov 18) */
-      fullnessDecayPerSec: 0.85,
-      hungerDrainMult: 0.05,
-      careMistakeFullnessRatio: 0.30,
-      careMistakeJoyHit: 8,
-      careMistakeBondHit: 6,
-      exitHungerPrompt: "icon",
       /* Enlarged fenced yard. Stations sit in the infield; the agility
        * track is a black ring just inside the fence (see farm.js trackGeom). */
       /* 17z33: training runs on food and on getting out there.
@@ -2346,8 +2281,7 @@
       winReward: 8,
       betPool: 6,
       minBetPayout: 1
-    },
-    FARM_HUNGER_DRAIN_MULT: 0.05
+    }
   };
 })(window);
 

@@ -171,7 +171,7 @@ function main() {
     assert(m.enemyHpMul === 1 && m.xpMul === 1, "resume mods");
   });
 
-  check("authority farm.enter and end-brawl resume reset weather", function () {
+  check("authority end-brawl resume resets weather", function () {
     const data2 = dataFixture();
     const sim = new mission.MissionSim({ hz: 25, seed: 3, data: data2, viewW: 1280, viewH: 720 });
     const auth = new authMod.Authority({ sim: sim, hz: 25, seed: 3, mission: true, data: data2, debug: true, allowDebugIntents: true });
@@ -179,10 +179,6 @@ function main() {
     sim.freezeParty(1);
     weather.force(sim, "eclipse", { data: data2 });
     sim.weather.fadeT = sim.weather.fadeMax;
-    const entered = auth.act({ type: "farm.enter", id: "local", scheduled: true });
-    assert(entered.ok, "farm.enter " + (entered.reason || ""));
-    assert(weather.idOf(sim) === "clear", "farm phase weather " + weather.idOf(sim));
-    assert(weather.liveMods(sim, { data: data2 }).enemyHpMul === 1, "farm atk/hp");
     weather.force(sim, "clayPlunge", { data: data2 });
     sim.phase = "brawl";
     weather.clearPhase(sim, { data: data2, phase: "brawl" });

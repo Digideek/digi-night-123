@@ -7,7 +7,6 @@ body.is-phone.touch-ui .tp-big b { font-size: 12px; } body.is-phone.touch-ui .tp
 body.is-phone.touch-ui .tp-mid { width: 66px; height: 66px; font-size: 12px; }
 body.is-phone.touch-ui .tp-act { right: max(124px, calc(env(safe-area-inset-right) + 112px)); }
 body.is-phone.touch-ui .tp-farm { right: max(112px, calc(env(safe-area-inset-right) + 100px)); bottom: max(104px, calc(env(safe-area-inset-bottom) + 92px)); }
-body.is-phone.touch-ui .tp-feed { right: max(22px, calc(env(safe-area-inset-right) + 10px)); bottom: max(128px, calc(env(safe-area-inset-bottom) + 116px)); }
 body.is-phone.touch-ui #btn-revive { bottom: max(206px, calc(env(safe-area-inset-bottom) + 194px)); }
 body.is-phone.touch-ui #tp-menu, body.is-phone.touch-ui #btn-pause { width: 50px; height: 50px; }
 /* what moved into the run menu */

@@ -1,6 +1,6 @@
 /* Pickup art (Nov 15): the things enemies drop.
  *
- * XP gem, Goo Coins coin, meat, fish, berry and the seed packets are drawn by
+ * XP gem, Goo Coins coin, wood and the shop items are drawn by
  * scripts/art/make_items.py (28x28, cel-shaded, tinted outline) and loaded
  * from assets/items/pickups/. On the field each drop gets a soft shadow, a
  * glow in its own colour, a gentle bob, and gems and coins twinkle; the coin
@@ -13,23 +13,16 @@
   var S = D.sprites;
   if (!S || typeof document === "undefined") return;
 
-  var CROPS = ["carrot", "cucumber", "tomato", "corn", "cabbage", "potato"];
-  var FILES = { meat: ["meat"], fish: ["fish"], berry: ["berry"], xp: ["xp_0", "xp_1"], bits: ["bits_0", "bits_1", "bits_2", "bits_1"]   /* frame 4 is frame 2 again (the coin bobs back) */, wood: ["wood"], evo: ["evo"] };
-  var GLOW = { meat: "#ff9a52", fish: "#5ab8ff", berry: "#ff6ac0", xp: "#4affd8", bits: "#ffd84a", wood: "#e0a060", evo: "#ffa040" };
-  var CROP_GLOW = { carrot: "#f08a28", cucumber: "#5cb848", tomato: "#e83a30", corn: "#f4d040", cabbage: "#9ad860", potato: "#c8a060" };
+  var FILES = { xp: ["xp_0", "xp_1"], bits: ["bits_0", "bits_1", "bits_2", "bits_1"]   /* frame 4 is frame 2 again (the coin bobs back) */, wood: ["wood"], evo: ["evo"] };
+  var GLOW = { xp: "#4affd8", bits: "#ffd84a", wood: "#e0a060", evo: "#ffa040" };
   /* bag / shop / HUD icon names that should show the same picture */
-  var ICONS = { meat: "meat", meatPack: "meat", food: "meat", fish: "fish", fishPack: "fish", berry: "berry", berryPack: "berry", bits: "bits", wood: "wood" };
+  var ICONS = { bits: "bits", wood: "wood" };
   var art = {}, glows = {}, i;
-  /* the rare foods pylon chests hold (17z33) */
-  var RARE = { sweet_nut: "#ffcf5a", protein_steak: "#ff6a5a", golden_meat: "#ffd84a", goo_seed: "#3ad8a8", evo_fruit: "#c080ff", moldy_meat: "#9ab060" };
-  for (i in RARE) { FILES[i] = [i]; GLOW[i] = RARE[i]; ICONS[i] = i; ICONS[i + "Pack"] = i; }
-  for (i = 0; i < CROPS.length; i++) { FILES["seed_" + CROPS[i]] = ["seed_" + CROPS[i]]; GLOW["seed_" + CROPS[i]] = CROP_GLOW[CROPS[i]]; }
   /* 17z33 (Isaac: "in Old Glop's shop only the Meat looked good, the rest looked square, like Paint"): every
    * shop item gets a picture in the meat's style (scripts/art/make_items.py), in the shop, the Bag and the ranch */
   var SHOP_ART = { sprintBoots: "shop_boots", ticket: "shop_ticket", gateKey: "shop_gatekey", lure: "shop_lure", map: "shop_map",
     eraser: "shop_eraser", sigil: "shop_sigil", shellstone: "shop_shellstone", ss_ember: "shop_ss_ember", ss_gold: "shop_ss_gold",
     ss_glow: "shop_ss_glow", ss_spark: "shop_ss_spark", ss_gale: "shop_ss_gale", ss_dawn: "shop_ss_dawn" };
-  for (i = 0; i < CROPS.length; i++) ICONS["seed_" + CROPS[i]] = "seed_" + CROPS[i];
   for (i in SHOP_ART) { FILES[SHOP_ART[i]] = [SHOP_ART[i]]; ICONS[i] = SHOP_ART[i]; }
 
   function load(kind) {
@@ -213,7 +206,6 @@
 
   S.drawPickup = drawPickup;
   S.drawXpOrb = function (ctx, x, y, t) { drawPickup(ctx, "xp", x, y, t); };
-  S.drawMeat = function (ctx, x, y, t) { drawPickup(ctx, "meat", x, y, t); };
   S.drawFish = function (ctx, x, y, t) { drawPickup(ctx, "fish", x, y, t); };
   S.drawBerry = function (ctx, x, y, t) { drawPickup(ctx, "berry", x, y, t); };
   S.getIcon = getIcon;

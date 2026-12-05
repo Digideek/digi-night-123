@@ -20,7 +20,7 @@
   D.TURF = TURF;
   function $(id) { return document.getElementById(id); }
   function bname(id) { var BD = D.biomes && D.biomes.DEFS; return (BD && BD[id] && BD[id].name) || id; }
-  function bcol(id) { return (D.WAR && D.WAR.color && D.WAR.color[id]) || "#ffffff"; }
+  function bcol(id) { return (D.WAR && D.WAR.color && D.WAR.color[id]) || (id === "blight" ? "#9a40e0" : "#ffffff"); }
   function sound(n) { try { if (D.audio && D.audio.sfx) D.audio.sfx(n); } catch (e) {} }
   function clock(t) { t = Math.floor(t || 0); var m = Math.floor(t / 60), s = t % 60; return m + ":" + (s < 10 ? "0" : "") + s; }
 
@@ -182,7 +182,10 @@
       " It took " + clock(run.time) + ". The war goes on and so does your run: keep it, or see how far your side can spread.";
     win.hidden = false;
     sound("base");
-    setTimeout(function () { if (win) win.hidden = true; }, 14000);
+    /* Dec 4: on a phone it gets out of the way by itself sooner, and a tap anywhere on it closes it */
+    var tch = document.body.classList.contains("touch-ui");
+    win.onclick = tch ? function () { win.hidden = true; } : null;
+    setTimeout(function () { if (win) win.hidden = true; }, tch ? 4500 : 14000);
   }
 
   /* ---------- every frame (game.js) ---------- */

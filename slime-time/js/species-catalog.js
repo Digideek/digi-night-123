@@ -40,6 +40,7 @@
     gelorus: 3.4, gelogon: 3.0, pomorus: 2.0, shilorus: 1.5, lulorus: 3.4, belomar: 1.6, zumborus: 0.9, brimorus: 3.2,
     emborus: 3.4, muborus: 2.2, phemorus: 3.4, mubogon: 3.4, oldglop: 0.9, melorus: 2.0, pumomar: 1.8, brimomar: 1.0, halmomar: 1.8, porborus: 1.6,
     blimomar: 1.8, blimorus: 2.0, marborus: 2.8,
+    clear: 0.5,
     /* Warden */
     morbard: 1.3, morbeld: 1.3, porbard: 1.6, melard: 1.8
   };
@@ -379,23 +380,10 @@
     }
   }
 
-  function uniqueMostFood(foodCounts) {
-    if (!foodCounts) return null;
-    var k, best = null, bestN = 0, tied = false, total = 0;
-    for (k in foodCounts) {
-      if (!Object.prototype.hasOwnProperty.call(foodCounts, k)) continue;
-      total += foodCounts[k] || 0;
-      if (foodCounts[k] > bestN) { best = k; bestN = foodCounts[k]; tied = false; }
-      else if (foodCounts[k] === bestN && bestN > 0) tied = true;
-    }
-    if (!best || tied || bestN <= 0) return null;
-    if (bestN <= total / 2) return null;
-    return best;
-  }
 
   function distinctive(cond) {
     if (!cond) return false;
-    return !!(cond.mostFood || cond.minKillsAttribute || cond.minKillsSpecies ||
+    return !!(cond.minKillsAttribute || cond.minKillsSpecies ||
       cond.minBossesBeaten || cond.minFaints || cond.minDesperationTime ||
       cond.minCareMistakes || cond.requiresPartner || cond.item);
   }
@@ -426,8 +414,6 @@
     if (!TREE || !TREE.pickEvolution) return null;
     fromId = resolveId(fromId);
     stats = Object.assign({}, stats || {});
-    /* Always set mostFood so EVO_TREE does not fall back to a tie-breaking first key. */
-    if (!stats.mostFood) stats.mostFood = uniqueMostFood(stats.foodCounts) || "__none__";
     var sigilWarp = null, list0, i0, br0;
     if (hasEvoItem(stats, "sigil") && TREE.branches) {
       list0 = TREE.branches[fromId] || [];
@@ -460,7 +446,6 @@
   function branchProgress(cond, stats) {
     if (!cond) return 1;
     stats = stats || {};
-    var joy = stats.joy == null ? (stats.happiness || 0) : stats.joy;
     var parts = [], ok;
     function ratio(have, need) {
       if (need == null) return;
@@ -468,16 +453,11 @@
       parts.push(Math.max(0, Math.min(1, have / need)));
     }
     if (cond.minLevel != null) ratio(stats.level || 0, cond.minLevel);
-    if (cond.minFood != null) ratio(stats.meals || 0, cond.minFood);
-    if (cond.minHappiness != null) ratio(joy, cond.minHappiness);
-    if (cond.minHpRatio != null && cond.minHpRatio > 0) ratio(stats.hpRatio == null ? 1 : stats.hpRatio, cond.minHpRatio);
-    if (cond.maxFood != null) parts.push((stats.meals || 0) <= cond.maxFood ? 1 : 0);
-    if (cond.maxHappiness != null) parts.push(joy <= cond.maxHappiness ? 1 : 0);
+    if (cond.minHpRatio != null && cond.minHpRatio > 0 && !(D.evoHard && D.evoHard.levelOnly)) ratio(stats.hpRatio == null ? 1 : stats.hpRatio, cond.minHpRatio);
     if (cond.minCareMistakes != null) ratio(stats.careMistakes || 0, cond.minCareMistakes);
     if (cond.minFaints != null) ratio(stats.faints || 0, cond.minFaints);
     if (cond.minDesperationTime != null) ratio(stats.desperationTime || 0, cond.minDesperationTime);
     if (cond.minBossesBeaten != null) ratio(stats.bossesBeaten || 0, cond.minBossesBeaten);
-    if (cond.mostFood) parts.push(((stats.mostFood || (TREE && TREE.mostFood(stats.foodCounts))) === cond.mostFood) ? 1 : 0);
     if (cond.minKillsAttribute) {
       for (ok in cond.minKillsAttribute) ratio((stats.killsAttribute && stats.killsAttribute[ok]) || 0, cond.minKillsAttribute[ok]);
     }
@@ -585,5 +565,4 @@
   D.SHOW_SIZE = SHOW_SIZE;
   D.KEEPER_H = KEEPER_H;
   D.nodeOf = nodeOf;
-  D.uniqueMostFood = uniqueMostFood;
 })(typeof window !== "undefined" ? window : globalThis);

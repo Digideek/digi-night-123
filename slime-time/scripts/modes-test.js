@@ -36,7 +36,7 @@ function run(sim, sec, each) { const n = Math.round(sec * sim.hz); for (let i = 
 
 /* ---- the menu's four modes ---- */
 const M = D.MODES;
-ok(M.main.map(m => m.id).join() === "story,survival,siege,versus", "the main menu has four modes: Story, Survival, Night Siege, Versus");
+ok(M.main.map(m => m.id).join() === "story,survival,siege" && M.off.versus && M.off.duel && !M.shown.some(m => M.off[m.id]), "the main menu has three modes: Story, Survival, Night Siege (Versus and Duel on hold, Dec 2)");
 ok(M.list.filter(m => m.group === "survival").length === 4, "Survival holds open world, one life, ranked and weekly");
 ok(M.list.find(m => m.id === "versus").online, "Versus is marked online only");
 
@@ -47,40 +47,40 @@ sim.players.forEach(p => { p.form = "eggform_plub"; p.hatchLeft = 5; });
 run(sim, 0.2);
 const steps = (D.STORY_STEPS || require(path.join(root, "js/net/story-sim.js")).STEPS);
 ok(of(sim, "story.step").length === 1 && of(sim, "story.step")[0].id === "hatch", "Old Glop starts with the first goal: hatch");
-ok(sim.noRival && sim.noPlague && sim.noEvents, "no rival, no outbreaks, no world events at first");
+ok(sim.noPlague && sim.noEvents, "no outbreaks, no world events at first");
 sim.players[0].form = "plubi"; run(sim, 1.2);
 ok(sim.story.i === 0, "one of two hatched isn't enough");
 sim.players[1].form = "plubi"; run(sim, 0.2);
 ok(sim.story.i === 1 && of(sim, "story.clear")[0].id === "hatch", "both hatched: on to the next goal");
-/* 'all' goals need everyone: only the host feeding is not enough */
-sim.story.i = steps.findIndex(s => s.id === "feed"); sim._storyStart(sim.story.i);
-sim.players[0].foodEaten = 1; run(sim, 1.2);
-ok(sim.story.i === steps.findIndex(s => s.id === "feed"), "a goal for everyone waits until every keeper has done it");
+/* 'all' goals need everyone: only the host learning a skill is not enough (Dec 4: this was the feeding goal, gone now) */
+sim.story.i = steps.findIndex(s => s.id === "skill"); sim._storyStart(sim.story.i);
+sim.players[0].skills = Object.assign({}, sim.players[0].skills, { pw: 3 }); run(sim, 1.2);
+ok(sim.story.i === steps.findIndex(s => s.id === "skill"), "a goal for everyone waits until every keeper has done it");
 const st = of(sim, "story.state").pop();
 ok(st && st.have === 1 && st.need === 2 && st.who.length === 2, "and the tracker shows 1 of 2 done, and who");
-sim.players[1].foodEaten = 1; run(sim, 0.2);
-ok(of(sim, "story.clear").some(e => e.id === "feed") && steps[sim.story.i].id === "level", "when the guest feeds theirs too, it's done and the next goal comes");
+sim.players[1].skills = Object.assign({}, sim.players[1].skills, { pw: 3 }); run(sim, 0.2);
+ok(of(sim, "story.clear").some(e => e.id === "skill") && steps[sim.story.i].id === "evolve", "when the guest does it too, it's done and the next goal comes");
 /* 'party' goals add up */
 sim.story.i = steps.findIndex(s => s.id === "kills"); sim._storyStart(sim.story.i);
 sim.players[0].kills += 7; run(sim, 1.2);
 ok(steps[sim.story.i].id === "kills" && of(sim, "story.state").pop().need === 10, "a party goal is a total: 5 each with two of you, so 10");
 sim.players[1].kills += 3; run(sim, 0.2);
-ok(steps[sim.story.i].id === "feed", "7 + 3 kills does it, whoever got them");
+ok(steps[sim.story.i].id === "level", "7 + 3 kills does it, whoever got them");
 /* things open up */
 sim.story.i = steps.findIndex(s => s.id === "knight"); sim._storyStart(sim.story.i); run(sim, 0.1);
-ok(!sim.noRival && sim.noPlague, "the rival comes once you're on the Knight goal; outbreaks wait");
+ok(sim.noPlague, "outbreaks wait past the Knight goal");
 sim.story.i = steps.findIndex(s => s.id === "baron"); sim._storyStart(sim.story.i); run(sim, 0.1);
 ok(!sim.noPlague && !sim.noEvents, "outbreaks and world events open up for the last goal");
 sim.players.forEach(p => { p.form = "plubar"; }); run(sim, 0.3);
-ok(steps[sim.story.i].id === "hatchery" && !sim.story.done, "a Baron each, then Old Glop's lessons on what's between runs");
+ok(steps[sim.story.i].id === "modes" && !sim.story.done, "a Baron each, then Old Glop's lessons on the rest of the game");
 const xpAt = sim.players[0].xp, clears = of(sim, "story.clear").length;
 run(sim, 5);
-ok(steps[sim.story.i].id === "hatchery", "a lesson stays up for its time");
+ok(steps[sim.story.i].id === "modes", "a lesson stays up for its time");
 const talkSec = steps.filter(s => s.who === "talk").reduce((a, s) => a + s.sec, 0);
 run(sim, talkSec + 2);
-ok(of(sim, "story.done").length === 1 && sim.story.done, "after the lessons (Hatchery, bloodlines, the other modes, the League) the story is done; the run goes on");
+ok(of(sim, "story.done").length === 1 && sim.story.done, "after the lessons (the other modes, the League) the story is done; the run goes on");
 ok(of(sim, "story.clear").length === clears && sim.players[0].xp >= xpAt, "lessons aren't goals: no 'goal done', no XP for listening");
-/* the new goals (17z33): raise a stat, train at the ranch, hit a weakness, warp */
+/* the new goals (17z33): raise a stat, hit a weakness, warp */
 const sim2 = newSim("story", ["local"], { form: "plub", level: 6 });
 run(sim2, 0.2);
 const goTo = id => { sim2.story.i = steps.findIndex(s => s.id === id); sim2._storyStart(sim2.story.i); run(sim2, 0.1); };
@@ -88,8 +88,6 @@ const P2 = sim2.players[0];
 goTo("stats"); P2.statPoints = 5;
 sim2._attrs(P2); P2.attrs.str += 1; run(sim2, 0.2);
 ok(steps[sim2.story.i].id === "side", "raising a stat clears 'Raise a stat (T)'");
-goTo("train"); P2.trainCount = (P2.trainCount || 0) + 1; run(sim2, 0.2);
-ok(sim2.story.i > steps.findIndex(s => s.id === "train"), "a training session at the ranch clears 'Train at the ranch'");
 goTo("weak"); P2.weakHits = (P2.weakHits || 0) + 2; run(sim2, 1.2);
 ok(steps[sim2.story.i].id === "weak", "two weakness hits of three: not yet");
 P2.weakHits += 1; run(sim2, 0.2);
@@ -127,8 +125,8 @@ sim = newSim("siege", ["local"], { level: 20, time: DLEN * 2 + DLEN * SG.startAt
 run(sim, DLEN * (SG.endAt - SG.startAt) * 0.6, s => { s.players[0].hp = s.players[0].maxHp; s.players[0].budInvuln = 1; s.players[0].keeperHp = 50; });
 SG.nest.hp = eggHp0;
 ok(of(sim, "siege.night")[0].boss && of(sim, "siege.boss").length === 1, "night 3 brings a boss");
-const n3 = sim.enemies.filter(e => e.siege && !e.boss).map(e => (D.SPECIES[e.type] || {}).stage);
-ok(n3.length && n3.every(s => SG.stages[2].indexOf(s) >= 0), "night 3's attackers are " + SG.stages[2].join("/"));
+const n3 = sim.enemies.filter(e => e.siege && !e.boss);
+ok(n3.length && n3.every(e => D.ENEMIES[e.type] && D.ENEMIES[e.type].dwarf), "night 3's attackers are all dwarves (Dec 4)");
 /* two players: the whole wave comes in round the nest (Sprout Hollow, 17z33), wherever you are */
 sim = newSim("siege", ["local", "g1"], { level: 8, time: DLEN * SG.startAt - 0.2 });
 sim.players[1].x = 4000; sim.players[1].mx = 4026;
@@ -143,7 +141,7 @@ sim = newSim("versus", ["local", "g1"], { level: 3 });
 run(sim, 0.2);
 const [A, B] = sim.players;
 ok(A.x < -1000 && B.x > 1000, "each keeper starts on their own side (" + Math.round(A.x) + " / " + Math.round(B.x) + ")");
-ok(sim.noRival && sim.noPlague && sim.noEvents, "no rival, outbreaks or world events in a race");
+ok(sim.noPlague && sim.noEvents, "no outbreaks or world events in a race");
 ok(!sim._pvpFoes(A, B), "no fighting each other during the race");
 const st0 = of(sim, "vs.state").pop();
 ok(st0 && st0.phase === "race" && st0.left > VS.race - 10 && st0.players.length === 2, "every screen sees the clock and both levels");

@@ -608,7 +608,21 @@
 
   function resetFx() { fx.motes.length = 0; fx.meteors.length = 0; fx.drops.length = 0; fx.splash.length = 0; fx.farFlash = 0; }
 
+  /* Dec 4 (Isaac: "the weather affects the slime's attacks... lightning affects lightning, rain affects water,
+   * winter helps ice, summer helps fire"): what the sky does for a slime of each element right now.
+   * el: moves.js ultElementOf (fire, magma, water, ice, lightning...). Returns { mul, why } (mul 1 when nothing). */
+  var SKY_BOOST = { storm: { lightning: 1.3, water: 1.25 }, rain: { water: 1.25 }, winter: { ice: 1.25 }, summer: { fire: 1.25, magma: 1.25 } };
+  var SKY_WHY = { storm: "the thunderstorm", rain: "the rain", winter: "winter", summer: "summer" };
+  function elementBoost(el, weatherId, seasonId) {
+    var w = canonicalId(weatherId), m = 1, why = [], b;
+    if (!el) return { mul: 1, why: "" };
+    b = SKY_BOOST[w] && SKY_BOOST[w][el]; if (b) { m *= b; why.push(SKY_WHY[w]); }
+    b = SKY_BOOST[seasonId] && SKY_BOOST[seasonId][el]; if (b) { m *= b; why.push(SKY_WHY[seasonId]); }
+    return { mul: m, why: why.join(" and ") };
+  }
   var api = {
+    SKY_BOOST: SKY_BOOST,
+    elementBoost: elementBoost,
     CATALOG: CATALOG,
     SCHEDULE: SCHEDULE,
     FX_CAP: FX_CAP,

@@ -39,10 +39,7 @@ ok(Math.abs(t1.allyMaxHp / t0.allyMaxHp - 1.10) < 1e-9 && Math.abs(t1.allyCrit -
 w.p.trainStats = { offense: 50, intelligence: 50, agility: 50 }; w.p.bondTrain = 50; w.p._statsKey = null;
 const bonus1 = w.sim._jobBonus(w.p), dd = k => bonus1[k] - bonus0[k];
 ok(["str", "dex", "int", "luk", "agi", "vit"].every(k => dd(k) === 5), "and every 10 points still give status points: 50 of each = +5 STR, DEX, INT, LUK, AGI and VIT");
-/* happiness drops slower with Bond */
-function joyAfter(bond) { const q = mk(); q.p.bondTrain = bond; q.p.fullness = 0; q.p.happiness = 80; for (let i = 0; i < 100; i++) q.sim._updateCare(q.p, 0.1); return 80 - q.p.happiness; }
-const lost0 = joyAfter(0), lost50 = joyAfter(50);
-ok(lost0 > 0 && Math.abs(lost50 / lost0 - 0.85) < 0.02, "starving for 10 s: happiness drops " + lost0.toFixed(1) + " with no Bond, " + lost50.toFixed(1) + " with 50 Bond (15% slower)");
+/* (Dec 4: feeding is gone, so nothing starves: the Bond check on starving went with it) */
 /* partner run speed from the track */
 w = mk(); const m0 = w.sim._stats(w.p).budSpeedMul;
 w.p.trainStats = { offense: 0, intelligence: 0, agility: 60 }; w.p._statsKey = null;

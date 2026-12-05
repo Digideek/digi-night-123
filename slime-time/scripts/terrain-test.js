@@ -36,8 +36,10 @@ sim.time = (((D.SEASONS_CFG && D.SEASONS_CFG.lengthSec) || 486) * 4) * 1 + 10; u
 r = a.act({ type: "prop.use", id: p.id, tx: 2, ty: 2 });
 ok(r.ok && D.TERRAIN.spire.evil[1].indexOf(r.enemyType) >= 0, "in Year 2 a King comes out (" + r.enemyType + ")");
 p.x = 6.5 * 48; const o0 = sim.orbs.length;
-r = a.act({ type: "prop.use", id: p.id, tx: 6, ty: 2 });
-ok(r.ok && sim.orbs.length === o0 + 1 + D.TERRAIN.cache.xpOrbs && sim.orbs.some(o => o.kind === "bits"), "a cache drops Drops and XP (" + (sim.orbs.length - o0) + " pickups)");
+p.bits = 0; r = a.act({ type: "prop.use", id: p.id, tx: 6, ty: 2 });
+ok(!r.ok && /Drops/.test(r.reason || ""), "Dec 3: a cache is a chest: shut until you can pay (" + r.reason + ")");
+p.bits = 50; r = a.act({ type: "prop.use", id: p.id, tx: 6, ty: 2 });
+ok(r.ok && r.item && p.bits === 35 && sim.orbs.length === o0 + D.TERRAIN.cache.xpOrbs && !sim.orbs.some(o => o.kind === "bits"), "paid 15: an item and XP, no free Drops (" + (sim.orbs.length - o0) + " pickups)");
 r = a.act({ type: "prop.use", id: p.id, tx: 6, ty: 2 });
 ok(!r.ok, "and only once");
 console.log(failed ? "terrain-test: " + failed + " failed" : "terrain-test: all passed");

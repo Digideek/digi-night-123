@@ -23,7 +23,6 @@
     reviveHold: 3,        /* seconds holding Interact next to a downed partner */
     reviveRadius: 84,
     reviveHp: 0.5,
-    farmWaitMax: 80,      /* longest the fight waits for friends at the ranch */
     awayKeep: 75,         /* seconds a dropped friend's partner is kept */
     spawnPerPlayer: 0.45, /* +45% enemies per extra keeper */
     busyMax: 15,          /* seconds of safety while picking an upgrade */
@@ -83,7 +82,7 @@
     while (r.length && t - r[0] > CHAT.per) r.shift();
     if (r.length >= CHAT.burst) { if (id === myId) emit("chat", { sys: 1, text: "Slow down a little: too many messages at once." }); return; }
     r.push(t);
-    var m = { t: "chat", id: id, name: pl.name || "Keeper", col: pl.color || null, text: text, at: t };
+    var m = { t: "chat", id: id, name: pl.name || "Slime", col: pl.color || null, text: text, at: t };
     chatKeep(m);
     toAll(m);
     emit("chat", m);
@@ -102,7 +101,7 @@
     while (r.length && t - r[0] > 3000) r.shift();
     if (r.length >= 4) return;
     r.push(t);
-    var m = { t: "ping", id: id, name: pl.name || "Keeper", col: pl.color || null, k: c.k, x: c.x, y: c.y, sid: c.sid, at: t };
+    var m = { t: "ping", id: id, name: pl.name || "Slime", col: pl.color || null, k: c.k, x: c.x, y: c.y, sid: c.sid, at: t };
     toAll(m, true);
     emit("ping", m);
   }
@@ -226,7 +225,7 @@
 
   function join(c, name, cb) {
     if (role) leave("restart");
-    myName = name || "Keeper";
+    myName = name || "Slime";
     c = String(c || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
     if (c.length < 4) { cb && cb("Enter the 4-letter room code."); return; }
     connect({ t: "join", code: c, name: myName, token: token }, function (err, m) {
@@ -329,7 +328,6 @@
     try { if (ws) ws.close(); } catch (e) {}
     ws = null;
     var wasPlaying = netRun && run && !run.ended;
-    if (G.inFarm) abortLocalFarm();
     resetAll();
     say(text, true, 8);
     if (wasPlaying) D.bridge.endRun();
@@ -402,6 +400,7 @@
     var existing = sim.player(pl.id);
     if (!existing) {
       var form = eggFormFor(pl.line) || eggFormFor("plub");
+            if (D.CLEAR && form === D.CLEAR.egg && (D.CLEAR.notModes || {})[(sim._mode && sim._mode()) || ""]) form = eggFormFor("plub") || form;   /* Versus and Duel start grown: no Clear Slime there */
       var sp = D.SPECIES[form];
       if (!sp) return false;
       var hostP = sim.player(sim.localId) || sim.players[0];
@@ -414,7 +413,7 @@
         x: pos.x, y: pos.y, mx: pos.x - 30, my: pos.y + 8,
         hp: sp.base.maxHp, maxHp: sp.base.maxHp,
         keeperHp: D.KEEPER.maxHp, keeperMaxHp: D.KEEPER.maxHp,
-        fullness: D.CARE.startFullness, happiness: D.CARE.startHappiness,
+        fullness: D.CARE.startFullness,
         bits: 0, xp: 0, xpNext: sim._xpNeeded(1), level: 1,
         weapons: sp.startWeapon ? [{ id: sp.startWeapon, level: 1, cd: 0.2 }] : [],
         hatchLeft: (D.HATCH && D.HATCH.time) || 20,
@@ -476,13 +475,8 @@
     delete H.net[id]; delete H.holds[id];
   }
 
-  var ACTS = { "pvp.flag": 1, levelup: 1, "shop.buy": 1, capture: 1, "brawl.bet": 1, "field.feed": 1, evolve: 1, "evolve.hold": 1, "stat.add": 1, "horde.slot": 1, "horde.release": 1, "skill.add": 1, "skill.equip": 1, "dna.ask": 1, "dna.answer": 1, burst: 1, "breather.end": 1, "evo.done": 1, "prop.use": 1, "side.pick": 1, "shiny.guard": 1, "bag.discard": 1, "bag.use": 1, "siege.repair": 1, "siege.build": 1, "chest.open": 1, "down.giveup": 1, "gear.dv": 1 };
+  var ACTS = { "pvp.flag": 1, levelup: 1, "shop.buy": 1, capture: 1, "brawl.bet": 1, evolve: 1, "evolve.hold": 1, "element.pick": 1, "element.decline": 1, "element.menu": 1, "stat.pick": 1, reroll: 1, "branch.pick": 1, "stat.add": 1, "horde.slot": 1, "horde.release": 1, "skill.add": 1, "skill.equip": 1, "dna.ask": 1, "dna.answer": 1, burst: 1, "breather.end": 1, "evo.done": 1, "prop.use": 1, "side.pick": 1, "shiny.guard": 1, "bag.discard": 1, "bag.use": 1, "siege.repair": 1, "siege.build": 1, "chest.open": 1, "down.giveup": 1, "gear.dv": 1 };
   /* What a friend's own ranch visit is allowed to change on their record. */
-  var FARM_KEYS = ["fullness", "happiness", "bag", "items", "shopBought", "bits", "trainStats", "trainVisits", "bondTrain",
-    "careMistakes", "foodEaten", "foodCounts", "garden", "bond", "mood", "ignoredSeconds", "starveCycles",
-    "refusedFoodCycles", "refusedThisCycle", "windows", "omenSeen", "lastFarmAt", "farmVisitIndex", "farmDueAt", "trainFresh", "trainTired", "trainBoost", "evoFruit", "shopVisit",
-    "pendingAtkBoost", "atkBoost", "farmWarns"];
-
   function fromGuest(id, d) {
     var pl = players[id], sim = H.sim, auth = H.auth, p;
     if (!pl) return;
@@ -520,7 +514,6 @@
       else if (d.i.type === "shop.buy") intent.item = d.i.item;
       else if (d.i.type === "capture") { intent.enemyId = d.i.enemyId; intent.spot = d.i.spot == null ? null : +d.i.spot; }
       else if (d.i.type === "horde.release") intent.eid = +d.i.eid || 0;
-      else if (d.i.type === "field.feed") intent.food = String(d.i.food || "").slice(0, 24);
       else if (d.i.type === "dna.ask") intent.to = String(d.i.to || "").slice(0, 40);
       else if (d.i.type === "dna.answer") { intent.ok = !!d.i.ok; intent.to = String(d.i.to || "").slice(0, 40); }
       else if (d.i.type === "chest.open") intent.spot = d.i.spot == null ? null : +d.i.spot;
@@ -536,25 +529,6 @@
       var res = auth.act(intent) || { ok: false };
       H.ack[id] = Math.max(H.ack[id] || 0, num(d.n) | 0);
       if (d.i.type === "capture") toOne(id, { t: "res", k: "capture", res: { ok: !!res.ok, reason: res.reason || null, chance: res.chance == null ? null : res.chance, form: res.form || null } });
-    } else if (d.t === "farmGo") {
-      p = sim && sim.player(id);
-      if (p) p.atFarm = true;
-    } else if (d.t === "farmDone") {
-      p = sim && sim.player(id);
-      if (p && p.atFarm) {
-        var sh = Math.max((D.FARM_CFG && D.FARM_CFG.returnShield) || 2, p.pvpShield || 0);
-        p.atFarm = false; p.pvpShield = 0;
-        p.budInvuln = Math.max(p.budInvuln || 0, sh);
-        p.keeperInvuln = Math.max(p.keeperInvuln || 0, sh);
-      }
-      if (p && d.s && typeof d.s === "object") {
-        FARM_KEYS.forEach(function (k) { if (d.s[k] !== undefined) p[k] = d.s[k]; });
-        if (typeof d.s.hp === "number") p.hp = clamp(d.s.hp, 0, p.maxHp || d.s.hp);
-        if (typeof d.s.keeperHp === "number") p.keeperHp = clamp(d.s.keeperHp, p.downed ? 0 : 1, p.keeperMaxHp || d.s.keeperHp);
-        p.pendingFarm = false;
-      }
-      H.ack[id] = Math.max(H.ack[id] || 0, num(d.n) | 0);
-      delete H.farm.pending[id];
     } else if (d.t === "chat") {
       chatPost(id, d.text);
     } else if (d.t === "ping") {
@@ -606,7 +580,6 @@
       return;
     }
     var dt = CFG.tickMs / 1000, i, p, n, t = now();
-    farmStep(sim, t);
     /* safety while choosing an upgrade; shelter for dropped friends */
     var st = D.getState();
     var hn = H.net.local || (H.net.local = {});
@@ -666,39 +639,6 @@
     }
   }
 
-  /* Ranch intermission: hold the fight until every keeper is back. */
-  function farmStep(sim, t) {
-    var f = H.farm, id, any = false, i, p;
-    if (!f.open && sim.phase === "farm") {
-      f.id += 1; f.open = true; f.t0 = t; f.pending = {};
-      for (i = 0; i < sim.players.length; i++) {
-        p = sim.players[i];
-        if (p.id !== sim.localId && !p.away) f.pending[p.id] = true;
-      }
-      return;
-    }
-    if (!f.open) return;
-    for (id in f.pending) { if (sim.player(id) && !sim.player(id).away) any = true; else delete f.pending[id]; }
-    var late = t - f.t0 > CFG.farmWaitMax * 1000;
-    if (sim.phase === "playing" || sim.phase === "farmwait") {
-      if (any && !late) { sim.phase = "farmwait"; return; }
-      f.open = false;
-      sim.phase = "playing";
-      if (D.weather && D.weather.resumePlaying) D.weather.resumePlaying(sim, { data: D });
-      for (id in f.pending) {
-        p = sim.player(id);
-        if (p) { p.pendingFarm = false; p.lastFarmAt = sim.time; p.farmVisitIndex = (p.farmVisitIndex || 0) + 1; }
-      }
-      f.pending = {};
-      /* everyone regroups: downed keepers get back up after the ranch */
-      var up = 0;
-      for (i = 0; i < sim.players.length; i++) {
-        p = sim.players[i];
-        if (p.downed && !p.homeOut) { standUp(p); up += 1; }   /* 17z33b: not one whose home fell (one life) */
-      }
-      sim.emit({ type: "coop.regroup", revived: up });
-    }
-  }
 
   function standUp(p) {
     /* the partner gets back up (the keeper itself cannot be hurt) */
@@ -737,9 +677,9 @@
   }
 
   var FAST = { wc: 1, dl: 1, ch: 1, id: 1, slot: 1, kind: 1, hasKeeper: 1, x: 1, y: 1, vx: 1, vy: 1, facing: 1, tdir: 1, moving: 1, keeperHp: 1, keeperMaxHp: 1, keeperInvuln: 1,
-    mx: 1, my: 1, mfacing: 1, budMoving: 1, hp: 1, maxHp: 1, budInvuln: 1, faint: 1, fullness: 1, happiness: 1, bits: 1, xp: 1, xpNext: 1,
+    mx: 1, my: 1, mfacing: 1, budMoving: 1, hp: 1, maxHp: 1, budInvuln: 1, faint: 1, fullness: 1, bits: 1, xp: 1, xpNext: 1,
     level: 1, kills: 1, aim: 1, ack: 1, desperation: 1, atkBoost: 1, focusId: 1, form: 1, hatchLeft: 1, downed: 1, pendingLevels: 1 };
-  var QUIET = { ignoredSeconds: 1, clock: 1, evoLock: 1, peakHappiness: 1, miracleShimmer: 1, proximityClose: 1, mood: 1, bond: 1, windows: 1, ignoredDuringEvent: 1, undamagedKills: 1 };
+  var QUIET = { ignoredSeconds: 1, clock: 1, evoLock: 1, miracleShimmer: 1, proximityClose: 1, mood: 1, bond: 1, windows: 1, ignoredDuringEvent: 1, undamagedKills: 1 };
   var DROP_EVENTS = { rejected: 1, bits: 1, focus: 1, "lifecycle.resume": 1, join: 1, leave: 1, "level.offers": 1, levelup: 1, shop: 1 };
 
   function sendWorld(sim, mustArrive) {
@@ -750,7 +690,7 @@
       P.push({ id: wid(p.id), x: r1(p.x), y: r1(p.y), mx: r1(p.mx), my: r1(p.my), facing: p.facing, tdir: p.tdir, moving: p.moving ? 1 : 0,
         mfacing: p.mfacing, budMoving: p.budMoving ? 1 : 0, keeperHp: r1(p.keeperHp), keeperMaxHp: p.keeperMaxHp, keeperInvuln: r2(p.keeperInvuln),
         hp: r1(p.hp), maxHp: p.maxHp, budInvuln: r2(p.budInvuln), faint: r2(p.faint), downed: p.downed ? 1 : 0, ack: p.ack, form: p.form, burst: p.burst || 0, burstLeft: p.burstLeft || 0, burstForm: p.burstForm || null, burstStyle: p.burstStyle || null, shiny: p.shiny ? 1 : 0,
-        level: p.level, xp: r1(p.xp), xpNext: p.xpNext, bits: p.bits, fullness: r1(p.fullness), happiness: r1(p.happiness), kills: p.kills, trust: p.trust || null, allied: p.allied || null, war: p.war || null, side: p.side || null, atFarm: p.atFarm ? 1 : 0, pvpFlag: p.pvpFlag ? 1 : 0, pvpOffAt: p.pvpOffAt || 0, md: p.md || null,
+        level: p.level, xp: r1(p.xp), xpNext: p.xpNext, bits: p.bits, fullness: r1(p.fullness), kills: p.kills, trust: p.trust || null, allied: p.allied || null, war: p.war || null, side: p.side || null, atFarm: p.atFarm ? 1 : 0, pvpFlag: p.pvpFlag ? 1 : 0, pvpOffAt: p.pvpOffAt || 0, md: p.md || null,
         hatchLeft: p.hatchLeft == null ? null : r1(p.hatchLeft), desperation: p.desperation ? 1 : 0, atkBoost: r1(p.atkBoost), focusId: p.focusId,
         aim: r2(p.aim), pendingLevels: p.pendingLevels || 0, away: sp && sp.away ? 1 : 0, wc: p.wc || null, ch: p.choosing > 0 ? 1 : 0, dl: p.downLeft != null ? Math.ceil(p.downLeft) : null, rvd: p.rvd || p.beingRevived ? 1 : 0 });
       /* the rest of a player's record only goes to that player, when it changes */
@@ -771,7 +711,7 @@
     }
     for (i = 0; i < s.enemies.length; i++) {
       e = s.enemies[i];
-      E.push([e._id, e.type, Math.round(e.x), Math.round(e.y), Math.round(e.hp), Math.round(e.maxHp), e.facing, e.radius, (e.flash > 0 ? 1 : 0) | (e.boss ? 2 : 0) | (e.emperor ? 4 : 0) | (e.lord ? 8 : 0) | (e.rival ? 16 : 0) | (e.plague ? 32 : 0) | (e.zz ? 64 : 0) | (e.raider ? 128 : 0) | (e.crown ? 256 : 0) | (e.hd ? 512 : 0) | (e.wh ? 1024 : 0), e.dmgMul || 1, e.st || 0, e.war || 0, e.fac || 0, e.rally != null ? wid(e.rally) : 0, e.alv || 0, e.lv || 1, e.nem || 0, e.nem ? (e.nemTitle || "") : 0, e.nem ? (e.nemScale || 1) : 0, e.giant || 0, e.capt || 0, e.hd || 0]);
+      E.push([e._id, e.type, Math.round(e.x), Math.round(e.y), Math.round(e.hp), Math.round(e.maxHp), e.facing, e.radius, (e.flash > 0 ? 1 : 0) | (e.boss ? 2 : 0) | (e.emperor ? 4 : 0) | (e.lord ? 8 : 0) | (e.plague ? 32 : 0) | (e.zz ? 64 : 0) | (e.raider ? 128 : 0) | (e.crown ? 256 : 0) | (e.hd ? 512 : 0) | (e.wh ? 1024 : 0), e.dmgMul || 1, e.st || 0, e.war || 0, e.fac || 0, e.rally != null ? wid(e.rally) : 0, e.alv || 0, e.lv || 1, e.nem || 0, e.nem ? (e.nemTitle || "") : 0, e.nem ? (e.nemScale || 1) : 0, e.giant || 0, e.capt || 0, e.hd || 0, e.grew || 0, e.look || 0]);
     }
     for (i = 0; i < s.bullets.length; i++) {
       b = s.bullets[i];
@@ -813,7 +753,7 @@
     var a = s.ally, ar = [];
     for (i = 0; i < (s.arcs || []).length; i++) { b = s.arcs[i]; ar.push({ angle: r2(b.angle), range: b.range, arc: b.arc, color: b.color, life: r2(b.life), max: b.max || b.life, wid: b.wid, ownerId: wid(b.ownerId) }); }
     var w = { t: "s", n: H.snapN, ht: Math.round(now()), tm: r2(s.time), ph: sim.phase === "playing" ? 0 : (sim.phase === "brawl" ? 2 : 1), ro: s.runOver ? 1 : 0,
-      P: P, E: E, B: B, C: C, ar: ar, ev: ev, kl: s.kills, mr: s.merchant || null, pv: s.nest || null, cs: (s.catches || []).map(function (c) { return [c[0], c[1], c[2], c[3], wid(c[4]), c[5], c[6] || 1]; }), sc: s.spireChests || [], wx: s.weather || null, rv: s.rival || null, ck: s.clock || null,
+      P: P, E: E, B: B, C: C, ar: ar, ev: ev, kl: s.kills, mr: s.merchant || null, pv: s.nest || null, cs: (s.catches || []).map(function (c) { return [c[0], c[1], c[2], c[3], wid(c[4]), c[5], c[6] || 1]; }), sc: s.spireChests || [], wx: s.weather || null, ck: s.clock || null,
       ps: s.startingPartySize, pc: s.partyReviveCharge,
       al: a && a.form ? { form: a.form, x: r1(a.x), y: r1(a.y), hp: r1(a.hp), maxHp: a.maxHp, facing: a.facing, invuln: r2(a.invuln), level: a.level || 1, passive: a.passive || null } : null,
       pt: (s.patches || []).map(function (q) { return [q.id, q.kind, Math.round(q.x), Math.round(q.y), Math.round(q.r), r2(q.t), r2(q.max)]; }),
@@ -947,11 +887,11 @@
       G.ia = d.ia || 0;
       G.overrides = G.overrides.filter(function (o) { return o.n > G.ia; });
     } else if (d.t === "chat") {
-      var cm = { id: d.id, name: chatClean(d.name).slice(0, 14) || "Keeper", col: typeof d.col === "string" ? d.col.slice(0, 9) : null, text: chatClean(d.text), at: d.at };
+      var cm = { id: d.id, name: chatClean(d.name).slice(0, 14) || "Slime", col: typeof d.col === "string" ? d.col.slice(0, 9) : null, text: chatClean(d.text), at: d.at };
       if (cm.text) { chatKeep(cm); emit("chat", cm); }
     } else if (d.t === "ping") {
       var pc = pingClean(d);
-      if (pc) emit("ping", { id: d.id, name: chatClean(d.name || "").slice(0, 14) || "Keeper", col: typeof d.col === "string" ? d.col.slice(0, 9) : null, k: pc.k, x: pc.x, y: pc.y, sid: pc.sid, at: d.at });
+      if (pc) emit("ping", { id: d.id, name: chatClean(d.name || "").slice(0, 14) || "Slime", col: typeof d.col === "string" ? d.col.slice(0, 9) : null, k: pc.k, x: pc.x, y: pc.y, sid: pc.sid, at: d.at });
     } else if (d.t === "chatlog") {
       chatLog = []; (d.list || []).slice(-CHAT.keep).forEach(function (q) { var c = { id: q.id, name: chatClean(q.name).slice(0, 14), col: q.col, text: chatClean(q.text), at: q.at }; if (c.text) chatLog.push(c); });
       emit("chatlog", chatLog);
@@ -973,8 +913,7 @@
     } else if (d.t === "lobby") {
       run = D.getRun && D.getRun();
       netRun = false;
-      if (G.inFarm) abortLocalFarm();
-      G.proxy = null;
+        G.proxy = null;
       if (run && !run.ended) { D.bridge.endRun(); }
       if (D.getState() !== "gameover") D.setState("lobby");
       emit("change");
@@ -994,7 +933,10 @@
     var l = Math.sqrt(ix * ix + iy * iy);
     if (l > 1) { ix /= l; iy /= l; }
     var sp = keeperSpeed() * (CFG.tickMs / 1000);
-    if (D.world && D.world.moveSlide) return D.world.moveSlide(x, y, ix * sp, iy * sp, (D.KEEPER && D.KEEPER.radius) || 10);
+    /* Dec 2: a water slime swims (data.js WATER_WAYS): your own screen must let it into the water too */
+    var myEl = G.myForm && !/^egg/.test(G.myForm) && D.DIRECT && D.DIRECT.on && D.fanElementOf ? D.fanElementOf(G.myForm) : null;
+    var swim = myEl === "water" ? 1 : (myEl && D.CROSSING && D.CROSSING.lavaProof[myEl] ? 3 : undefined);     /* Dec 2: fire and magma over lava */
+    if (D.world && D.world.moveSlide) return D.world.moveSlide(x, y, ix * sp, iy * sp, (D.KEEPER && D.KEEPER.radius) || 10, swim);
     return { x: x + ix * sp, y: y + iy * sp };
   }
 
@@ -1089,6 +1031,7 @@
       for (m in G.slow) o[m] = G.slow[m];
       for (m in mine) o[m] = mine[m];
       for (i = 0; i < G.overrides.length; i++) for (m in G.overrides[i].f) o[m] = G.overrides[i].f[m];
+      G.myForm = o.burstForm || o.form || null;
       var p = G.pred, f = clamp(p.acc / CFG.tickMs, 0, 1);
       o.x = p.px + (p.x - p.px) * f + p.ex; o.y = p.py + (p.y - p.py) * f + p.ey;
       /* partner: drawn slightly in the past like everyone else's */
@@ -1114,7 +1057,7 @@
     for (i = 0; i < b.E.length; i++) {
       e = b.E[i]; ea = a.Emap[e[0]] || e;
       en.push({ _id: e[0], type: e[1], x: ea[2] + (e[2] - ea[2]) * k, y: ea[3] + (e[3] - ea[3]) * k, hp: e[4], maxHp: e[5], facing: e[6],
-        radius: e[7], flash: (e[8] & 1) ? 0.1 : 0, boss: !!(e[8] & 2), emperor: !!(e[8] & 4), lord: !!(e[8] & 8), rival: !!(e[8] & 16), plague: !!(e[8] & 32), zz: (e[8] & 64) ? 1 : 0, raider: (e[8] & 128) ? 1 : 0, crown: (e[8] & 256) ? 1 : 0, dmgMul: e[9], st: e[10] || 0, war: e[11] || null, fac: e[12] || null, rally: e[13] || null, alv: e[14] || 0, lv: e[15] || 1, nem: e[16] || 0, nemTitle: e[17] || null, nemScale: e[18] || 1, giant: e[19] || 0, capt: e[20] || 0, hd: e[21] || 0, wh: (e[8] & 1024) ? 1 : 0, dead: false });
+        radius: e[7], flash: (e[8] & 1) ? 0.1 : 0, boss: !!(e[8] & 2), emperor: !!(e[8] & 4), lord: !!(e[8] & 8), plague: !!(e[8] & 32), zz: (e[8] & 64) ? 1 : 0, raider: (e[8] & 128) ? 1 : 0, crown: (e[8] & 256) ? 1 : 0, dmgMul: e[9], st: e[10] || 0, war: e[11] || null, fac: e[12] || null, rally: e[13] || null, alv: e[14] || 0, lv: e[15] || 1, nem: e[16] || 0, nemTitle: e[17] || null, nemScale: e[18] || 1, giant: e[19] || 0, capt: e[20] || 0, hd: e[21] || 0, grew: e[22] || 0, look: e[23] || null, wh: (e[8] & 1024) ? 1 : 0, dead: false });
     }
     /* bullets carry a velocity, so move them along from the newer frame */
     var bl = [];
@@ -1127,11 +1070,10 @@
     /* 17z33: drops near you fly to you on your own screen straight away (the host still decides the pickup a
      * moment later; it waited for that before, so a guest seemed to have to stand right on them) */
     var orbs = [], PG = D.PACING || {}, MR = (PG.magnetRadius || 50) * (G.slow.mag || 1) + (PG.remoteMagnet || 0),
-      pull = G.pull || (G.pull = {}), seen = {}, px, py, dd, pp, fx, fy, bagFull = false;
-    if (D.CARE && D.CARE.bagMax && G.slow.bag) { var fc = 0, fk; for (fk in G.slow.bag) if (D.FOOD && D.FOOD[fk] && !D.FOOD[fk].rare) fc += G.slow.bag[fk] || 0; bagFull = fc >= D.CARE.bagMax; }
+      pull = G.pull || (G.pull = {}), seen = {}, px, py, dd, pp, fx, fy;
     for (i = 0; i < G.orbs.length; i++) {
       e = G.orbs[i]; px = e[2]; py = e[3]; seen[e[0]] = 1;
-      if (mine && !(bagFull && D.FOOD && D.FOOD[e[1]])) {
+      if (mine) {
         pp = pull[e[0]];
         dd = Math.sqrt((px - mine.x) * (px - mine.x) + (py - mine.y) * (py - mine.y));
         if (!pp && dd < MR) pp = pull[e[0]] = { t: t, x: px, y: py };
@@ -1162,7 +1104,7 @@
       patches: (L.pt || []).map(function (q) { return { id: q[0], kind: q[1], x: q[2], y: q[3], r: q[4], t: q[5], max: q[6] }; }),
       pendingLevels: mine ? (mine.pendingLevels || 0) : 0, levelOffers: mine ? (mine.levelOffers || []) : [],
       merchant: L.mr || null, nest: L.pv || null, catches: L.cs || [], spireChests: L.sc || [], runOver: !!L.ro, phase: "playing", clock: L.ck || null, lifecycle: null,
-      startingPartySize: L.ps, partyReviveCharge: L.pc, reviveHold: null, weather: L.wx || null, rival: L.rv || null,
+      startingPartySize: L.ps, partyReviveCharge: L.pc, reviveHold: null, weather: L.wx || null,
       soak: L.sk || 0, terr: L.tr || "", fronts: L.fr || null, nests: L.ns || null, nems: L.nm || null, lordsDown: L.ld || null, curses: L.cu || null, home: L.hm || null, warEnd: L.we || null, wf: L.wf || null, chron: L.ch
     };
     return out;
@@ -1229,72 +1171,20 @@
     if (intent.type === "burst") return (m.burst || 0) >= 100 ? { ok: true, pending: true } : { ok: false, reason: "charging" };
     if (intent.type === "horde.slot" || intent.type === "horde.release") return { ok: true, pending: true };   /* the host decides; your record follows */
     if (intent.type === "dna.ask" || intent.type === "dna.answer") return { ok: true, pending: true };   /* the host decides; events follow */
+    if (intent.type === "reroll") return (m.rerolls || (G.slow && G.slow.rerolls) || 0) > 0 ? { ok: true, pending: true } : { ok: false, reason: "No rerolls left" };   /* Dec 4: the host deals the new cards */
+    if (intent.type === "stat.pick") { G.overrides.push({ n: G.intentN, f: { statOffer: null, statAmt: null } }); return { ok: true }; }   /* Dec 4: the host raises it */
+    if (intent.type === "element.pick" || intent.type === "element.decline") { G.overrides.push({ n: G.intentN, f: { elemOffer: null } }); return { ok: true }; }
+    if (intent.type === "element.menu") return (m.elemCan && m.elemCan.length) ? { ok: true, pending: true, els: m.elemCan.slice() } : { ok: false, reason: "none-yet" };
+    if (intent.type === "branch.pick") { G.overrides.push({ n: G.intentN, f: { branchOffer: null } }); return { ok: true }; }
     if (intent.type === "evolve" || intent.type === "evolve.hold") {
       /* the prompt closes at once; the host's answer (a morph, or a perk) follows */
       G.overrides.push({ n: G.intentN, f: { evoOffer: null } });
       return { ok: true };
     }
-    if (intent.type === "field.feed") {
-      /* shown at once on this screen; the host's answer settles it a moment later */
-      item = D.FOOD && D.FOOD[intent.food];
-      if (!item || !(m.bag && m.bag[intent.food] > 0)) return { ok: false, reason: "None left" };
-      f = { bag: Object.assign({}, m.bag), fullness: Math.min((D.CARE && D.CARE.fullnessMax) || 100, (m.fullness || 0) + (item.fullness || 20)),
-        happiness: Math.min((D.CARE && D.CARE.happinessMax) || 100, (m.happiness || 0) + (item.happiness || 4)) };
-      f.bag[intent.food] -= 1;
-      G.overrides.push({ n: G.intentN, f: f });
-      return { ok: true, food: intent.food, fullness: f.fullness };
-    }
     /* capture: the host rolls it; the answer arrives a moment later */
     return { ok: false, reason: "rejected", pending: true };
   }
 
-  /* --- a friend's ranch visit runs on their own device --- */
-  /* a friend chose to go to the ranch (Nov 20, the Ranch button): the host takes their pair out of the
-   * world (p.atFarm) and the visit runs here as before; farmDone brings them back where they stood */
-  function guestGoFarm() {
-    if (role !== "guest" || !netRun || G.inFarm) return false;
-    toHost({ t: "farmGo" });
-    return beginLocalFarm(-1);
-  }
-  function beginLocalFarm(visitId) {
-    var local = G.local, L = G.latest, mine, lp, k, v;
-    if (!local || !local.sim || !L) return false;
-    lp = local.sim.player("local") || local.sim.players[0];
-    if (!lp) return false;
-    mine = {};
-    for (k in G.slow) mine[k] = G.slow[k];
-    v = me() || {};
-    for (k in v) mine[k] = v[k];
-    for (k in mine) {
-      if (k === "id" || k === "slot" || k === "kind" || k === "ack" || k === "away" || k === "levelOffers" || k === "pendingLevels") continue;
-      lp[k] = clone(mine[k]);
-    }
-    lp.hasKeeper = true; lp.pendingFarm = true; lp.pendingBrawl = false; lp.downed = false;
-    local.sim.time = L.tm; local.sim.phase = "playing"; local.sim.farm = null; local.sim.runOver = false;
-    if (local.sim.lifecycle) local.sim.lifecycle.resume = null;
-    G.inFarm = true; G.farmVisit = visitId != null ? visitId : L.fm;
-    D.bridge.setAuth(local, "local");
-    if (!D.bridge.startFarm() || D.getState() !== "farm") { abortLocalFarm(); return false; }
-    return true;
-  }
-  function abortLocalFarm() {
-    G.inFarm = false;
-    if (G.proxy) D.bridge.setAuth(G.proxy, myId);
-  }
-  function finishLocalFarm() {
-    var local = G.local, lp = local && local.sim && (local.sim.player("local") || local.sim.players[0]), s = {}, f = {};
-    if (lp) {
-      FARM_KEYS.forEach(function (k) { if (lp[k] !== undefined) { s[k] = clone(lp[k]); f[k] = s[k]; } });
-      s.hp = lp.hp; s.keeperHp = lp.keeperHp;
-      f.hp = lp.hp;
-    }
-    G.intentN += 1;
-    G.overrides.push({ n: G.intentN, f: f });
-    toHost({ t: "farmDone", n: G.intentN, visit: G.farmVisit, s: s });
-    G.farmDone = G.farmVisit;
-    G.inFarm = false;
-    D.bridge.setAuth(G.proxy, myId);
-  }
 
   function guestFrame() {
     var L = G.latest, st, run;
@@ -1302,13 +1192,11 @@
     run = D.getRun && D.getRun();
     if (!run || run.ended) return;
     st = D.getState();
-    if (L.fm && L.fm !== G.farmDone && !G.inFarm && st === "playing") beginLocalFarm();
     /* the brawl screen does not poll the proxy, so keep the input flowing here */
     if (st === "brawl") predict(now());
   }
 
   D.onStateChange = function (s, prev) {
-    if (role === "guest" && G.inFarm && prev === "farm" && s === "playing") finishLocalFarm();
     if (role === "guest" && prev === "brawl" && s !== "brawl" && G.brawl) G.brawlDone = G.brawl.matchId;
     var rp = document.getElementById("revive-prompt");
     if (rp && s !== "playing" && role) rp.hidden = true;
@@ -1351,12 +1239,12 @@
     if (!o) return;
     if (e.type === "hatch") { fx.float(o.mx, o.my - 30, name + "'s egg hatched!", pl ? pl.color : "#ffe080"); fx.burst(o.mx, o.my, "#ffd200", 18, 200); }
     else if (e.type === "evolve") {
-      fx.float(o.mx, o.my - 34, name + "'s partner morphed!", pl ? pl.color : "#ffe080");
+      fx.float(o.mx, o.my - 34, name + "'s slime morphed!", pl ? pl.color : "#ffe080");
       fx.burst(o.mx, o.my, "#ffd200", 30, 280); fx.burst(o.mx, o.my, "#fff8f0", 14, 200);
       if (e.to && D.sprites && D.sprites.preloadSpecies) D.sprites.preloadSpecies(e.to, true);
     }
     else if (e.type === "faint") fx.float(o.mx, o.my - 28, "Fainted!", "#ffb080");
-    else if (e.type === "downed") fx.float(o.mx, o.my - 40, name + "'s partner is down!", "#ff8a7a");
+    else if (e.type === "downed") fx.float(o.mx, o.my - 40, name + "'s slime is down!", "#ff8a7a");
     else if (e.type === "down.giveup") fx.float(o.mx, o.my - 40, name + " chose to start over as an egg", "#ffe08a");
     else if (e.type === "level") fx.float(o.x, o.y - 70, "Lv " + e.level, pl ? pl.color : "#7cf0c0");
   }
@@ -1386,8 +1274,6 @@
       if (!netRun || D.getState() === "brawl") return false;
       return role === "guest" ? guestPhase() === "brawl" : !!(H.sim && H.sim.phase === "brawl");
     },
-    wantsFarm: function () { var L = G.latest; return role === "guest" && netRun && !!L && !!L.fm && L.fm !== G.farmDone && !G.inFarm; },
-    goFarm: guestGoFarm,
     inSetup: function () { return !!role && setup; },
     view: view,
     host: host, join: join, leave: leave, setName: setName, startGame: startGame, afterRun: afterRun,

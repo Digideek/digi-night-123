@@ -113,6 +113,28 @@
   /* how a form's own shot is drawn while it flies */
   var SHOT_STYLE = { emberLob: "fireball", singeBlob: "novablast", kindleHomer: "missile", scorchOutburst: "sun", brineGob: "foam", torrentStalker: "fish", drizzleHunter: "torpedo", cloverEruption: "sun" };
   var MINE_STYLE = { vineSmear: "web", emberDab: "mark", eclipseSlick: "mark", scumDab: "puddle", squishPuddle: "bubble" };
+  /* Dec 2 (the parked job from Dec 1): poison had only nine moves of its own, so ten were written for its fan, and
+   * until now they all wore the plain slime look. Each now has its own: five toxic palettes, a shape each, and its
+   * own way of landing (ray, jet, puddle, web, ooze strands). Built into LOOK in buildIndex. */
+  var TOX = {
+    acid:  { pal: ["#2a3a0a", "#7ac02a", "#c8f060", "#f4ffc0"], glow: "#9ae03a", bits: ["#7ac02a", "#c8f060", "#4a7a14"] },
+    venom: { pal: ["#3a1050", "#9a40c0", "#d090f0", "#f8e0ff"], glow: "#c070f0", bits: ["#9a40c0", "#d090f0", "#7ac02a"] },
+    bog:   { pal: ["#2a2a10", "#6a6a2a", "#a8a850", "#e8e8a0"], glow: "#9a9a40", bits: ["#6a6a2a", "#a8a850", "#3a3a18"] },
+    scum:  { pal: ["#4a4a10", "#c8c040", "#f0e880", "#ffffe0"], glow: "#e0d860", bits: ["#c8c040", "#f0e880", "#8a8a20"] },
+    teal:  { pal: ["#0a3a30", "#2aa080", "#80e0b0", "#e0fff0"], glow: "#50d0a0", bits: ["#2aa080", "#80e0b0", "#c8f060"] }
+  };
+  var POISON_LOOK = {
+    bogBurst:    { shape: "blob",     pal: "bog",   spin: 3 },
+    sludgeSlam:  { shape: "blob",     pal: "acid",  spin: 0, of: "seal" },
+    venomLance:  { shape: "shard",    pal: "venom", spin: 0, bf: "laser" },
+    mireTrap:    { shape: "bubble",   pal: "bog",   spin: 0, ms: "puddle" },
+    oozeSkip:    { shape: "drop",     pal: "acid",  spin: 0, cf: "vine" },
+    muckPop:     { shape: "bubble",   pal: "scum",  spin: 0 },
+    scumDrop:    { shape: "drop",     pal: "scum",  spin: 0, of: "web" },
+    slopRebound: { shape: "crescent", pal: "teal",  spin: 12 },
+    bogStream:   { shape: "drop",     pal: "teal",  spin: 0, bf: "jet" },
+    mireGob:     { shape: "orb",      pal: "venom", spin: 4 }
+  };
 
   /* signature sets (17z33, moves.js SIG_LOOK): each move's own shape, and how its trap, ray,
    * chain or thrown blade is drawn */
@@ -158,6 +180,15 @@
       LOOK["W_" + k] = { shape: lk.shape || base.shape, aspect: lk.shape ? (SHAPE_OF[lk.shape] ? SHAPE_OF[lk.shape].aspect : 1) : base.aspect, spin: lk.spin != null ? lk.spin : base.spin,
         pal: lk.pal || base.pal, glow: lk.glow || base.glow, bits: lk.bits || base.bits, fx: lk.fx || base.fx || (LOOK[famById[k]] && famById[k].indexOf("_") < 0 ? famById[k] : "fire") };
       famById[k] = "W_" + k;
+    }
+    /* Dec 2: the ten poison moves written for the element fans (moves.js NEW): each its own look */
+    for (k in POISON_LOOK) {
+      if (!D.WEAPONS || !D.WEAPONS[k]) continue;
+      lk = POISON_LOOK[k]; base = SHAPE_OF[lk.shape] || LOOK.slime;
+      LOOK["W_" + k] = { shape: lk.shape, aspect: base.aspect, spin: lk.spin != null ? lk.spin : base.spin, pal: TOX[lk.pal].pal, glow: TOX[lk.pal].glow,
+        bits: TOX[lk.pal].bits, fx: "slime" };
+      famById[k] = "W_" + k;
+      if (lk.bf) BEAM_FX[k] = lk.bf; if (lk.ms) MINE_STYLE[k] = lk.ms; if (lk.cf) CHAIN_FX[k] = lk.cf; if (lk.of) BOOM_FX[k] = lk.of;
     }
     /* signature moves with a look of their own (sig-fx.js, 17z33 move revamp) */
     if (D.sigFx && D.sigFx.applyLooks) D.sigFx.applyLooks(LOOK, famById);
@@ -564,7 +595,7 @@
   function event(e) {
     if (!e) return;
     var st = styleOf(e.w, null), a = e.a || 0, i;
-    maybeMark(e, st);
+    if (!(e.w && ((D.METAL_MOVES && D.METAL_MOVES.side[e.w]) || (D.GUMMY_MOVES && D.GUMMY_MOVES.side[e.w]) || (D.GOLD_MOVES && D.GOLD_MOVES.side[e.w])))) maybeMark(e, st);      /* Dec 3: Metal and Gummy leave their own marks */      /* Dec 3: Metal's moves leave their own marks (metal-fx.js) */
     if (e.w && D.sigFx && D.sigFx.event(e, st)) return;
     if (e.k === "beam" || e.k === "chain" || e.k === "drop" || e.k === "burst") { kitEvent(e, st); return; }
     if (e.k === "charge" || e.k === "split" || e.k === "slam" || e.k === "zap" || e.k === "spike" || e.k === "erupt") { formEvent(e, st); return; }
@@ -1721,8 +1752,33 @@
    * for minutes: it is painted once, small, and drawn blown up so it sits in
    * the same chunky pixels as everything else. */
   var ground = [], MARK_PX = 3;
+  /* Dec 3: each element's ultimate in its own colours (moves.js ELEM_ULT): pal dark to light, glow, bits */
+  var ULT_LOOK = {
+    fire:      { base: "fire" },
+    magma:     { base: "fire",  pal: ["#3a0a04", "#e84a10", "#ffa020", "#ffe080"], glow: "#ff5a10", bits: ["#ff4a10", "#ffa020", "#5a1a08"] },
+    water:     { base: "water" },
+    ice:       { base: "ice" },
+    earth:     { base: "fire",  pal: ["#3a2a18", "#8a6a3a", "#c8a060", "#f0e0b0"], glow: "#c89a50", bits: ["#8a6a3a", "#c8a060", "#5a4228"] },
+    poison:    { base: "fire",  pal: ["#1a3a08", "#6ad018", "#b0ff40", "#efffc0"], glow: "#8aff30", bits: ["#6ad018", "#b0ff40", "#3a7a10"] },
+    wind:      { base: "water", pal: ["#2a6a5a", "#7ae0c0", "#c8fff0", "#ffffff"], glow: "#9af0d8", bits: ["#c8fff0", "#7ae0c0", "#ffffff"] },
+    lightning: { base: "fire",  pal: ["#3a3a08", "#ffe030", "#fff8a0", "#ffffff"], glow: "#fff060", bits: ["#ffe030", "#ffffff", "#a0c8ff"] },
+    light:     { base: "fire",  pal: ["#8a6a20", "#ffd860", "#fff4c0", "#ffffff"], glow: "#fff0a0", bits: ["#fff4c0", "#ffffff", "#ffd860"] },
+    dark:      { base: "dark" },
+    gummy:     { base: "water", pal: ["#8a1a5a", "#ff5ab8", "#ffb0e0", "#7ae0a0"], glow: "#ff8ad0", bits: ["#ff5ab8", "#7ae0a0", "#ffe060", "#8ad0ff"] },
+    gold:      { base: "fire",  pal: ["#6a4a08", "#ffc020", "#fff080", "#ffffff"], glow: "#ffd040", bits: ["#ffc020", "#fff080", "#ffffff"] },
+    metal:     { base: "ice",   pal: ["#2a3038", "#8a98a8", "#d0d8e0", "#ff9a40"], glow: "#c8d4e0", bits: ["#8a98a8", "#d0d8e0", "#ff9a40", "#5a6470"] }
+  };
+  function ultStyle(e) {
+    var st = styleOf(e.w, null), U = e.el && ULT_LOOK[e.el], o, k;
+    if (!U) return st;
+    o = {}; for (k in st) o[k] = st[k];
+    var b = LOOK[U.base] || LOOK.fire, L = {}; for (k in b) L[k] = b[k];
+    if (U.pal) L.pal = U.pal; if (U.glow) L.glow = U.glow; if (U.bits) L.bits = U.bits;
+    o.look = L; o.el = e.el;
+    return o;
+  }
   function ult(e) {
-    var st = styleOf(e.w, null), polys = e.polys || [], P0 = polys[0], pr = null, i, per = [], k, q, n, x0, y0, x1, y1, d, s;
+    var st = ultStyle(e), polys = e.polys || [], P0 = polys[0], pr = null, i, per = [], k, q, n, x0, y0, x1, y1, d, s;
     /* a shape drawn round the partner: how far it reaches in each direction */
     if (P0 && P0.polar && polys.length === 1) { pr = []; for (i = 0; i < P0.pts.length; i += 2) pr.push(Math.sqrt(Math.pow(P0.pts[i] - P0.cx, 2) + Math.pow(P0.pts[i + 1] - P0.cy, 2))); }
     /* points walked along every outline, for the marker */
@@ -1735,6 +1791,49 @@
     }
     anims.push({ k: "ult", t: 0, max: e.windup + e.spread + 0.55, x: e.x, y: e.y, r: e.r, a: e.a || 0, wu: e.windup, sp: e.spread, pat: e.pat, pop: e.pop, sty: e.style, st: st, w: e.w, seed: Math.random() * 99, fired: false, popT: 0, polys: polys, pr: pr, per: per, discs: e.discs, popI: 0 });
     if (e.mark) { ground.push(bakeMark(e, st)); if (ground.length > 6) ground.shift(); }
+  }
+  /* Dec 3: what goes off over the ground of each element's ultimate */
+  function popOne(A, x, y) {
+    var L = A.st.look, j, a, s;
+    switch (A.pop) {
+      case "lava":       /* lava wells up and flings glowing blobs */
+        add("flash", x, y, 0, 0, 0.3, 34, "#ff6a10", { add: true });
+        for (j = 0; j < 7; j++) { a = -Math.PI / 2 + rnd(-0.6, 0.6); s = rnd(160, 340); add("px", x, y, Math.cos(a) * s, Math.sin(a) * s, rnd(0.6, 1.0), rnd(4, 7), pick(["#ff4a10", "#ffa020", "#ffe080"]), { add: true, grav: 700 }); }
+        return true;
+      case "splash":     /* a splash of drops and a ripple */
+        add("ring", x, y, 0, 0, 0.5, 4, "#c8ecff", { add: true, grow: 110, len: 3 });
+        for (j = 0; j < 8; j++) { a = -Math.PI / 2 + rnd(-1.1, 1.1); s = rnd(120, 260); add("px", x, y, Math.cos(a) * s, Math.sin(a) * s, rnd(0.5, 0.8), rnd(3, 5), pick(["#8ad0ff", "#e8f8ff", "#3a8af0"]), { grav: 600 }); }
+        return true;
+      case "bubble":     /* poison bubbles rising and popping */
+        for (j = 0; j < 4; j++) add("ring", x + rnd(-20, 20), y + rnd(-8, 8), rnd(-10, 10), rnd(-70, -30), rnd(0.6, 1.1), rnd(3, 7), pick(["#b0ff40", "#6ad018", "#efffc0"]), { grow: 6, len: 2 });
+        add("flash", x, y, 0, 0, 0.4, 26, "#6ad018", { add: true });
+        return true;
+      case "gust":       /* streaks of wind whipping round the middle */
+        for (j = 0; j < 4; j++) { a = Math.atan2(y - A.y, x - A.x) + Math.PI / 2 + rnd(-0.3, 0.3); add("line", x, y, Math.cos(a) * 520 - (x - A.x) * 1.4, Math.sin(a) * 520 - (y - A.y) * 1.4, rnd(0.3, 0.5), 2, pick(L.bits), { add: true, len: rnd(20, 40) }); }
+        return true;
+      case "beam":       /* a pillar of light comes down */
+        add("line", x, y - 300, 0, 1800, 0.18, 10, "#fff8d0", { add: true, len: 300 });
+        add("flash", x, y, 0, 0, 0.45, 60, "#fff0a0", { add: true });
+        add("ring", x, y, 0, 0, 0.6, 3, "#ffe890", { add: true, grow: 90, len: 2 });
+        return true;
+      case "shade":      /* shadow wisps pouring up out of the rift */
+        for (j = 0; j < 5; j++) add("px", x + rnd(-16, 16), y, rnd(-20, 20), rnd(-160, -60), rnd(0.6, 1.0), rnd(4, 8), pick(["#4a1a78", "#a050e0", "#12061e"]), { drag: 1 });
+        add("flash", x, y, 0, 0, 0.3, 30, "#a050e0", { add: true });
+        return true;
+      case "candy":      /* gummy blobs splat and bounce */
+        add("ring", x, y, 0, 0, 0.35, 6, pick(L.bits), { grow: 60, len: 4 });
+        for (j = 0; j < 6; j++) { a = rnd(0, TAU); s = rnd(80, 200); add("px", x, y, Math.cos(a) * s, Math.sin(a) * s - 120, rnd(0.5, 0.9), rnd(5, 8), pick(L.bits), { grav: 500 }); }
+        return true;
+      case "coin":       /* a fountain of gold coins */
+        add("flash", x, y, 0, 0, 0.35, 40, "#ffd040", { add: true });
+        for (j = 0; j < 9; j++) { a = -Math.PI / 2 + rnd(-0.9, 0.9); s = rnd(200, 380); add("px", x, y, Math.cos(a) * s, Math.sin(a) * s, rnd(0.7, 1.1), rnd(4, 6), pick(["#ffc020", "#fff080", "#ffffff"]), { grav: 800, spin: rnd(-8, 8) }); }
+        return true;
+      case "gear":       /* steam bursts and flying gear teeth */
+        for (j = 0; j < 4; j++) add("px", x + rnd(-10, 10), y, rnd(-30, 30), rnd(-140, -60), rnd(0.6, 1.0), rnd(8, 12), "rgba(230,236,244,0.55)", { drag: 1.2, grow: 14 });
+        for (j = 0; j < 5; j++) { a = rnd(0, TAU); s = rnd(160, 300); add("px", x, y, Math.cos(a) * s, Math.sin(a) * s - 80, rnd(0.5, 0.8), rnd(3, 5), pick(["#8a98a8", "#d0d8e0", "#ff9a40"]), { grav: 600, spin: 10 }); }
+        return true;
+    }
+    return false;
   }
   function reach(A, a) { if (!A.pr) return A.r; var n = A.pr.length, i = Math.round((((a % TAU) + TAU) % TAU) / TAU * n) % n; return A.pr[i]; }
   function ultUpdate(A, dt) {
@@ -1762,6 +1861,7 @@
         if (A.pop === "zap") formEvent({ k: "zap", x: x, y: y, r: A.discs ? 90 : 46 }, A.st);
         else if (A.pop === "erupt") formEvent({ k: "erupt", x: x, y: y, r: 54 }, A.st);
         else if (A.pop === "spike") { anims.push({ k: "spikes", t: 0, max: 0.9, x: x, y: y, r: 26, st: A.st, seed: Math.random() * 99 }); add("ring", x, y, 0, 0, 0.3, 3, "#d8f4ff", { add: true, grow: 80, len: 2 }); }
+        else if (popOne(A, x, y)) { /* Dec 3: the elements' own (popOne) */ }
         else { add("line", x - 60, y - 220, 420, 1500, 0.14, 4, "#ffffff", { add: true, len: 40 }); boom(A.st, x, y, -Math.PI / 2, A.discs ? 84 : 48); }
       }
     }
@@ -1902,6 +2002,53 @@
       g.globalAlpha = 0.72; g.fillStyle = "#0c0808"; g.fillRect(0, 0, w, h);
       dots(w * h / 30, ["#050303", "#1a1010"], 2, 6, 0.6);
       dots(w * h / 90, [L.pal[1], L.pal[2]], 1, 2, 0.5);
+    } else if (m.k === "magma") {               /* Dec 3: cooled black crust split by glowing orange veins */
+      g.globalAlpha = 0.78; g.fillStyle = "#1a0c08"; g.fillRect(0, 0, w, h);
+      dots(w * h / 26, ["#2a1408", "#0c0604", "#3a1a0c"], 2, 6, 0.6);
+      g.strokeStyle = "#ff6a10"; g.lineWidth = 1;
+      for (j = 0; j < w * h / 380; j++) { x = Math.random() * w; y = Math.random() * h; g.globalAlpha = 0.7 + Math.random() * 0.3; g.beginPath(); g.moveTo(x, y); for (i = 0; i < 5; i++) { x += (Math.random() - 0.5) * 22; y += (Math.random() - 0.5) * 14; g.lineTo(Math.round(x), Math.round(y)); } g.stroke(); }
+      dots(w * h / 140, ["#ffa020", "#ffe080"], 1, 2, 0.9);
+    } else if (m.k === "puddle") {              /* a soaked sheen with ripples */
+      g.globalAlpha = 0.5; g.fillStyle = "#3a7ad0"; g.fillRect(0, 0, w, h);
+      dots(w * h / 30, ["#5a9ae8", "#2a5aa8", "#8ad0ff"], 2, 6, 0.5);
+      g.strokeStyle = "#d4f0ff"; g.lineWidth = 1;
+      for (j = 0; j < w * h / 500; j++) { x = Math.random() * w; y = Math.random() * h; r = 3 + Math.random() * 8; g.globalAlpha = 0.6; g.beginPath(); g.ellipse(x, y, r, r * 0.55, 0, 0, TAU); g.stroke(); }
+    } else if (m.k === "toxic") {               /* bubbling green ooze */
+      g.globalAlpha = 0.62; g.fillStyle = "#2a5a10"; g.fillRect(0, 0, w, h);
+      dots(w * h / 22, ["#4a9a14", "#6ad018", "#1a3a08"], 2, 6, 0.6);
+      g.strokeStyle = "#b0ff40"; g.lineWidth = 1;
+      for (j = 0; j < w * h / 220; j++) { x = Math.random() * w; y = Math.random() * h; r = 1.5 + Math.random() * 3.5; g.globalAlpha = 0.85; g.beginPath(); g.arc(x, y, r, 0, TAU); g.stroke(); g.fillStyle = "#efffc0"; g.fillRect(Math.round(x - r * 0.4), Math.round(y - r * 0.4), 1, 1); }
+    } else if (m.k === "swirl") {               /* grass flattened in a spiral */
+      g.globalAlpha = 0.35; g.fillStyle = "#4a8a3a"; g.fillRect(0, 0, w, h);
+      g.lineWidth = 1;
+      var scx = (e.x - x0) / S, scy = (e.y - y0) / S;
+      for (j = 0; j < 7; j++) { g.strokeStyle = pick(["#8ad070", "#c8f0a0", "#3a6a2a"]); g.globalAlpha = 0.8; g.beginPath(); for (i = 0; i < 90; i++) { a = i * 0.12 + j * TAU / 7; r = i * 0.9; x = scx + Math.cos(a) * r; y = scy + Math.sin(a) * r * 0.7; if (i) g.lineTo(x, y); else g.moveTo(x, y); } g.stroke(); }
+    } else if (m.k === "volt") {                /* burnt ground with glassy forked scars */
+      g.globalAlpha = 0.45; g.fillStyle = "#1a1a24"; g.fillRect(0, 0, w, h);
+      dots(w * h / 50, ["#2a2a38", "#0a0a10"], 2, 5, 0.6);
+      g.lineWidth = 1;
+      for (j = 0; j < w * h / 700 + 3; j++) { x = Math.random() * w; y = Math.random() * h; g.strokeStyle = pick(["#fff8a0", "#a0c8ff", "#ffffff"]); g.globalAlpha = 0.9; g.beginPath(); g.moveTo(x, y); for (i = 0; i < 6; i++) { x += (Math.random() - 0.5) * 16; y += (Math.random() - 0.5) * 16; g.lineTo(Math.round(x), Math.round(y)); if (Math.random() < 0.35) { g.moveTo(x, y); g.lineTo(x + (Math.random() - 0.5) * 12, y + (Math.random() - 0.5) * 12); g.moveTo(x, y); } } g.stroke(); }
+    } else if (m.k === "holy") {                /* shining ground with rings of light */
+      g.globalAlpha = 0.32; g.fillStyle = "#ffe890"; g.fillRect(0, 0, w, h);
+      dots(w * h / 40, ["#fff4c0", "#ffffff"], 1, 3, 0.6);
+      for (k = 0; k < polys.length; k++) { g.strokeStyle = "#fff8d0"; g.globalAlpha = 0.85; g.lineWidth = 2; g.beginPath(); g.arc((polys[k].cx - x0) / S, (polys[k].cy - y0) / S, 12, 0, TAU); g.stroke(); g.lineWidth = 1; g.beginPath(); g.arc((polys[k].cx - x0) / S, (polys[k].cy - y0) / S, 7, 0, TAU); g.stroke(); }
+    } else if (m.k === "rift") {                /* a black tear with purple cracks leaking from it */
+      g.globalAlpha = 0.7; g.fillStyle = "#12061e"; g.fillRect(0, 0, w, h);
+      dots(w * h / 26, ["#2a0a48", "#4a1a78", "#000000"], 2, 6, 0.6);
+      g.strokeStyle = "#c070ff"; g.lineWidth = 1;
+      for (j = 0; j < w * h / 300; j++) { x = Math.random() * w; y = Math.random() * h; g.globalAlpha = 0.7; g.beginPath(); g.moveTo(x, y); for (i = 0; i < 3; i++) { x += (Math.random() - 0.5) * 14; y += (Math.random() - 0.5) * 10; g.lineTo(Math.round(x), Math.round(y)); } g.stroke(); }
+    } else if (m.k === "gummy") {               /* sticky candy splats in every colour */
+      g.globalAlpha = 0.2; g.fillStyle = "#ffb0e0"; g.fillRect(0, 0, w, h);
+      for (j = 0; j < w * h / 90; j++) { x = Math.random() * w; y = Math.random() * h; r = 2 + Math.random() * 5; g.globalAlpha = 0.85; g.fillStyle = pick(["#ff5ab8", "#7ae0a0", "#ffe060", "#8ad0ff", "#c890ff"]); g.beginPath(); g.ellipse(x, y, r, r * 0.7, 0, 0, TAU); g.fill(); g.fillStyle = "#ffffff"; g.fillRect(Math.round(x - r * 0.4), Math.round(y - r * 0.4), 1, 1); }
+    } else if (m.k === "gold") {                /* scattered coins and glitter */
+      g.globalAlpha = 0.25; g.fillStyle = "#c89a20"; g.fillRect(0, 0, w, h);
+      for (j = 0; j < w * h / 120; j++) { x = Math.floor(Math.random() * w); y = Math.floor(Math.random() * h); g.globalAlpha = 0.95; g.fillStyle = "#8a6a10"; g.fillRect(x - 1, y, 4, 2); g.fillStyle = "#ffc020"; g.fillRect(x - 1, y - 1, 4, 2); g.fillStyle = "#fff080"; g.fillRect(x, y - 1, 1, 1); }
+      dots(w * h / 60, ["#ffffff", "#fff080"], 1, 1, 0.9);
+    } else if (m.k === "gears") {               /* oil stains, bolts and dropped gears */
+      g.globalAlpha = 0.5; g.fillStyle = "#1a1c22"; g.fillRect(0, 0, w, h);
+      dots(w * h / 40, ["#2a2e38", "#0a0a10", "#3a3a48"], 2, 7, 0.55);
+      for (j = 0; j < w * h / 400 + 2; j++) { x = Math.random() * w; y = Math.random() * h; r = 3 + Math.random() * 3; g.globalAlpha = 0.95; g.fillStyle = "#8a98a8"; for (i = 0; i < 8; i++) { a = i * TAU / 8; g.fillRect(Math.round(x + Math.cos(a) * r), Math.round(y + Math.sin(a) * r), 2, 2); } g.beginPath(); g.arc(x, y, r * 0.8, 0, TAU); g.fill(); g.fillStyle = "#2a3038"; g.fillRect(Math.round(x) - 1, Math.round(y) - 1, 2, 2); }
+      dots(w * h / 200, ["#ff9a40"], 1, 2, 0.8);
     } else if (m.k === "bloom") {
       g.globalAlpha = 0.45; g.fillStyle = "#3a8a3a"; g.fillRect(0, 0, w, h);
       dots(w * h / 30, ["#4aa84a", "#2a6a2a", "#6ac86a"], 1, 3, 0.7);
@@ -1915,12 +2062,12 @@
     /* the edge: ragged white for ice, charred for burns, bright for light */
     path(); g.lineJoin = "miter";
     g.globalAlpha = m.k === "ice" ? 0.95 : (m.k === "glow" ? 0.8 : 0.7);
-    g.strokeStyle = m.k === "ice" ? "#ffffff" : (m.k === "glow" || m.k === "bloom" ? L.pal[2] : (m.k === "rubble" ? "#a89878" : "#080605"));
+    g.strokeStyle = m.k === "ice" ? "#ffffff" : (m.k === "glow" || m.k === "bloom" || m.k === "holy" ? L.pal[2] : (m.k === "rubble" ? "#a89878" : ({ magma: "#ff6a10", toxic: "#b0ff40", puddle: "#d4f0ff", gummy: "#ff5ab8", gold: "#ffd040", rift: "#a050e0", volt: "#fff8a0", swirl: "#c8f0a0", gears: "#8a98a8" }[m.k] || "#080605")));
     g.lineWidth = m.ring ? 14 : (m.k === "ice" ? 3 : 2); g.stroke();
     if (m.ring) { path(); g.globalAlpha = 0.5; g.strokeStyle = "#2a2018"; g.lineWidth = 5; g.stroke(); }
     if (m.k === "gash") { g.globalAlpha = 0.9; g.strokeStyle = L.pal[1]; g.lineWidth = 2; g.beginPath(); g.moveTo((e.x - x0) / S, (e.y - y0) / S); g.lineTo((polys[0].cx * 2 - e.x - x0) / S, (polys[0].cy * 2 - e.y - y0) / S); g.stroke(); }
     if (m.k === "crater") { if (m.small) for (k = 0; k < polys.length; k++) hole((polys[k].cx - x0) / S, (polys[k].cy - y0) / S, 20); else hole((e.x - x0) / S, (e.y - y0) / S, e.r * 0.36 / S); }
-    return { c: c, x: x0, y: y0, w: w * S, h: h * S, t: -(e.windup + 0.12), max: m.time, k: m.k, st: st, cx: e.x, cy: e.y, r: e.r, polys: polys, hot: m.k === "crater" || m.k === "scorch" || m.k === "gash" };
+    return { c: c, x: x0, y: y0, w: w * S, h: h * S, t: -(e.windup + 0.12), max: m.time, k: m.k, st: st, cx: e.x, cy: e.y, r: e.r, polys: polys, hot: m.k === "crater" || m.k === "scorch" || m.k === "gash" || m.k === "magma" || m.k === "volt" || m.k === "holy" || m.k === "toxic" || m.k === "gold" };
   }
   /* ---------- 17z33: marks big moves leave, and their light at night ----------
    * A blast, burst, slam or eruption from a King or Emperor move, or any hit of a big (wound-up) move,

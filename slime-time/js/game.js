@@ -20,7 +20,7 @@
   var lastT = 0;
   var selectedStarter = "plub";
   var selectedKeeper = "byte";
-  var selectedEgg = "plub";
+  var selectedEgg = "clear";
   var selectedCpuBots = 0;
   var selectedMode = "open";   /* run modes (data.js MODES, modes-sim.js): open / survival / ranked / weekly */
   var menuItems = [];
@@ -134,9 +134,8 @@
       save.vault = Array.isArray(parsed.vault) ? parsed.vault : [];
       save.bankDeploy = null; save.vault = [];           /* Dec 1: caught slimes are no longer kept between runs */
       save.memories = (parsed.memories && typeof parsed.memories === "object") ? parsed.memories : {};
-      save.trophies = Array.isArray(parsed.trophies) ? parsed.trophies : [];
       save.items = (parsed.items && typeof parsed.items === "object") ? parsed.items : {};
-      save.hub = (parsed.hub && typeof parsed.hub === "object") ? parsed.hub : {};          /* what the hub remembers: eggs seen, the rival score */
+      save.hub = (parsed.hub && typeof parsed.hub === "object") ? parsed.hub : {};          /* what the hub remembers: eggs seen */
       save.discoveries = (D.rarity && D.rarity.normalizeDiscoveries)
         ? D.rarity.normalizeDiscoveries(parsed.discoveries)
         : (parsed.discoveries || { species: {}, edges: {} });
@@ -184,16 +183,29 @@
   }
   function eggState(def) {
     if (!def) return { open: false, kills: 0, need: 0 };
+    if (def.premium) return { open: !!(D.premium && D.premium.owns(def.premium)), kills: 0, need: 0, premium: def.premium };   /* Dec 3: a paid egg (premium.js) */
+    /* Dec 2: an element's lines share one egg (egg-lines.js siblings): it is open when any of them is */
+    if (def.siblings && def.siblings.some(function (s) { return save.eggUnlocks[s]; })) return { open: true, kills: 0, need: 0 };
     if (def.starter || save.eggUnlocks[def.id]) return { open: true, kills: save.eggKills[def.hatch] || 0, need: 0 };
     return { open: false, kills: save.eggKills[def.hatch] || 0, need: eggKillTarget(), name: (D.SPECIES[def.hatch] && D.SPECIES[def.hatch].name) || def.hatch };
   }
   /* Egg lines are opened in the Hatchery now (raise one to Knight): D.unlockEgg. */
   D.unlockEgg = function (id) {
-    var def = eggDefOf(id);
+    var def = eggDefOf(id), rep, was;
     if (!def || def.starter || save.eggUnlocks[def.id]) return false;
+    rep = def.variantOf ? eggDefOf(def.variantOf) : def; was = rep ? eggState(rep).open : false;
     save.eggUnlocks[def.id] = true; writeSave();
-    return true;
+    return !was;          /* true when its element's egg has just opened (not when one more of its lines has) */
   };
+  /* the eggs the picker shows: one per element (not the lines folded into one, egg-lines.js variantOf) */
+  function pickerEggs() { return (D.EGGS || []).filter(function (e) { return !e.variantOf; }); }
+  /* which line an egg hatches: an element egg with several lines hatches one of them at random */
+  function lineFromEgg(id) {
+    var def = eggDefOf(id);
+    if (def && def.siblings && def.siblings.length > 1) return def.siblings[(Math.random() * def.siblings.length) | 0];
+    return id;
+  }
+  D.pickerEggs = pickerEggs; D.lineFromEgg = lineFromEgg;
   D.eggState = eggState;
 
   function isUnlocked(id) {
@@ -262,7 +274,7 @@
   /* ---------- State ---------- */
   function debugPanelOn(s) {
     s = s || state;
-    return !!debug && !cleanHud && (s === "playing" || s === "levelup" || s === "paused" || s === "evolution" || s === "shop" || s === "farm");
+    return !!debug && !cleanHud && (s === "playing" || s === "levelup" || s === "paused" || s === "evolution" || s === "shop");
   }
 
   function setCleanHud(on) {
@@ -291,13 +303,10 @@
     el.gameover.classList.toggle("is-on", s === "gameover");
     if (el.shopScreen) el.shopScreen.classList.toggle("is-on", s === "shop");
     if (el.brawlScreen) el.brawlScreen.classList.toggle("is-on", s === "brawl");
-    if (el.farmScreen) el.farmScreen.classList.toggle("is-on", s === "farm");
     if (el.cosmeticsScreen) el.cosmeticsScreen.classList.toggle("is-on", s === "cosmetics");
     if (document.getElementById("lab-screen")) document.getElementById("lab-screen").classList.toggle("is-on", s === "lab");
-    if (document.getElementById("hatchery-screen")) document.getElementById("hatchery-screen").classList.toggle("is-on", s === "hatchery");
-    if (s === "hatchery") { el.hud.classList.remove("is-on"); if (el.debug) el.debug.classList.remove("is-on"); if (D.hatchery) D.hatchery.render(); focusMenu(); }
     if (s === "lab") { el.hud.classList.remove("is-on"); if (el.debug) el.debug.classList.remove("is-on"); if (D.lab) D.lab.render(); focusMenu(); }
-    el.hud.classList.toggle("is-on", s === "playing" || s === "levelup" || s === "paused" || s === "evolution" || s === "shop" || s === "farm");
+    el.hud.classList.toggle("is-on", s === "playing" || s === "levelup" || s === "paused" || s === "evolution" || s === "shop");
     if (s === "brawl") {
       el.hud.classList.remove("is-on");
       if (el.debug) el.debug.classList.remove("is-on");
@@ -339,10 +348,6 @@
       focusMenu();
     }
     if (D.onStateChange) { try { D.onStateChange(s, D._prevState); } catch (errState) {} }
-    if (s === "farm") {
-      if (D.farm && D.farm.render) D.farm.render();
-      if (D.input && D.input.applyGlyphs) D.input.applyGlyphs();
-    }
     if (D.input && D.input.applyGlyphs) D.input.applyGlyphs();
   }
 
@@ -391,7 +396,7 @@
       ally: run.ally,
       startingPartySize: run.startingPartySize,
       partyReviveCharge: run.partyReviveCharge,
-      phase: state === "brawl" ? "brawl" : (state === "farm" ? "farm" : "playing"),
+      phase: state === "brawl" ? "brawl" : "playing",
       data: D
     };
   }
@@ -610,12 +615,18 @@
     return true;
   }
 
-  function startRun(starterId, keeperId, hatchSpec) {
+  function startRun(starterId, keeperId) {
+    if (D.world && D.world.setSolids) D.world.setSolids([]);       /* Dec 4: no castle walls left over from a Night Siege */
     if (D.attackFx && D.attackFx.clearGround) D.attackFx.clearGround();
     if (D.hitFx) D.hitFx.clear();
     if (D.evoLog) D.evoLog.startRun(starterId);
     if (D.minimap) D.minimap.clear();
     if (keeperId && isKnownKeeper(keeperId)) selectedKeeper = keeperId;
+    /* Versus and Duel start grown, so there is no Clear Slime there: an egg you have opened, or Plub */
+    if (D.CLEAR && starterId === D.CLEAR.line && !clearStart(guestNow() ? ((D.online && D.online.hostMode && D.online.hostMode()) || "open") : selectedMode)) {
+      var vsOpen = pickerEggs().filter(function (g) { return !g.clear && isEggUnlocked(g); });
+      starterId = vsOpen.length ? lineFromEgg(vsOpen[(Math.random() * vsOpen.length) | 0].id) : "plub";
+    }
     var line = lineIdOf(starterId);
     if (starterId === "eggform_plub") line = "plub";
     if (starterId === "eggform_nimb") line = "nimb";
@@ -642,9 +653,6 @@
       keeperInvuln: 0.8,
       budInvuln: 0,
       faint: 0,
-      carry: [],
-      feedCd: 0,
-      feedAnim: 0,
       acquireCd: 0,
       budTarget: null,
       budMoving: false,
@@ -660,9 +668,6 @@
       statLevels: {},
       stats: { speedMul: 1, magnetMul: 1, maxHpMul: 1, damageMul: 1, cooldownMul: 1 },
       fullness: D.CARE.startFullness,
-      happiness: D.CARE.startHappiness,
-      foodEaten: 0,
-      foodCounts: {},
       careMistakes: 0,
       killsAttribute: {},
       killsSpecies: {},
@@ -677,7 +682,6 @@
       invuln: 1.2,
       killStreak: 0,
       streakTimer: 0,
-      peakHappiness: D.CARE.startHappiness,
       formsReached: {},
       lastBoss: -999,
       openingSpawned: false,
@@ -723,13 +727,13 @@
     run.mode = guestNow() ? ((D.online && D.online.hostMode && modeDef(D.online.hostMode()) && D.online.hostMode()) || "open") : selectedMode;   /* a guest plays the host's mode */
     if (D.seasons && D.seasons.useMode) D.seasons.useMode(run.mode);     /* Night Siege's days are shorter (seasons.js) */
     run.week = run.mode === "weekly" && D.weekOf ? D.weekOf() : null;
-    if (run.mode === "ranked" || run.mode === "weekly") { run.cpuBots = 0; hatchSpec = null; }
+    if (run.mode === "ranked" || run.mode === "weekly") { run.cpuBots = 0; }
     if (run.mode === "versus" || run.mode === "duel") run.cpuBots = 0;                             /* Versus is you and your partner (17z33) */
     /* 17z33: curses (curses.js): a guest gets the host's from the snapshot */
     run.curses = guestNow() || !D.curses ? null : D.curses.forRun(run.mode);
     /* 17z33: your home biome, or freelance (home-ui.js, net/home-sim.js). 17z33b: online, each player's own (a
      * guest's goes to the host on their profile card; the snapshot says where everyone's home is) */
-    var hmPick = D.homeUi ? D.homeUi.forRun(run.mode, !!hatchSpec) : {};
+    var hmPick = D.homeUi ? D.homeUi.forRun(run.mode) : {};
     run.home = hmPick.home || null; run.guardian = hmPick.guardian || null; run.homeView = null; run.homes = null;
     if (run.curses) (function (r) { setTimeout(function () { if (run === r && state === "playing" && r.curses) { showNoticeToast("Cursed run: " + D.curses.names(r.curses).join(", ") + ".  +" + Math.round(D.curses.bonus(r.curses) * 100) + "% rank XP and Goo Coins at the end.", "is-season is-war"); noticeToastTimer = 5; } }, 3500); })(run);
     if (run.week && D.weekSeed) run.worldSeed = D.weekSeed(run.week);
@@ -743,6 +747,7 @@
     run.mx = spawnM.x;
     run.my = spawnM.y;
     enemies = [];
+    if (D.groundFx) D.groundFx.reset();
     bullets = [];
     orbs = [];
     particles = [];
@@ -750,14 +755,6 @@
     arcs = [];
     camX = run.x;
     camY = run.y;
-    /* a Hatchery partner comes in as it is: no egg, its own form and job level */
-    if (hatchSpec && D.SPECIES[hatchSpec.form]) {
-      var hsp = D.SPECIES[hatchSpec.form];
-      run.form = hatchSpec.form; run.hatchLeft = 0; run.level = hatchSpec.level || 1; run.xp = 0; run.xpNext = xpNeeded(run.level);
-      run.maxHp = (hsp.base && hsp.base.maxHp) || run.maxHp; run.hp = run.maxHp;
-      run.weapons = hsp.startWeapon ? [{ id: hsp.startWeapon, level: 1, cd: 0.2 }] : [];
-      run.hatchery = hatchSpec;
-    }
     shake = 0;
     prints = []; printLast = {}; livingFx = { landed: {}, iceT: -9, warnT: -99, warned: false };
     fronts = []; terrSeen = ""; warToastT = -99; lordsDown = []; battles = []; nestList = []; pvpSeen = {};
@@ -821,32 +818,11 @@
     sim.evoChoice = true; /* morph asks first (Morph / Not yet) */
     sim.skillTree = !!(D.SKILLS && D.moveChain); /* job levels give skill points for the tree, not a card pick */
     if (!auth.slots[0] || !auth.slots[0].id) {
-      auth.join({ id: localId, kind: "host-client", hasKeeper: true, form: run.form, x: run.x, y: run.y, mx: run.mx, my: run.my, hp: run.hp, maxHp: run.maxHp, keeperHp: run.keeperHp, keeperMaxHp: run.keeperMaxHp, fullness: run.fullness, happiness: run.happiness, bits: run.bits, xp: run.xp, xpNext: run.xpNext, level: run.level, weapons: run.weapons, hatchLeft: run.hatchLeft, lab: D.lab ? D.lab.levels() : null, gear: D.items ? D.items.loadout() : null, vsKnight: D.vsKnight ? D.vsKnight.get() : null, duel: D.hatchery && D.hatchery.duelSpec ? D.hatchery.duelSpec() : null });
+      auth.join({ id: localId, kind: "host-client", hasKeeper: true, form: run.form, x: run.x, y: run.y, mx: run.mx, my: run.my, hp: run.hp, maxHp: run.maxHp, keeperHp: run.keeperHp, keeperMaxHp: run.keeperMaxHp, fullness: run.fullness, bits: run.bits, xp: run.xp, xpNext: run.xpNext, level: run.level, weapons: run.weapons, hatchLeft: run.hatchLeft, lab: D.lab ? D.lab.levels() : null, gear: D.items ? D.items.loadout() : null, vsKnight: D.vsKnight ? D.vsKnight.get() : null, duel: D.hatchery && D.hatchery.duelSpec ? D.hatchery.duelSpec() : null });
     }
     missionAuth = auth;
     D.missionAuth = auth;
     var lp0 = sim.player(localId); if (lp0 && !lp0.name && D.profile && D.profile.name) lp0.name = D.profile.name() || "";   /* a nemesis carries your name */
-    /* a Hatchery partner: the morphs it has behind it, the skill points of its job levels, and what it ate */
-    if (run.hatchery && !run.hatchery.applied) {
-      var hp0 = sim.player(localId);
-      if (hp0) {
-        run.hatchery.applied = true;
-        hp0.form = run.hatchery.form; hp0.hatchLeft = 0; hp0.formSince = sim.time || 0;
-        hp0.evoCount = Math.max(0, (run.hatchery.route || []).length - 1);
-        hp0.skillPoints = (hp0.skillPoints || 0) + Math.max(0, (run.hatchery.level || 1) - 1);
-        hp0.hatchBias = run.hatchery.bias || null;
-        /* its bloodline (hatchery.js, data.js BLOODLINE): the traits every generation before it earned */
-        hp0.blood = sim._bloodClean ? sim._bloodClean(run.hatchery.blood) : null;
-        /* 17z33: how it was raised (hatch-life.js): its personality, and the stat points it trained */
-        if (run.hatchery.pers && D.HATCH_LIFE && D.HATCH_LIFE.pers.some(function (q) { return q.id === run.hatchery.pers; })) hp0.pers = run.hatchery.pers; hp0._gearMods = null;
-        if (run.hatchery.train) { hp0.itemAttr = hp0.itemAttr || {}; for (var tk0 in run.hatchery.train) if (["str", "agi", "vit", "int", "dex", "luk"].indexOf(tk0) >= 0) hp0.itemAttr[tk0] = (hp0.itemAttr[tk0] || 0) + Math.min(20, run.hatchery.train[tk0] | 0); }
-        if (hp0.blood && D.BLOODLINE) hp0.skillPoints += D.BLOODLINE.skill * (hp0.blood.traits.skill || 0);
-        hp0._statsKey = null;
-        hp0.skills = {}; hp0.weapons = [];
-        if (sim._seedSkills) sim._seedSkills(hp0);
-        if (sim._rollOffer) sim._rollOffer(hp0);
-      }
-    }
     holdAuthEvents(auth);
     /* Online play: the host wires guests into this authority; a guest swaps
      * it for a proxy that talks to the host. */
@@ -903,7 +879,7 @@
       run.keeperHp = p.keeperHp; run.keeperMaxHp = p.keeperMaxHp; run.keeperInvuln = p.keeperInvuln;
       run.mx = p.mx; run.my = p.my; run.mfacing = p.mfacing; run.budMoving = p.budMoving;
       run.hp = p.hp; run.maxHp = p.maxHp; run.budInvuln = p.budInvuln; run.faint = p.faint;
-      run.fullness = p.fullness; run.happiness = p.happiness;
+      run.fullness = p.fullness;
       run.bits = p.bits; run.xp = p.xp; run.xpNext = p.xpNext; run.level = p.level;
       run.kills = p.kills; run.aim = p.aim;
       run.desperation = p.desperation;
@@ -917,8 +893,6 @@
       run.wc = p.wc || null;                                                          /* each equipped move's cooldown, for the move bar */
       if (p.equip) { run.equip = p.equip; run.equipN = p.equipN || run.equipN || 0; }
       if (p.form) run.form = p.form;
-      /* a Hatchery slime's run: the stage it's at, and whether it has been an Emperor (its death rules, hatchery.js) */
-      if (run.hatchery && !run.hatchFell && p.form && !isEggForm(p.form) && D.SPECIES[p.form]) { run.hatchStage = D.SPECIES[p.form].stage; if (/Emperor/.test(run.hatchStage)) run.hatchEmperor = true; }
       if (p.bag) run.bag = p.bag;
       if (p.items) run.items = p.items;
       if (p.shopBought) run.shopBought = p.shopBought;
@@ -928,8 +902,6 @@
       if (p.trainVisits) run.trainVisits = p.trainVisits;
       if (p.bondTrain != null) run.bondTrain = p.bondTrain;
       if (p.careMistakes != null) run.careMistakes = p.careMistakes;
-      if (p.foodEaten != null) run.foodEaten = p.foodEaten;
-      if (p.foodCounts) run.foodCounts = p.foodCounts;
       if (p.reserve) run.reserve = p.reserve;
       if (p.hatchLeft != null) run.hatchLeft = p.hatchLeft;
       if (p.pendingFarm != null) run.pendingFarm = p.pendingFarm;
@@ -944,9 +916,7 @@
       if (p.windows) run.windows = p.windows;
       if (p.clock) run.clock = p.clock;
       if (p.formsReached) run.formsReached = p.formsReached;
-      if (p.starveCycles != null) run.starveCycles = p.starveCycles;
-      run.trainFresh = p.trainFresh; run.trainTired = p.trainTired || 0; run.trainBoost = p.trainBoost || 0; run.evoFruit = p.evoFruit || 0; run.shopVisit = p.shopVisit || null; run.trainKills = p.trainKills || 0; run.farmGates = p.farmGates || 0;   /* 17z33: ranch training */
-      if (p.refusedFoodCycles != null) run.refusedFoodCycles = p.refusedFoodCycles;
+      run.trainFresh = p.trainFresh; run.trainTired = p.trainTired || 0; run.trainBoost = p.trainBoost || 0; run.shopVisit = p.shopVisit || null; run.trainKills = p.trainKills || 0; run.farmGates = p.farmGates || 0;   /* 17z33: ranch training */
       if (p.statLevels) run.statLevels = p.statLevels;
       if (p.levelOffers) run.levelOffers = p.levelOffers;
       if (p.pendingLevels != null) pendingLevels = p.pendingLevels;
@@ -955,13 +925,21 @@
       run.downLeft = p.downLeft != null ? p.downLeft : (p.dl != null ? p.dl : null);   /* Open World with friends: until it starts over as an egg */
       run.beingRevived = !!p.rvd;                     /* 17z33: a friend is holding the revive on you; your timer is paused */
       run.evoOffer = p.evoOffer || null;
+      run.elemOffer = p.elemOffer || null;
+      run.soak = p.soak || null; run.elemCan = p.elemCan || null;
+      run.branchOffer = p.branchOffer || null;
+      run.stb = p.stb || 0;
+      run.flavor = p.flavor || null;
       run.burst = p.burst || 0; run.burstLeft = p.burstLeft || 0; run.burstForm = p.burstForm || null; run.burstStyle = p.burstStyle || null; run.shiny = !!p.shiny; run.shinyBoost = p.shinyBoost || 0; run.passives = p.passives || [];
       run.keeperLevel = p.keeperLevel || 1; run.keeperXp = p.keeperXp || 0; run.keeperXpNext = p.keeperXpNext || 1;
-      run.horde = p.horde || null;                    /* Dec 1: horde slots, how many are used, who is in it (horde-sim.js) */
+      run.horde = p.horde || null;
+      run.loot = p.loot || null; run.chestN = p.chestN || 0; run.chestCost = p.chestCost || 0;   /* Dec 3: chests (loot-sim.js) */                    /* Dec 1: horde slots, how many are used, who is in it (horde-sim.js) */
       run.statPoints = p.statPoints || 0; run.attrs = p.attrs || null; run.attrBonus = p.attrBonus || null; run.attrParts = p.attrParts || null; if (p.moveMul) run.moveMul = p.moveMul;
       run.skills = p.skills || null; run.skillPoints = p.skillPoints || 0; run.skillOffer = p.skillOffer || null;
+      run.statPicks = p.statPicks || 0; run.statOffer = p.statOffer || null; run.statAmt = p.statAmt || null; run.rerolls = p.rerolls || 0;     /* Dec 4: a stat to raise with each level-up */
       run.evoHoldUntil = p.evoHoldUntil || 0;
     }
+    if (p) run.wanted = !!p.wanted;
     run.others = [];
     for (i = 0; i < list.length; i++) {
       /* a friend away at the ranch isn't in the world to be drawn (Nov 20) */
@@ -971,7 +949,7 @@
         mfacing: list[i].mfacing, budMoving: list[i].budMoving, hp: list[i].hp, maxHp: list[i].maxHp,
         keeperHp: list[i].keeperHp, keeperMaxHp: list[i].keeperMaxHp, keeperInvuln: list[i].keeperInvuln, budInvuln: list[i].budInvuln,
         faint: list[i].faint, downed: list[i].downed, choosing: !!(list[i].choosing || list[i].ch), downLeft: list[i].downLeft != null ? list[i].downLeft : (list[i].dl != null ? list[i].dl : null), level: list[i].level, hatchLeft: list[i].hatchLeft, burstForm: list[i].burstForm || null, burstStyle: list[i].burstStyle || null, shiny: !!list[i].shiny,
-        trust: list[i].trust || null, pvpFlag: !!list[i].pvpFlag, bounty: (list[i].md && list[i].md.bo) || 0, hungry: !!list[i].hungry, starving: !!list[i].starving, beingRevived: !!list[i].rvd, side: list[i].side || null
+        trust: list[i].trust || null, pvpFlag: !!list[i].pvpFlag, bounty: (list[i].md && list[i].md.bo) || 0, starving: !!list[i].starving, beingRevived: !!list[i].rvd, side: list[i].side || null, stb: list[i].stb || 0, wanted: !!list[i].wanted
       });
     }
     pvpWatch();
@@ -979,13 +957,14 @@
     if (snap.partyReviveCharge != null) run.partyReviveCharge = snap.partyReviveCharge;
     if (Object.prototype.hasOwnProperty.call(snap, "reviveHold")) run.reviveHold = snap.reviveHold;
     if (snap.weather) run.weather = snap.weather;
-    run.rival = snap.rival || null;
     if (Object.prototype.hasOwnProperty.call(snap, "merchant")) run.merchant = snap.merchant;
     run.catches = snap.catches || run.catches || [];    /* defeated slime lying there to be caught (17z33) */
     run.spireChests = snap.spireChests || run.spireChests || [];   /* pylon chests at a pylon's foot (17z33) */
     if (Object.prototype.hasOwnProperty.call(snap, "nest")) {
       if (snap.nest && !run.nest && D.minimap && D.minimap.mark) D.minimap.mark("nest", { x: snap.nest.x, y: snap.nest.y, color: "#ffe070", label: "Eggs" });
       run.nest = snap.nest;     /* Night Siege's Sprout Hollow */
+      /* Dec 4: the castle is solid for a guest too (the host's siege-sim.js sets it on its own world) */
+      if (snap.nest && D.world && D.world.setSolids && D.SIEGE && D.SIEGE.castle && !(D.world.solids && D.world.solids().length)) { var CB = D.SIEGE.castle; D.world.setSolids([{ x0: snap.nest.x - CB.half, x1: snap.nest.x + CB.half, y0: snap.nest.y - CB.back, y1: snap.nest.y - CB.front }]); }
     }
     if (snap.clock) run.clock = snap.clock;
     if (snap.lifecycle) run.lifecycle = snap.lifecycle;
@@ -1025,7 +1004,7 @@
     if (snap.runOver && !run.ended) endRun();
   }
 
-  var OWN_EVENTS = { hurt: 1, faint: 1, revive: 1, hatch: 1, evolve: 1, "skill.add": 1, "evo.hold": 1, "evo.offer": 1, "dna.offer": 1, "dna.asked": 1, "dna.fail": 1, "dna.done": 1, "dna.revert": 1, shiny: 1, "ally.join": 1, "ally.absorbed": 1, "keeper.level": 1, "evo.lucky": 1, "stat.add": 1, "skill.full": 1, "skill.equip": 1, level: 1, downed: 1, unlock: 1, capture: 1, shop: 1, bits: 1, "farm.return": 1, "farm.due": 1, "farm.warn": 1, "farm.enter": 1, discover: 1, levelup: 1, "level.offers": 1, "brawl.due": 1 };
+  var OWN_EVENTS = { hurt: 1, faint: 1, revive: 1, hatch: 1, evolve: 1, "skill.add": 1, "evo.hold": 1, "evo.offer": 1, "elem.offer": 1, "elem.soak": 1, "elem.picked": 1, flavor: 1, "branch.offer": 1, "branch.picked": 1, "dna.offer": 1, "dna.asked": 1, "dna.fail": 1, "dna.done": 1, "dna.revert": 1, shiny: 1, "ally.join": 1, "ally.absorbed": 1, "keeper.level": 1, "evo.lucky": 1, "stat.add": 1, "skill.full": 1, "skill.equip": 1, level: 1, downed: 1, unlock: 1, capture: 1, shop: 1, bits: 1, "farm.return": 1, "farm.due": 1, "farm.warn": 1, "farm.enter": 1, discover: 1, levelup: 1, "level.offers": 1, "brawl.due": 1 };
   function processAuthEvents(ev) {
     var i, e;
     for (i = 0; i < (ev || []).length; i++) {
@@ -1063,28 +1042,29 @@
       if (e.type === "side.auto" || e.type === "side.pick") { if (run && e.id === run.myId && D.turf) D.turf.fromSim(e); continue; }
       if (e.type && e.type.indexOf("wev.") === 0) { if (D.worldEvents) D.worldEvents.onEvent(e, run); continue; }
       if (e.type && /^(story|siege|vs)\./.test(e.type)) { if (D.modesUi) D.modesUi.onEvent(e, run); continue; }
-      if (e.type === "farm.train" && (e.id == null || e.id === missionLocalId)) {
-        /* 17z33: the big result card (farm-train.js), and the number flying off the partner */
-        if (D.farmTrain) D.farmTrain.result(e);
-        var trS = D.farmTrain && D.farmTrain.STAT[e.stat], trV = state === "farm" && D.farm && D.farm.get && D.farm.get();
-        addFloat(trV ? trV.mx : run.mx, (trV ? trV.my : run.my) - 40, "+" + e.gain + " " + (trS ? trS[0] : e.stat), trS ? trS[1] : "#ffe080");
-        sfx(e.grade === "perfect" || e.grade === "great" ? "level" : "ui");
-        continue;
-      }
-      if (e.type === "train.fresh" && e.id === missionLocalId) { addFloat(run.x, run.y - 40, "Ready to train again (" + e.fresh + "/" + (((D.FARM_CFG || {}).fresh || {}).max || 3) + ")", "#9af4d0"); continue; }
       if (e.type === "pvp.ko") { pvpKoEvent(e); continue; }
       /* the Hatchery slimes fell: the run is over (one life), or it starts again as an egg (Open World) and its
          generation is decided as it fell (hatchery.js death rules) */
       if (e.type === "runOver" && run) run.overReason = e.reason;
-      if (e.type === "respawn" && run && run.hatchery && !run.hatchFell && (e.id == null || e.id === missionLocalId)) run.hatchFell = { stage: run.hatchStage || null, emperor: !!run.hatchEmperor };
       if (e.type === "nemesis.kill" || e.type === "nemesis.rise" || e.type === "nemesis.down") { nemesisEvent(e); continue; }
       if (e.type === "respawn" || e.type === "bounty.set" || e.type === "bounty.claimed" || e.type === "mode.emperor") { modeEvent(e); continue; }
+      if (e.type && e.type.indexOf("rally.") === 0) { rallyEvent(e); continue; }      /* Dec 4: rally-sim.js */
       if (e.type === "pvp.flag") { pvpFlagEvent(e); continue; }
       if (e.type === "hurt") {
         shake = Math.max(shake, e.who === "keeper" ? 8 : 6);
         if (e.who === "keeper" || e.who === "bud") sfx("hurt");
         if (e.bolt) addFloat(run.mx, run.my - 30, "Struck!", "#cfe6ff");
         if (e.who === "bud" && D.hitFx && e.amount > 0 && (e.id == null || e.id === missionLocalId)) D.hitFx.hurt(run.mx, run.my, e.amount, e.amount / Math.max(1, run.maxHp));   /* only your own partner makes you wince */
+      } else if (e.type === "siege.goo") {
+        if (run && !run.ended && (e.id == null || String(e.id) === String(missionLocalId))) addFloat(run.mx, run.my - 44, "+" + (e.n || 1) + " Goo", wallCol());     /* Dec 4: goo for the walls, over time */
+      } else if (e.type === "skill.mastered") {
+        if (e.id == null || String(e.id) === String(missionLocalId)) {
+          var mdef = D.WEAPONS[e.skill] || { name: e.skill };
+          showNoticeToast(mdef.name + " MASTERED!  One more shot and a wider area from now on."); noticeToastTimer = 4.5;
+          addFloat(run.mx, run.my - 52, "MASTERED!", "#ffe070"); burst(run.mx, run.my - 20, "#ffe070", 26, 200); addParticle(run.mx, run.my - 10, 0, 0, "#ffe070", 0.5, 30, "ring", true, 0); sfx("level");
+        }
+      } else if (e.type === "wmove") {
+        if (D.dwarves && D.dwarves.cast) D.dwarves.cast(e.eid, e.w, run ? run.time || 0 : 0);   /* Dec 4: a dwarf winds up and strikes (dwarves.js) */
       } else if (e.type === "fx") {
         if (e.k === "miss") { if (D.hitFx && D.hitFx.miss) D.hitFx.miss(e); else addFloat(e.x, e.y - 8, "miss", "#aab4ca"); continue; }   /* every miss says MISS (hit-fx.js) */
         if (e.k === "dodge") { addFloat(e.x, e.y - 8, "dodge", "#8fe0d0"); continue; }
@@ -1103,15 +1083,35 @@
           burst(e.x, e.y - 4, "#4a3a30", 8, 80); burst(e.x, e.y, "#ff9a3a", 5, 120);
           continue;
         }
-        if (e.k === "rshot") { rivalShot(e); continue; }
+        if (e.k === "foelv") {                                     /* Dec 4: an enemy grew from a kill (foe-grow-sim.js) */
+          var RO4 = D.RO; addFloat(e.x, e.y, "Lv " + e.lv + "!  " + (RO4 && RO4.NAMES[e.stat] ? RO4.NAMES[e.stat] + " +" + e.amt : ""), "#ff8a5a");
+          burst(e.x, e.y + 10, "#ffb04a", 10, 110); addParticle(e.x, e.y + 12, 0, 0, "#ffb04a", 0.35, 16, "ring", true, 0);
+          continue;
+        }
+        if (e.k === "spores") {                                    /* Dec 4: a big infected slime puffs out spores (plague-sim.js) */
+          for (var spi = 0; spi < 14; spi++) { var spa = Math.random() * Math.PI * 2, sps = 40 + Math.random() * (e.r || 150) * 0.8; addParticle(e.x, e.y, Math.cos(spa) * sps, Math.sin(spa) * sps * 0.6 - 10, spi % 2 ? "#b05cff" : "#e2b0ff", 0.9 + Math.random() * 0.5, 3 + Math.random() * 2, "pixel", false, 0.2); }
+          addParticle(e.x, e.y + 8, 0, 0, "#8a2be2", 0.7, e.r || 150, "ring", false, 0);
+          continue;
+        }
+        if (e.k === "foecrit") { if (e.id == null || String(e.id) === String(missionLocalId)) { addFloat(e.x, e.y, "CRIT!", "#ff4a4a"); shake = Math.max(shake, 7); } continue; }
+        if (e.k === "fshot" || e.k === "fwarn" || e.k === "fhit" || e.k === "fland") { foeMoveFx(e); continue; }   /* Dec 2: wild slimes' moves */
+        if (e.k === "arc" || e.k === "spread") { statusFx(e); continue; }
+        if (e.k === "dunk") {                                       /* Dec 2: a fire or magma slime melted the ice under it and fell in */
+          burst(e.x, e.y, "#5ab8ff", 16, 170); burst(e.x, e.y - 6, "#e8f6ff", 8, 120);
+          addParticle(e.x, e.y, 0, 0, "#9fdcff", 0.45, 22, "ring", true, 0);
+          addFloat(e.x, e.y - 30, e.id != null ? "Fell through!" : "Splash!", "#8fd0ff");
+          if (e.id != null && String(e.id) === String(missionLocalId)) { shake = Math.max(shake, 4); sfx("hurt"); }
+          continue;
+        }                                        /* Dec 2: lightning arcs, marks spreading */
         if (e.k === "boltwarn") { boltWarns.push({ x: e.x, y: e.y, t: e.t || 0.9, max: e.t || 0.9 }); continue; }
         if (e.k === "bolt") { strikeFx(e.x, e.y, e.r || 60); continue; }
         if (e.k === "land") { burst(e.x, e.y, LAND_COL[e.el] || "#e8e0d0", 7, 110); continue; }   /* a move aimed at the ground comes down (17z33) */
         if (e.k === "frost") { burst(e.x, e.y, "#c4ecff", 14, 150); addFloat(e.x, e.y - 10, "Frozen over", "#bfe8ff"); continue; }
         if (livingEvent(e)) continue;
+        if (e.k === "reflect") { addFloat(e.x, e.y - 14, "REFLECT!", "#e8d4ff"); if (D.clearFx && D.clearFx.reflect) D.clearFx.reflect(e); continue; }   /* Dec 4 (clear-fx.js) */
         if (e.k === "weak") { addFloat(e.x, e.y - 6, "Weak!", e.id != null ? "#ff6a5a" : "#ff9a3a"); continue; }
         if (e.k === "resist") { addFloat(e.x, e.y - 6, "Resist", e.id != null ? "#8fd0ff" : "#8a94a8"); continue; }
-        if (e.k === "crit") { addFloat(e.x, e.y - 14, "CRIT!", "#ffe14a"); burst(e.x, e.y, "#ffe14a", 8, 150); continue; }
+        if (e.k === "crit") { addFloat(e.x, e.y - 14, e.ws ? "WEAK SPOT!" : "CRIT!", "#ffe14a"); burst(e.x, e.y, "#ffe14a", 8, 150); if (e.ws && D.clearFx && D.clearFx.weakSpot) D.clearFx.weakSpot(e); continue; }   /* Dec 4: Weak Spot (clear-fx.js) */
         if (D.attackFx) D.attackFx.event(e);
         if (e.k === "boom") shake = Math.max(shake, (e.r || 60) < 45 ? 0 : (e.q ? 2.5 : 5));
         else if (e.k === "zap" || e.k === "slam") shake = Math.max(shake, 3);
@@ -1128,15 +1128,13 @@
             bigMove: !!(e.w && D.isBigMove && D.isBigMove(e.w)), tough: (e.f > 0 ? (e.damage || 0) / e.f : 0) >= (run.maxHp || 1) * 1.5 });
         }
       } else if (e.type === "kill") {
-        if (e.killer !== "rival" && e.killer !== "wild") {   /* the rival's kills are not yours, nor is one wild slime killing another */
+        if (e.killer !== "wild") {   /* one wild slime killing another is not yours */
           shake = Math.max(shake, e.boss ? 10 : 3);
-          /* data for the Hatchery: one piece per kill, of that enemy's element (js/hatchery.js); an infected one pays more (data.js PLAGUE.pay) */
-          if (run && D.hatchery && D.moveFamilyOf) { var hk = D.moveFamilyOf(e.enemyType) || "beast"; run.dataBy = run.dataBy || {}; run.dataBy[hk] = (run.dataBy[hk] || 0) + D.hatchery.killWorth(e) + (e.plague && D.PLAGUE ? D.PLAGUE.pay.data : 0); }
           if (e.plague && e.x != null) { addFloat(e.x, e.y - 34, "Infected " + spName(e.enemyType) + " down", "#d9a8ff"); burst(e.x, e.y - 6, "#b05cff", 22, 240); }
         }
         if (e.x != null) burst(e.x, e.y, e.killer === "wild" ? "#b05cff" : "#ffe080", e.boss ? 24 : 12, e.boss ? 220 : 140);
         if (D.hitFx && e.x != null) {
-          var kOwn = e.killer !== "rival" && e.killer !== "wild" && (e.killer == null || e.killer === missionLocalId);
+          var kOwn = e.killer !== "wild" && (e.killer == null || e.killer === missionLocalId);
           /* tough: it had more health than your partner has */
           D.hitFx.kill(e, { own: kOwn ? true : false, big: !!(e.big || e.boss), tough: (e.hp || 0) >= (run.maxHp || 1) * 1.5, radius: e.r || 12, sx: kOwn ? run.mx : null, sy: kOwn ? run.my : null });
         } else sfx("hit");
@@ -1145,8 +1143,7 @@
       } else if (e.type === "pickup") {
         if (e.kind === "wood" && e.id === missionLocalId) addFloat(e.x, e.y - 22, "+" + (e.value || 1) + " Wood", "#f0c890");
         if (e.kind === "evo") sfx("xp");
-        if ((isFoodKind(e.kind) || (D.isSeed && D.isSeed(e.kind))) && e.who !== "cpu" && (!e.id || e.id === missionLocalId)) showFoodPickup(e.kind, e.x, e.y);
-        else sfx("xp");
+        sfx("xp");
       } else if (e.type === "spawn" && (e.boss || e.emperor)) {
         if (e.emperor) {
           var emperorName = (D.ENEMIES[e.enemyType] && D.ENEMIES[e.enemyType].name) || (D.SPECIES[e.enemyType] && D.SPECIES[e.enemyType].name) || e.enemyType || "Emperor";
@@ -1160,22 +1157,55 @@
       } else if (e.type === "revive") {
         addFloat(run.mx, run.my - 28, "Revived!", "#7cf0c0");
       } else if (e.type === "hatch" || e.type === "evolve") {
+        if (e.type === "hatch" && D.gummyHatch) D.gummyHatch.start(e.to);       /* Dec 3: a Gummy hatches as its bare core and its gel wells up round it */
         beginEvolution({ to: e.to, kind: e.kind || e.type, from: e.from, applied: true });
         if ((e.kind || e.type) === "hatch" && run.memory && memoryOf(run.starter)) { showNoticeToast("It remembers being " + spName(memoryOf(run.starter).form) + ".  +" + run.memory + " skill point" + (run.memory > 1 ? "s" : "") + " to spend."); noticeToastTimer = 5; }
         if (e.boost) evoBoostNote = { t: 0.4, text: "Morphed!  +" + e.boost.hp + " HP  \u00b7  ATK +" + e.boost.atk + "%  \u00b7  RATE +" + e.boost.rate + "%  \u00b7  SPD +" + e.boost.spd + "%" };
       } else if (e.type === "keeper.level") {
-        showNoticeToast("Base level " + e.level + "!  +" + (e.gain || 3) + " status points. Press T to spend them.");
-        noticeToastTimer = 4.5;
-        addFloat(run.x, run.y - 44, "Keeper Lv " + e.level + "!", "#d9c4ff");
-        levelFxBase(e.gain || 3);
-      } else if (e.type.indexOf("rival.") === 0) {
-        rivalEvent(e);
+        if (e.gain) showNoticeToast("Base level " + e.level + "!  +" + e.gain + " status points. Press T to spend them.");   /* Dec 4: with stat picks there are none */
+        if (e.gain) { noticeToastTimer = 4.5; addFloat(run.x, run.y - 44, "Base Lv " + e.level + "!", "#d9c4ff"); levelFxBase(e.gain); }
       } else if (e.type.indexOf("plague.") === 0) {
         plagueEvent(e);
       } else if (e.type === "evo.lucky") {
         evoLuckyNote = true;
-      } else if (e.type === "evo.offer") {
+      } else if (e.type === "elem.soak") {
+        /* Dec 4: a drip of its element soaks into your Clear Slime */
+        var sc = SOAK_COL[e.el] || "#ffffff";
+        if (e.x != null) { burst(e.x, e.y, sc, 6, 70); for (var sk = 0; sk < 3; sk++) addParticle(e.x, e.y, (run.mx - e.x) * 1.6 + rand(-20, 20), (run.my - e.y) * 1.6 + rand(-20, 20), sc, 0.6, 3, "pixel", false, 0); }
+        if (e.n === e.need) { addFloat(run.mx, run.my - 40, ((D.CLEAR.names && D.CLEAR.names[e.el]) || e.el) + " soaked up!", sc); sfx("level"); }
+      } else if (e.type === "evo.offer" || e.type === "elem.offer") {
         sfx("level");
+      } else if (e.type === "horde.mend") {
+        if (String(e.id) === String(missionLocalId)) { var hm, hmi; for (hmi = 0; hmi < enemies.length; hmi++) if (enemies[hmi] && enemies[hmi]._id === e.eid) hm = enemies[hmi]; if (hm) addFloat(hm.x, hm.y - (hm.radius || 12) - 8, "Mending", "#7ae08a"); }
+      } else if (e.type === "branch.offer") {
+        if (String(e.id) === String(missionLocalId)) sfx("level");
+      } else if (e.type === "branch.picked") {
+        if (String(e.id) === String(missionLocalId)) {
+          /* Dec 2: turning opens that element's egg (the Ice, Lightning, Dark, Magma or Poison Egg) */
+          var bDef = (D.EGGS || []).filter(function (g) { return g.element === e.el && !g.variantOf; })[0];
+          var bEgg = e.choice === "go" && bDef && D.unlockEgg ? D.unlockEgg(bDef.id) : false;
+          if (bEgg) e.line = bDef.id;
+          showNoticeToast((e.choice === "stay" ? "Doubled down on " : "Turned to ") + elName(e.el) + ": it is " + formNameSafe(e.to) + " now. " + elSays(e.el) + "." + (bEgg ? " " + lineName(e.line) + " opened." : ""));
+        }
+      } else if (e.type === "flavor") {
+        var fl2 = D.FLAVORS && D.FLAVORS[e.flavor];
+        if (fl2 && String(e.id) === String(missionLocalId)) showNoticeToast("It hatched a " + fl2.name + " one: " + fl2.says + ".");
+      } else if (e.type === "elem.picked") {
+        if (String(e.id) === String(missionLocalId)) {
+          var newEgg = e.line && D.unlockEgg ? D.unlockEgg(e.line) : false;      /* the first time: that line's egg is yours for good */
+          var fl = e.flavor && D.FLAVORS && D.FLAVORS[e.flavor];
+          showNoticeToast("Your slime took " + (((D.CLEAR || {}).names || {})[e.el] || e.el) + ": it is " + (fl ? "a " + fl.name + " " : "") + formNameSafe(e.to) + " now" + (fl ? " (" + fl.says + ")" : "") + "." + (e.points ? " +" + e.points + " stat picks (K)." : "") + (newEgg ? " " + lineName(e.line) + " opened: you can start as it next time." : ""));
+        }
+      } else if (e.type === "loot.get") {
+        if (e.id === missionLocalId) {
+          var ld = lootDef(e.item), RC = { common: "#d8e6ff", rare: "#7cc8ff", epic: "#e2a0ff" };
+          if (ld) {
+            showNoticeToast("Chest: " + ld.name + (e.n > 1 ? " x" + e.n : "") + "  (" + ld.text + ")   Next chest: " + e.next + " Drops", "is-ready");
+            if (run) addFloat(e.x, e.y - 50, ld.name, RC[ld.rarity] || "#ffe07a");
+            burst(e.x, e.y - 16, RC[ld.rarity] || "#ffe07a", ld.rarity === "epic" ? 40 : 24, 260);
+          }
+          if (run) { run.chestCost = e.next; }
+        }
       } else if (e.type === "prop.used") {
         if (D.world && D.world.markUsed) D.world.markUsed(e.key);
         if (e.kind === "cache" && run) cacheFade[e.key] = run.time;       /* an opened chest fades away */
@@ -1198,16 +1228,19 @@
       } else if (e.type === "chest.open") {
         if (e.x != null) burst(e.x, e.y - 12, CHEST_COL[e.chest] || "#ffd23a", 22, 200);   /* the lid flies open, for everyone */
         if (e.id === missionLocalId || e.id == null) {
-          var cfd = e.food && D.FOOD && D.FOOD[e.food], cTn = e.dataType && D.hatchery && D.hatchery.typeName ? D.hatchery.typeName(e.dataType) : e.dataType;
+          var cTn = e.dataType;
           addFloat(run.x, run.y - 40, e.chest.charAt(0).toUpperCase() + e.chest.slice(1) + " chest!  +" + e.bits + " Drops", CHEST_COL[e.chest] || "#ffd23a"); sfx("level"); burst(run.x, run.y - 10, CHEST_COL[e.chest] || "#ffd23a", 26, 220);
-          if (cfd) addFloat(run.x, run.y - 58, cfd.name + "!", cfd.color);
-          /* Hatchery data: banked with the rest of the run's data when it ends (js/hatchery.js) */
-          if (e.dataType && e.data) { run.dataBy = run.dataBy || {}; run.dataBy[e.dataType] = (run.dataBy[e.dataType] || 0) + e.data; addFloat(run.x, run.y - 76, "+" + e.data + " " + cTn + " goo", "#9ad8ff"); }
-          showNoticeToast(e.chest.charAt(0).toUpperCase() + e.chest.slice(1) + " chest:  " + (cfd ? cfd.name + " (" + cfd.desc + "),  " : "") + "+" + e.bits + " Drops" + (e.data ? ",  +" + e.data + " " + cTn + " Hatchery goo" : "") + ".", "is-season"); noticeToastTimer = 5.5;
+          showNoticeToast(e.chest.charAt(0).toUpperCase() + e.chest.slice(1) + " chest:  " + "+" + e.bits + " Drops" + ".", "is-season"); noticeToastTimer = 5.5;
         }
       } else if (e.type === "crown.spawn") {
         var crName = (D.ENEMIES[e.enemyType] && D.ENEMIES[e.enemyType].name) || (D.SPECIES[e.enemyType] && D.SPECIES[e.enemyType].name) || "slime";
         showNoticeToast("A Crowned " + crName + " is roaming nearby!", "is-emperor");
+      } else if (e.type === "leap") {
+        /* Dec 2: a wind slime springs over water (mission-sim.js _tryLeap): remembered so it is drawn in the air */
+        leaps[String(e.id)] = { t0: run.time, dur: e.dur || 0.4, h: e.h || 54 };
+        if (dist2(run.x, run.y, e.x0, e.y0) < 900 * 900) { burst(e.x0, e.y0, "#e8f4ff", 5, 60); sfx("ui"); }
+      } else if (e.type === "leap.land") {
+        if (dist2(run.x, run.y, e.x, e.y) < 900 * 900) burst(e.x, e.y, "#e8f4ff", 6, 70);
       } else if (e.type === "whorde.spawn") {
         if (dist2(run.x, run.y, e.x, e.y) < 1600 * 1600) { showNoticeToast("A wild horde of " + e.n + " is roaming nearby!", "is-emperor"); noticeToastTimer = 4; }
       } else if (e.type === "whorde.wake") {
@@ -1222,7 +1255,7 @@
         sfx("level");
       } else if (e.type === "lord.down") {
         var lb = D.biomes && D.biomes.DEFS[e.biome];
-        showNoticeToast("The lord of " + (lb ? lb.name : "the land") + " has fallen!  " + spName(e.enemyType) + " is gone for this run."); noticeToastTimer = 6;
+        showNoticeToast("The lord of " + (lb ? lb.name : "the land") + " has fallen!  " + ((e.look && D.lordName && D.lordName(e.look)) || spName(e.enemyType)) + " is gone for this run."); noticeToastTimer = 6;
         burst(e.x, e.y, "#ffe27a", 40, 340); burst(e.x, e.y, "#ffffff", 20, 240); shake = Math.max(shake, 12); sfx("level");
         if (D.profile && e.id === missionLocalId) D.profile.award("lord");
       } else if (e.type === "ally.join") {
@@ -1234,7 +1267,7 @@
       } else if (e.type === "ally.level") {
         addFloat(e.x, e.y - 30, "Ally Lv " + e.level, "#c0a0ff");
       } else if (e.type === "ally.absorbed") {
-        showNoticeToast(spName(e.form) + " became part of your partner." + (e.kept ? "  Kept for this run: " + allyPassiveText(e.passive) + "." : "  (You already hold that passive twice.)") + "  You can catch another ally now."); noticeToastTimer = 7;
+        showNoticeToast(spName(e.form) + " became part of your slime." + (e.kept ? "  Kept for this run: " + allyPassiveText(e.passive) + "." : "  (You already hold that passive twice.)") + "  You can catch another ally now."); noticeToastTimer = 7;
       } else if (e.type === "shiny") {
         run.shiny = true;
         if (D.evoLog && D.evoLog.noteShiny) D.evoLog.noteShiny(e.form);
@@ -1270,7 +1303,7 @@
         if (e.form && D.sprites && D.sprites.preloadSpecies) D.sprites.preloadSpecies(e.form, true);
       } else if (e.type === "level" && e.skillPoints != null) {
         /* the fireworks go up first; the skill window follows a moment later so it does not cover them */
-        if (e.pause > 0 && (state === "playing" || state === "farm")) levelWinQueue = { t: state === "playing" ? LEVEL_FX.windowDelay : 0, pause: e.pause, hold: !!e.hold, lock: e.lock == null ? !!e.hold : !!e.lock, level: e.level };
+        if (e.pause > 0 && (state === "playing")) levelWinQueue = { t: state === "playing" ? LEVEL_FX.windowDelay : 0, pause: e.pause, hold: !!e.hold, lock: e.lock == null ? !!e.hold : !!e.lock, level: e.level };
         else if (e.pause > 0 && missionAuth && e.id === missionLocalId) { missionAuth.act({ type: "breather.end", id: missionLocalId }); showNoticeToast("Job level " + e.level + "!  +1 skill point. Press K to spend it."); }
         else showNoticeToast("Job level " + e.level + "!  +1 skill point. Press K to spend it.");
         addFloat(run.mx, run.my - 44, "Job Lv " + e.level + "!", "#9fe8ff");
@@ -1283,7 +1316,6 @@
         if (e.form && save) save.unlocks[e.form] = true;
         if (e.form && D.SPECIES[e.form]) addFloat(run.x, run.y - 36, (D.SPECIES[e.form].name || e.form) + " unlocked", "#ffe080");
       } else if (e.type === "farm.due" || e.type === "farm.warn") {
-        if (e.type === "farm.warn" && e.seconds) showNoticeToast("Ranch visit in " + Math.ceil(e.seconds) + "s", "is-farm");
       } else if (e.type === "brawl.due") {
         /* UI follows snapshot pendingBrawl / phase */
       } else if (e.type === "downed") {
@@ -1401,7 +1433,7 @@
     if (!run || run.ended) return;
     updateFx(dt);
     tickNoticeToast(dt);
-    if (online() && ((online().wantsFarm && online().wantsFarm()) || (online().wantsBrawl && online().wantsBrawl())) && (state === "levelup" || state === "paused" || state === "shop")) {
+    if (online() && (online().wantsBrawl && online().wantsBrawl()) && (state === "levelup" || state === "paused" || state === "shop")) {
       if (state === "shop") closeShop();
       else setState("playing");
     }
@@ -1426,7 +1458,7 @@
   }
 
   function addParticle(x, y, vx, vy, color, life, size, type, additive, grav) {
-    var cap = reducedFx ? ((D.FX && D.FX.particleCapLow) || 70) : ((D.FX && D.FX.particleCap) || 220);
+    var cap = reducedFx ? ((D.FX && D.FX.particleCapLow) || 70) : (touchSimple() ? 140 : ((D.FX && D.FX.particleCap) || 220));   /* Dec 4: fewer on a phone */
     var p;
     if (particles.length >= cap) p = particles.shift();
     else { p = obtainPart(); particles.push(p); }
@@ -1474,20 +1506,11 @@
     spawnOrb("xp", e.x, e.y, xpAmt);
     var bits = D.bitsForEnemy ? D.bitsForEnemy(def) : 3;
     spawnOrb("bits", e.x + rand(-10, 10), e.y + rand(-8, 8), bits);
-    var meatChance = def.boss ? D.CARE.bossMeatDropChance : (def.elite ? D.CARE.eliteMeatDropChance : D.CARE.meatDropChance);
     var healCfg = (D.FARM_CFG && D.FARM_CFG.heal) || {};
     var healChance = def.boss ? (healCfg.bossChance != null ? healCfg.bossChance : 1)
       : (def.elite ? (healCfg.eliteChance != null ? healCfg.eliteChance : 0.6)
       : (healCfg.dropChance != null ? healCfg.dropChance : 0.3));
     if (Math.random() < healChance) spawnOrb("heal", e.x + rand(-8, 8), e.y + rand(-8, 8), 1);
-    if (Math.random() < meatChance) {
-      var fk = D.rollFoodKind ? D.rollFoodKind(Math.random()) : "meat";
-      spawnOrb(fk, e.x + rand(-9, 9), e.y + rand(-7, 7), 1);
-    }
-    if (D.SEED_DROP && D.rollSeedKind) {
-      var sChance = def.boss ? D.SEED_DROP.bossChance : (def.elite ? D.SEED_DROP.eliteChance : D.SEED_DROP.chance);
-      if (Math.random() < sChance) spawnOrb(D.rollSeedKind(Math.random()), e.x + rand(-9, 9), e.y + rand(-7, 7), 1);
-    }
   }
 
   function spawnOrb(kind, x, y, value) {
@@ -1529,10 +1552,6 @@
       recordKill(e.type, def);
       run.killStreak += 1;
       run.streakTimer = D.CARE.killStreakWindow;
-      if (run.killStreak > 0 && run.killStreak % D.CARE.killStreakEvery === 0) {
-        run.happiness = clamp(run.happiness + D.CARE.killStreakHappiness, 0, D.CARE.happinessMax);
-        addFloat(run.x, run.y - 28, "Streak +Joy", "#ffd36a");
-      }
       burst(e.x, e.y, def.color, def.boss ? 32 : 14, def.boss ? 280 : 160);
       burst(e.x, e.y, "#1a1230", def.boss ? 10 : 5, def.boss ? 180 : 90);
       if (!reducedFx) {
@@ -1578,11 +1597,6 @@
     if (D.rarity && D.rarity.noteBudHit) D.rarity.noteBudHit(run);
     shake = Math.max(shake, 6);
     burst(run.mx, run.my, "#ffb080", 8, 110);
-    if (incoming >= run.maxHp * D.CARE.heavyHitRatio) {
-      run.happiness = clamp(run.happiness - D.CARE.heavyHitHappinessLoss, 0, D.CARE.happinessMax);
-    } else {
-      run.happiness = clamp(run.happiness - D.CARE.hitHappinessLoss, 0, D.CARE.happinessMax);
-    }
     sfx("hurt");
     if (run.hp <= 0) {
       run.hp = 0;
@@ -1595,34 +1609,24 @@
 
   /* ---------- Weapons ---------- */
   function dmgMul() {
-    var tier = D.happinessTier(run.happiness);
     var sp = D.SPECIES[run.form];
     var boost = (run.atkBoost > 0 && D.CAPTURE) ? D.CAPTURE.atkBoostMul : 1;
-    return run.stats.damageMul * sp.base.damage * tier.damage * (run.desperation ? D.CARE.desperationDamageOut : 1) * boost;
+    return run.stats.damageMul * sp.base.damage * (run.desperation ? D.CARE.desperationDamageOut : 1) * boost;
   }
 
   function neglectState() {
-    var n = D.NEGLECT;
     var out = { move: 1, fire: 1, acquire: 1, tags: [] };
-    /* Low hunger is silent in combat — no move/fire/acquire penalties or Hungry/Starving tags. */
-    if (state !== "playing") {
-      if (run.fullness <= n.starvingFullness) { out.move *= n.starving.move; out.fire *= n.starving.fire; out.acquire *= n.starving.acquire; out.tags.push("Starving"); }
-      else if (run.fullness <= n.hungryFullness) { out.move *= n.hungry.move; out.fire *= n.hungry.fire; out.acquire *= n.hungry.acquire; out.tags.push("Hungry"); }
-    }
-    if (run.happiness < n.miserableHappiness) { out.move *= n.miserable.move; out.fire *= n.miserable.fire; out.acquire *= n.miserable.acquire; out.tags.push("Miserable"); }
-    else if (run.happiness < n.sadHappiness) { out.move *= n.sad.move; out.fire *= n.sad.fire; out.acquire *= n.sad.acquire; out.tags.push("Sad"); }
     if (run.faint > 0) out.tags.push("Fainted");
     return out;
   }
 
   function fireRateMul() {
-    var tier = D.happinessTier(run.happiness);
     var ngl = neglectState();
-    return (tier.fireRate * ngl.fire * (run.desperation ? D.CARE.desperationFireRate : 1)) / run.stats.cooldownMul;
+    return (ngl.fire * (run.desperation ? D.CARE.desperationFireRate : 1)) / run.stats.cooldownMul;
   }
 
   function extraShots() {
-    return D.happinessTier(run.happiness).extraShots;
+    return 0;   /* Dec 4: happiness (and its bonus shot) is gone */
   }
 
   function fireProjectile(def, lv, ang, kind) {
@@ -1698,6 +1702,7 @@
         life: lv.duration,
         max: lv.duration,
         color: def.color,
+        wid: def.id,
         hit: {}
       });
     }
@@ -1924,7 +1929,7 @@
       if (!Object.prototype.hasOwnProperty.call(rates, type)) continue;
       if (D.sprites && D.sprites.preloadSpecies) D.sprites.preloadSpecies(type, false);
       rate = rates[type];
-      var ot = (D.farm && D.farm.overtimeMul) ? D.farm.overtimeMul(run) : 1;
+      var ot = 1;
       var spawnMul = D.weather ? D.weather.spawnIntervalScale(run, D) : 1;
       var capMul = D.weather ? D.weather.spawnCapScale(run, D) : 1;
       acc = (run.spawnAcc[type] || 0) + dt * ot * spawnMul;
@@ -2035,7 +2040,6 @@
   /* ---------- Pickups & care ---------- */
 
 
-  function isFoodKind(kind) { return !!(D.FOOD && D.FOOD[kind]); }
 
   function budSpeed() {
     var sp = D.SPECIES[run.form];
@@ -2043,19 +2047,13 @@
     return sp.base.speed * 1.08 * ngl.move * (run.desperation ? D.CARE.desperationSpeed : 1);
   }
 
-  /* ---------- feed menu (F) ----------
-   * Walk up to your slime and press F, at the ranch or in the middle of a
-   * fight: a little strip of what is in the bag pops up. Pick with the number
-   * keys or a tap; it eats on the spot and the game never pauses. F or Esc
-   * closes it, and so does walking away. */
-  var feedMenu = { open: false, ids: [], sig: "" };
   var evoBoostNote = null, evoLuckyNote = false;
 
   /* ---------- skill tree ----------
    * One skill point per job level. K (or the chip under the bars) opens the
    * tree for the partner's line; the game keeps running. */
   var skillsUi = { open: false, sig: "" };
-  function skillsActive() { return !!(run && !run.ended && D.SKILLS && run.skills && !isEggForm(run.form) && (state === "playing" || state === "farm" || state === "paused")); }
+  function skillsActive() { return !!(run && !run.ended && D.SKILLS && run.skills && !isEggForm(run.form) && (state === "playing" || state === "paused")); }
   function toggleSkills(force) {
     skillsUi.open = force != null ? !!force : !skillsUi.open;
     if (!skillsActive()) skillsUi.open = false;
@@ -2098,7 +2096,7 @@
     if (!(levelWin.t > 0)) return;
     var panel = $("skills-panel"), bar = $("skills-timer");
     if (!panel || panel.hidden || !skillsUi.open) { levelWindowEnd(true); return; }     /* closed by hand: the point is kept */
-    if (!levelWin.hold && (state === "playing" || state === "farm")) levelWin.t -= dt || 0;
+    if (!levelWin.hold && (state === "playing")) levelWin.t -= dt || 0;
     if (bar) {
       bar.firstChild.style.width = levelWin.hold ? "100%" : Math.max(0, 100 * levelWin.t / levelWin.max) + "%";
       bar.lastChild.textContent = levelWin.hold ? "Enemies wait while this is open" : "Safe for " + Math.max(0, levelWin.t).toFixed(1) + "s  \u00b7  closing this ends it";
@@ -2117,7 +2115,7 @@
     tickSkills();
     updateHud();
     /* the point is spent: the level-up window has done its job */
-    if (levelWin.t > 0 && !(run.skillPoints > 0)) levelWindowEnd(false);
+    if (levelWin.t > 0 && !(run.skillPoints > 0) && !statPickOn()) levelWindowEnd(false);
   }
   /* equip / unequip a learned move (17z33). With every slot full, equipping asks which one to swap out. */
   function equipMove(id, drop, off) {
@@ -2136,7 +2134,7 @@
    * Empty slots are dashed. Orbits never wait, so they always show ready. */
   var moveBar = { el: null, sig: "" };
   function tickMoveBar() {
-    var on = !!(run && !run.ended && run.equip && run.weapons && run.weapons.length && !isEggForm(run.form) && (state === "playing" || state === "farm" || state === "paused" || state === "levelup"));
+    var on = !!(run && !run.ended && run.equip && run.weapons && run.weapons.length && !isEggForm(run.form) && (state === "playing" || state === "paused" || state === "levelup"));
     if (!moveBar.el) {
       if (!on) return;
       moveBar.el = document.createElement("div"); moveBar.el.id = "move-bar";
@@ -2149,7 +2147,8 @@
       moveBar.sig = sig; h = "";
       for (i = 0; i < n; i++) {
         def = w[i] ? (D.WEAPONS[w[i].id] || { name: w[i].id }) : null;
-        h += w[i] ? "<div class='mb-slot' title='" + escTxt(def.name) + "'><canvas width='44' height='44' data-ico='" + w[i].id + "'></canvas><i class='mb-sweep'></i><b>" + escTxt(def.name) + "</b><em>Lv " + (w[i].skill || w[i].level || 1) + "</em></div>"
+        var mstr = w[i] && D.SKILLS && D.SKILLS.RULES && (w[i].skill || 0) >= D.SKILLS.RULES.cap;      /* Dec 4: a Mastered move: gold frame */
+        h += w[i] ? "<div class='mb-slot" + (mstr ? " is-master" : "") + "' title='" + escTxt(def.name) + (mstr ? " (Mastered: +1 shot, wider area)" : "") + "'><canvas width='44' height='44' data-ico='" + w[i].id + "'></canvas><i class='mb-sweep'></i><b>" + escTxt(def.name) + "</b><em>Lv " + (w[i].skill || w[i].level || 1) + "</em></div>"
           : "<div class='mb-slot is-empty' title='Empty move slot: equip a move in Skills'><span>+</span></div>";
       }
       moveBar.el.innerHTML = h;
@@ -2193,9 +2192,18 @@
       col = (D.ELEMENTS && D.ELEMENTS.COLORS && D.ELEMENTS.COLORS[el]) || (/^#[0-9a-f]{6}$/i.test(def.color || "") ? def.color : "#8fa0c0");
       name = def.name; max = def.maxLevel || (def.levels && def.levels.length) || 10;
       var L = def.levels || [], a = L[Math.max(0, Math.min(L.length - 1, lv - 1))], b = L[Math.max(0, Math.min(L.length - 1, lv))] || a || {};
+      var RU = SK.RULES || {};
+      if (lv >= SK.MAX && RU.overDmg) {
+        /* Dec 4: past level 10 a move keeps growing: more power, quicker */
+        var o0 = lv - SK.MAX, o1 = o0 + 1, pw = function (o) { return Math.round(RU.overDmg * o * 100); }, sp = function (o) { return Math.round((1 / Math.max(RU.overCdMin, 1 / (1 + RU.overRate * o)) - 1) * 100); };
+        rows += "<span class='lu-r'>" + luPx("POWER", "lu-k") + luPx("+" + pw(o0) + "%>+" + pw(o1) + "%", "lu-v") + "</span>";
+        rows += "<span class='lu-r'>" + luPx("SPEED", "lu-k") + luPx("+" + sp(o0) + "%>+" + sp(o1) + "%", "lu-v") + "</span>";
+        if (SK.maxOf && lv + 1 >= SK.maxOf(e)) rows += "<span class='lu-r'>" + luPx("MASTERED: +1 SHOT, WIDER", "lu-k") + "</span>";   /* Dec 4: the next pick masters it */
+      } else {
       if (b.damage != null) rows += row("DMG", a && a.damage, b.damage);
       if (b.cooldown != null) rows += row("COOL", a && a.cooldown, b.cooldown, "S");
       if ((b.count || 1) > 1 || (a && lv && (a.count || 1) !== (b.count || 1))) rows += row("SHOTS", a && (a.count || 1), b.count || 1);
+      }
     }
     tag = p ? (lv ? "LV" + (lv + 1) : "NEW") : (lv ? "LV" + (lv + 1) : "NEW");
     /* a long name drops to the small lettering so it fits the screen */
@@ -2225,6 +2233,58 @@
     h += "</div>" + (sw ? "<button type='button' class='skill-swap-cancel' id='skill-swap-cancel'>Cancel</button>" : "") + "</div>";
     return h;
   }
+  /* Dec 4 (Isaac: "you pick a skill, and then right below it, it'll say like strength, luck, intelligence, agility. And the
+   * next time it'll maybe be different"): under the cards, the stats on offer this level (data.js STAT_PICKS). Keys 4-7. */
+  var STAT_KEYS = ["4", "5", "6", "7"];
+  function statPickOn() { return !!(run && D.STAT_PICKS && D.STAT_PICKS.on && (run.statPicks || 0) > 0 && run.statOffer && run.statOffer.length); }
+  function statRowHtml() {
+    var RO = D.RO, at = run.attrs || (RO ? RO.fresh() : {}), h = "", i, s, hd = run.horde;
+    if (!statPickOn() || !RO) return "";
+    h += "<div class='lu-stats'><div class='lu-stats-head'>And raise a stat" + (run.statPicks > 1 ? " (" + run.statPicks + " to pick)" : "") + "</div><div class='lu-stats-row'>";
+    for (i = 0; i < run.statOffer.length; i++) {
+      s = run.statOffer[i];
+      if (s === "horde") h += "<button type='button' class='lu-stat is-horde' data-pick='horde'><kbd>" + STAT_KEYS[i] + "</kbd><b>HORDE</b><span>" + (hd ? hd.slots : 0) + " \u2192 " + ((hd ? hd.slots : 0) + 1) + " slots</span><small>Room for one more wild slime</small></button>";
+      else {
+        /* Dec 4: its tier: +1 mostly, now and then +2 (Good), +3 (Rare) or +4 (Jackpot), which shines */
+        var amt = (run.statAmt && run.statAmt[i]) || ((D.STAT_PICKS && D.STAT_PICKS.raise) || 1), tier = (D.STAT_PICKS.tiers || []).filter(function (q) { return q.raise === amt; })[0];
+        h += "<button type='button' class='lu-stat is-" + s + (amt > 1 ? " is-tier" + amt : "") + "' data-pick='" + s + "'><kbd>" + STAT_KEYS[i] + "</kbd>" + (tier && tier.name ? "<em class='lu-tier'>" + tier.name + "</em>" : "") +
+          "<b>" + RO.NAMES[s] + " <i>+" + amt + "</i></b><span>" + (at[s] || 1) + " \u2192 " + ((at[s] || 1) + amt) + "</span><small>" + RO.TEXT[s] + "</small></button>";
+      }
+    }
+    return h + "</div></div>";
+  }
+  /* Dec 4 (Isaac): the reroll button: new skill cards and new stat picks together, whichever are still waiting */
+  function rerollHtml() {
+    if (!D.REROLL || !D.REROLL.on) return "";
+    var n = run.rerolls || 0;
+    return "<button type='button' class='lu-reroll' id='lu-reroll'" + (n > 0 ? "" : " disabled") + "><kbd>R</kbd> Reroll <b>" + n + "</b> left<small>New cards and new stats</small></button>";
+  }
+  function doReroll() {
+    if (!missionAuth || !run || !(run.rerolls > 0)) return;
+    var res = missionAuth.act({ type: "reroll", id: missionLocalId }) || { ok: false };
+    if (!res.ok) { if (res.reason) showNoticeToast(res.reason); return; }
+    applyMissionSnapshot(takeMissionSnapshot());
+    sfx("ui"); skillsUi.sig = ""; tickSkills();
+  }
+  function wireStatRow(rows) {
+    var rr = rows.querySelector("#lu-reroll");
+    if (rr) rr.addEventListener("click", function (ev) { doReroll(); ev.preventDefault(); });
+    var b = rows.querySelectorAll("button[data-pick]"), i;
+    for (i = 0; i < b.length; i++) b[i].addEventListener("click", function (ev) { pickStat(this.getAttribute("data-pick")); ev.preventDefault(); });
+  }
+  function pickStat(stat) {
+    if (!missionAuth || !run || !statPickOn()) return;
+    if (levelWin.t > 0 && Date.now() - (levelWin.at || 0) < LEVEL_FX.clickGuard * 1000) return;
+    var res = missionAuth.act({ type: "stat.pick", id: missionLocalId, stat: stat }) || { ok: false };
+    if (!res.ok) { if (res.reason && res.reason !== "not-offered") showNoticeToast(res.reason); return; }
+    applyMissionSnapshot(takeMissionSnapshot());
+    sfx("ui");
+    if (D.RO && res.stat !== "horde") { addFloat(run.mx, run.my - 46, D.RO.NAMES[res.stat] + " +" + (res.amt || 1) + "!", res.amt >= 3 ? "#ff9af0" : "#ffe070"); if (res.amt >= 3) { burst(run.mx, run.my - 20, "#ffe070", 18, 160); sfx("level"); } }
+    else if (res.stat === "horde") addFloat(run.mx, run.my - 46, "Horde slot +1!", "#ffe070");
+    skillsUi.sig = ""; statsUi.sig = "";
+    tickSkills(); updateHud();
+    if (levelWin.t > 0 && !(run.skillPoints > 0) && !statPickOn()) levelWindowEnd(false);
+  }
   function tickSkills() {
     var chip = $("skills-chip"), panel = $("skills-panel"), SK = D.SKILLS, on = skillsActive();
     if (!chip || !panel || !SK) return;
@@ -2232,9 +2292,10 @@
     if (!on) { panel.hidden = true; skillsUi.open = false; return; }
     var pts = run.skillPoints || 0, sk = run.skills || {}, t, act, firing = {}, html = "", i, s, list, e, def, lv, why, sig, rows, btns, ml, ico, cv, g, p, legacy;
     $("skills-chip-text").textContent = "Job Lv " + (run.level || 1) + (pts ? "" : "  \u00b7  Skills" + kh("skills"));
-    $("skills-chip-badge").hidden = !pts;
-    $("skills-chip-badge").textContent = pts + (pts === 1 ? " pt" : " pts") + kh("skills");
-    chip.classList.toggle("has-points", pts > 0);
+    var sp = statPickOn() ? run.statPicks : 0;
+    $("skills-chip-badge").hidden = !pts && !sp;
+    $("skills-chip-badge").textContent = (pts ? pts + (pts === 1 ? " pt" : " pts") : "") + (pts && sp ? " + " : "") + (sp ? sp + " stat" : "") + kh("skills");
+    chip.classList.toggle("has-points", pts > 0 || sp > 0);
     panel.hidden = !skillsUi.open;
     if (!skillsUi.open) { panel.classList.remove("is-cards"); return; }
     /* Level-up cards: with a point to spend and an offer waiting, the panel
@@ -2243,18 +2304,18 @@
     var offer = (D.SKILL_CARDS && run.skillOffer ? run.skillOffer : []).filter(function (id) { return !SK.blocked(D, run.form, sk, id); });
     var cardsOn = !!(D.SKILL_CARDS && run.skillOffer), showCards = pts > 0 && offer.length > 0 && skillsUi.view !== "tree";
     skillsUi.cards = showCards ? offer : null;
-    sig = run.form + "|" + pts + "|" + JSON.stringify(sk) + "|" + (showCards ? "c" : "t") + offer.join(",") + "|" + (run.equip || []).join(",") + "|" + (run.equipN || 0) + "|" + (skillsUi.swap || "");
+    sig = (run.statPicks || 0) + ":" + (run.statOffer || []).join(",") + (run.statAmt || []).join("") + "|" + run.form + "|" + pts + "|" + JSON.stringify(sk) + "|" + (showCards ? "c" : "t") + offer.join(",") + "|" + (run.equip || []).join(",") + "|" + (run.equipN || 0) + "|" + (skillsUi.swap || "") + "|" + (run.level || 1) + "|r" + (run.rerolls || 0);
     if (sig === skillsUi.sig) return;
     skillsUi.sig = sig;
     if (showCards) {
-      $("skills-title").textContent = ((D.SPECIES[run.form] && D.SPECIES[run.form].name) || "Partner") + "  \u00b7  Job Lv " + (run.level || 1);
+      $("skills-title").textContent = ((D.SPECIES[run.form] && D.SPECIES[run.form].name) || "Slime") + "  \u00b7  Job Lv " + (run.level || 1);
       $("skills-points").textContent = "Choose one  (" + pts + (pts === 1 ? " point" : " points") + " to spend)";
       /* 17z33 (Isaac picked "E · Card Slash"): each card a slime card. A move is a slime card in its element's
        * colours: the partner's stage in the corner, Pure / Wild / Blight, the silver Card Slash stripe, its numbers
        * as the three attack rows (○ damage, △ cooldown, ✕ the extra), a holo sticker for NEW or UPGRADE. A passive
        * is a purple Option card. */
       html = "<div class='lu-banner'><b data-px='CHOOSE A CARD'></b><i data-px='JOB LEVEL " + (run.level || 1) + "!'></i><small>" + pts + (pts === 1 ? " point" : " points") + " to spend \u00b7 press 1, 2 or 3</small></div><div class='skill-cards lu-cards'>";
-      for (i = 0; i < offer.length; i++) html += luCard(offer[i], i, sk);      html += "</div><button type='button' class='skill-skip' id='skill-skip'>Skip the cards: raise something I already know</button>";
+      for (i = 0; i < offer.length; i++) html += luCard(offer[i], i, sk);      html += "</div>" + statRowHtml() + rerollHtml() + "<button type='button' class='skill-skip' id='skill-skip'>Skip the cards: raise something I already know</button>";
       panel.classList.add("is-cards");
       rows = $("skills-rows");
       rows.innerHTML = html;
@@ -2268,10 +2329,13 @@
       if (D.px && D.px.stamp) D.px.stamp(rows);                                       /* the pixel lettering */
       btns = rows.querySelectorAll(".skill-card");
       for (i = 0; i < btns.length; i++) btns[i].addEventListener("click", function (ev) { addSkill(this.getAttribute("data-skill")); ev.preventDefault(); });
+      wireStatRow(rows);
       $("skill-skip").addEventListener("click", function () { skillsUi.view = "tree"; skillsUi.sig = ""; sfx("ui"); tickSkills(); });
       return;
     }
     panel.classList.remove("is-cards");
+    html += statRowHtml();                                   /* Dec 4: a stat pick still waiting */
+    if (statPickOn()) html += rerollHtml();                  /* Dec 4: the skill's taken; the stats can still be rerolled */
     function cardOnly(id, level) { return cardsOn && !(level > 0) && offer.indexOf(id) < 0; }
     if (cardsOn) html += "<div class='skill-note'>New skills come from level-up cards. Here a point can raise anything you already know." +
       (pts > 0 && offer.length ? " <button type='button' id='skill-back'>Back to the cards</button>" : "") + "</div>";
@@ -2279,7 +2343,11 @@
     for (i = 0; i < act.length; i++) firing[act[i].id] = act[i];
     var eqOn = {}; for (i = 0; i < (run.equip || []).length; i++) eqOn[run.equip[i]] = 1;
     if (run.equip) html = equipStrip(act) + html;
-    $("skills-title").textContent = ((D.SPECIES[run.form] && D.SPECIES[run.form].name) || "Partner") + "  \u00b7  Job Lv " + (run.level || 1);
+    var fanEl = D.fanElementOf ? D.fanElementOf(run.form) : null, fanTree = fanEl && D.MOVE_FAN ? D.MOVE_FAN[fanEl] : null;
+    if (fanTree) html += "<div class='skill-group is-attack'>\u2726 " + (((D.CLEAR || {}).names || {})[fanEl] || fanEl) + " moves: your path</div>" +
+      "<div class='fan-wrap'><canvas id='fan-cv' width='360' height='252'></canvas><div class='fan-cap' id='fan-cap'>Tap a move to see it. Gold is yours, green is open now; picking one closes its neighbour and all under it.</div></div>";
+    else if (D.CLEAR && run.form === D.CLEAR.form) html += "<div class='skill-note'>A Clear Slime has no element yet. At level " + D.CLEAR.level + " you choose one, and its moves show here.</div>";
+    $("skills-title").textContent = ((D.SPECIES[run.form] && D.SPECIES[run.form].name) || "Slime") + "  \u00b7  Job Lv " + (run.level || 1);
     $("skills-points").textContent = "Skill points: " + pts;
     for (s = 0; s < SK.SLOTS.length; s++) {
       list = t.slots[SK.SLOTS[s]];
@@ -2287,19 +2355,20 @@
       html += "<div class='skill-group is-attack'>\u2694 Attacks: " + SK.SLOT_NAME[SK.SLOTS[s]] + "</div>";
       for (i = 0; i < list.length; i++) {
         e = list[i]; def = D.WEAPONS[e.id] || { name: e.id }; lv = sk[e.id] || 0; why = SK.blocked(D, run.form, sk, e.id);
+        if (fanTree && D.FAN_INFO && D.FAN_INFO[e.id] && !lv && why) continue;      /* Dec 2: the fan above shows those (closed, or not open yet) */
         legacy = lv > 0 && !firing[e.id];
         var onNow = firing[e.id] && (!run.equip || eqOn[e.id]);
         html += "<div class='skill-row is-attack" + (why && !lv ? " is-locked" : "") + (onNow ? " is-firing" : "") + (firing[e.id] && !onNow ? " is-off" : "") + "'><span class='skill-ico'><canvas width='36' height='36' data-ico='" + e.id + "'></canvas></span>" +
           "<span class='skill-name'><em class='skill-kind'>\u2694 ATTACK</em>" + def.name + "<span class='skill-sub'>" +
           (firing[e.id] && !onNow ? "Learned, not equipped" : firing[e.id] ? (run.equip ? "Equipped" : "In use") + (firing[e.id].bonus > 1.001 ? "  \u00b7  +" + Math.round((firing[e.id].bonus - 1) * 100) + "% damage" : "") + (D.SIG_INFO && D.SIG_INFO[e.id] && D.SIG_INFO[e.id].upTo && D.WEAPONS[D.SIG_INFO[e.id].upTo] ? "  \u00b7  grows into " + D.WEAPONS[D.SIG_INFO[e.id].upTo].name + " later" : "")
             : (legacy ? "Adds to the bigger move" : (why && !lv ? why : ((typeof DBH !== "undefined" && DBH.rank ? DBH.rank(SK.STAGE_NAME[e.tier]) : SK.STAGE_NAME[e.tier]) || "") + " move" + (SK.sigNote && SK.sigNote(D, sk, e.id) ? "  \u00b7  " + SK.sigNote(D, sk, e.id) : "")))) + "</span></span>" +
-          "<span class='skill-lv'>Lv " + lv + "/" + SK.MAX + "</span>" +
+          "<span class='skill-lv'>Lv " + lv + "/" + (lv >= SK.MAX && SK.maxOf ? SK.maxOf(e.id) : SK.MAX) + (lv >= SK.MAX ? " \u2605" : "") + "</span>" +
           (firing[e.id] && run.equip ? "<button type='button' class='skill-eq" + (onNow ? " is-on" : "") + "' data-eq='" + e.id + "'" + (onNow ? " data-off='1'" : "") + ">" + (onNow ? "Unequip" : "Equip") + "</button>" : "<i></i>") +
           "<button type='button' data-skill='" + e.id + "'" + (why || pts < 1 || cardOnly(e.id, lv) ? " disabled" : "") + ">+</button></div>";
       }
     }
     html += "<div class='skill-group is-passive'>\u271a Passives: always on, no move slot needed</div>";
-    var PL = SK.PASSIVES.concat(sk["#hd"] && SK.HORDE_PASSIVES ? SK.HORDE_PASSIVES : []);
+    var PL = SK.PASSIVES.concat(sk["#hd"] && SK.HORDE_PASSIVES ? SK.HORDE_PASSIVES : []).concat(SK.CLEAR_PASSIVES ? SK.CLEAR_PASSIVES.filter(function (q) { return sk["#cl"] || sk[q.id] > 0; }) : []);
     for (i = 0; i < PL.length; i++) {
       p = PL[i]; lv = sk[p.id] || 0;
       html += "<div class='skill-row is-passive'><span class='skill-ico'><canvas width='36' height='36' data-ico='" + p.icon + "'></canvas></span><span class='skill-name'><em class='skill-kind'>\u271a PASSIVE</em>" + p.name + "<span class='skill-sub'>" + p.text + " per level</span></span>" +
@@ -2316,12 +2385,100 @@
     }
     btns = rows.querySelectorAll("button[data-skill]");
     for (i = 0; i < btns.length; i++) btns[i].addEventListener("click", function (ev) { addSkill(this.getAttribute("data-skill")); ev.preventDefault(); });
+    wireStatRow(rows);
     btns = rows.querySelectorAll("button[data-eq]");
     for (i = 0; i < btns.length; i++) btns[i].addEventListener("click", function (ev) { equipMove(this.getAttribute("data-eq"), null, !!this.getAttribute("data-off")); ev.preventDefault(); });
     btns = rows.querySelectorAll("button[data-swapout]");
     for (i = 0; i < btns.length; i++) btns[i].addEventListener("click", function (ev) { equipMove(skillsUi.swap, this.getAttribute("data-swapout"), false); ev.preventDefault(); });
     if ($("skill-swap-cancel")) $("skill-swap-cancel").addEventListener("click", function () { skillsUi.swap = null; skillsUi.sig = ""; sfx("ui"); tickSkills(); });
     if ($("skill-back")) $("skill-back").addEventListener("click", function () { skillsUi.view = "cards"; skillsUi.sig = ""; sfx("ui"); tickSkills(); });
+    if (fanTree && $("fan-cv")) drawFan($("fan-cv"), fanTree, sk, pts, cardOnly);
+  }
+
+  /* ---- the element fan, drawn (Dec 2: the parked job from Dec 1). moves.js MOVE_FAN: the starter on top, then
+   * fork 1 (2 moves), fork 2 (2 under each), fork 3 (3 under each). Gold: yours. Green: open to take now. Grey:
+   * opens at a later Job level. Faded with a cross: closed, because you took its neighbour. ---- */
+  var fanIcoCache = {};
+  function fanIcon(id) {
+    var c = fanIcoCache[id], ico;
+    if (c) return c;
+    ico = D.sprites && D.sprites.getIcon && D.sprites.getIcon(id);
+    if (!ico) return null;
+    c = document.createElement("canvas"); c.width = c.height = 36;
+    if (D.moveIcons && D.moveIcons.paint) D.moveIcons.paint(c, ico, 36); else c.getContext("2d").drawImage(ico, 0, 0, 36, 36);
+    return (fanIcoCache[id] = c);
+  }
+  function fanNodes(fan) {
+    var out = [], i, j, k, a, b, X1 = [90, 270], X2;
+    var st = D.FAN_STARTER && D.FAN_STARTER[D.fanElementOf(run.form)];
+    if (st) out.push({ id: st, x: 180, y: 24, r: 16, fork: 0, parent: null });
+    for (i = 0; i < fan.length; i++) {
+      a = fan[i]; out.push({ id: a[0], x: X1[i], y: 84, r: 16, fork: 1, parent: st || null });
+      for (j = 0; j < a[1].length; j++) {
+        b = a[1][j]; X2 = X1[i] + (j ? 45 : -45);
+        out.push({ id: b[0], x: X2, y: 148, r: 15, fork: 2, parent: a[0] });
+        for (k = 0; k < b[1].length; k++) out.push({ id: b[1][k], x: X2 + (k - 1) * 29, y: 214, r: 13, fork: 3, parent: b[0] });
+      }
+    }
+    return out;
+  }
+  function drawFan(cv, fan, sk, pts, cardOnly) {
+    var SK = D.SKILLS, g = cv.getContext("2d"), nodes = fanNodes(fan), by = {}, i, n, par, why, st, ic, R = D.FAN_RULES || { every: 10 };
+    g.imageSmoothingEnabled = false; g.clearRect(0, 0, cv.width, cv.height);
+    for (i = 0; i < nodes.length; i++) {
+      n = nodes[i]; by[n.id] = n;
+      why = n.fork ? SK.blocked(D, run.form, sk, n.id) : null;
+      n.lv = sk[n.id] || 0; n.why = why;
+      n.st = n.fork === 0 || n.lv > 0 ? "have" : (!why ? "open" : (/^Closed/.test(why) ? "closed" : "later"));
+    }
+    /* the fork levels, down the right */
+    g.font = "bold 9px Trebuchet MS, sans-serif"; g.textAlign = "right"; g.fillStyle = "#7f93b8";
+    for (i = 1; i <= 3; i++) g.fillText("Job Lv " + i * R.every, 358, [0, 62, 126, 190][i]);
+    /* the lines first */
+    for (i = 0; i < nodes.length; i++) {
+      n = nodes[i]; par = n.parent && by[n.parent];
+      if (!par) continue;
+      g.strokeStyle = n.st === "have" && par.st === "have" ? "#ffd75a" : (n.st === "closed" || par.st === "closed" ? "rgba(120,130,150,0.25)" : (n.st === "open" ? "#5ae08a" : "rgba(150,165,195,0.55)"));
+      g.lineWidth = n.st === "have" ? 3 : 2;
+      g.beginPath(); g.moveTo(par.x, par.y + par.r - 2); g.bezierCurveTo(par.x, (par.y + n.y) / 2, n.x, (par.y + n.y) / 2, n.x, n.y - n.r + 2); g.stroke();
+    }
+    for (i = 0; i < nodes.length; i++) {
+      n = nodes[i]; st = n.st;
+      g.save();
+      g.globalAlpha = st === "closed" ? 0.28 : (st === "later" ? 0.6 : 1);
+      g.fillStyle = "#16223a"; g.beginPath(); g.arc(n.x, n.y, n.r, 0, Math.PI * 2); g.fill();
+      ic = fanIcon(n.id);
+      if (ic) { g.save(); g.beginPath(); g.arc(n.x, n.y, n.r - 2, 0, Math.PI * 2); g.clip(); g.drawImage(ic, n.x - n.r + 1, n.y - n.r + 1, (n.r - 1) * 2, (n.r - 1) * 2); g.restore(); }
+      g.lineWidth = st === "have" || st === "open" ? 3 : 2;
+      g.strokeStyle = st === "have" ? "#ffd75a" : (st === "open" ? "#5ae08a" : "#5a6a88");
+      g.beginPath(); g.arc(n.x, n.y, n.r, 0, Math.PI * 2); g.stroke();
+      if (st === "closed") { g.globalAlpha = 0.9; g.strokeStyle = "#ff6a5a"; g.lineWidth = 2; g.beginPath(); g.moveTo(n.x - 6, n.y - 6); g.lineTo(n.x + 6, n.y + 6); g.moveTo(n.x + 6, n.y - 6); g.lineTo(n.x - 6, n.y + 6); g.stroke(); }
+      if (n.lv > 0 && n.fork) { g.globalAlpha = 1; g.font = "bold 9px monospace"; g.textAlign = "center"; g.fillStyle = "#0a0f1c"; g.fillRect(n.x + n.r - 12, n.y + n.r - 9, 14, 10); g.fillStyle = "#ffd75a"; g.fillText(String(n.lv), n.x + n.r - 5, n.y + n.r - 1); }
+      g.restore();
+    }
+    cv._fan = { nodes: nodes, pts: pts, cardOnly: cardOnly };
+    if (!cv._wired) {
+      cv._wired = true;
+      var pick = function (ev) {
+        var f = cv._fan, rect = cv.getBoundingClientRect(), x = (ev.clientX - rect.left) * cv.width / rect.width, y = (ev.clientY - rect.top) * cv.height / rect.height, j, m, best = null, bd = 1e9, d, def, cap = $("fan-cap");
+        if (!f) return null;
+        for (j = 0; j < f.nodes.length; j++) { m = f.nodes[j]; d = (m.x - x) * (m.x - x) + (m.y - y) * (m.y - y); if (d < bd && d < (m.r + 6) * (m.r + 6)) { bd = d; best = m; } }
+        if (best && cap) {
+          def = D.WEAPONS[best.id] || { name: best.id };
+          cap.innerHTML = "<b>" + escTxt(def.name || best.id) + "</b> " + escTxt(def.summary || "") + "<br><i>" + escTxt(
+            best.st === "have" ? (best.fork ? "Yours, Lv " + best.lv : "Your starter move") :
+            best.st === "open" ? (f.cardOnly(best.id, 0) ? "Open now: take it from a level-up card" : (f.pts > 0 ? "Open now: tap again to take it" : "Open now: needs a skill point")) :
+            (best.why || "")) + "</i>";
+        }
+        return best;
+      };
+      cv.addEventListener("pointermove", function (ev) { if (ev.pointerType !== "touch") pick(ev); });
+      cv.addEventListener("click", function (ev) {
+        var m = pick(ev), f = cv._fan;
+        if (!m || m.st !== "open" || !(f.pts > 0) || f.cardOnly(m.id, 0)) { cv._armed = null; return; }
+        if (cv._armed === m.id) { cv._armed = null; addSkill(m.id); } else { cv._armed = m.id; sfx("ui"); }
+      });
+    }
   }
 
   /* ---------- keeper level and stat points ----------
@@ -2331,7 +2488,7 @@
   var statsUi = { open: false, sig: "", seen: 0 }, statArrowOn = false;
   /* points that arrived since the status window was last open */
   function statsUnseen() { return !!run && (run.statPoints || 0) > (statsUi.seen || 0) && !statsUi.open; }
-  function statsActive() { return !!(run && !run.ended && D.KEEPER_LEVEL && D.RO && (state === "playing" || state === "farm" || state === "paused" || state === "levelup")); }
+  function statsActive() { return !!(run && !run.ended && D.KEEPER_LEVEL && D.RO && (state === "playing" || state === "paused" || state === "levelup")); }
   function toggleStats(force) {
     statsUi.open = force != null ? !!force : !statsUi.open;
     if (!statsActive()) statsUi.open = false;
@@ -2366,7 +2523,7 @@
     var pts = run.statPoints || 0, lvl = run.keeperLevel || 1, at = run.attrs || RO.fresh(), bo = run.attrBonus || {}, i, id, html = "", sig, rows, btns, c, dv, cheapest = 99;
     for (i = 0; i < RO.ORDER.length; i++) if ((at[RO.ORDER[i]] || 1) < RO.CFG.cap) cheapest = Math.min(cheapest, RO.cost(at[RO.ORDER[i]] || 1));
     var canSpend = pts >= cheapest;
-    $("stats-chip-text").textContent = "Base Lv " + lvl + (canSpend ? "" : "  \u00b7  Status" + kh("stats"));
+    $("stats-chip-text").textContent = (D.STAT_PICKS && D.STAT_PICKS.on) && !canSpend ? "Stats" + kh("stats") : "Base Lv " + lvl + (canSpend ? "" : "  \u00b7  Status" + kh("stats"));   /* Dec 4: stats come from level-up picks */
     $("stats-chip-badge").hidden = !canSpend;
     $("stats-chip-badge").textContent = pts + " pts" + kh("stats");
     chip.classList.toggle("has-points", canSpend);
@@ -2383,9 +2540,9 @@
     if (statsUi.open || pts < (statsUi.seen || 0)) statsUi.seen = pts;
     panel.hidden = !statsUi.open;
     if (!statsUi.open) return;
-    $("stats-title").textContent = "Base Lv " + lvl + "   \u00b7   Job Lv " + (run.level || 1);
+    $("stats-title").textContent = (D.STAT_PICKS && D.STAT_PICKS.on) ? "Your stats   \u00b7   Job Lv " + (run.level || 1) : "Base Lv " + lvl + "   \u00b7   Job Lv " + (run.level || 1);
     $("stats-xp-fill").style.width = Math.round(clamp((run.keeperXp || 0) / (run.keeperXpNext || 1), 0, 1) * 100) + "%";
-    $("stats-points").textContent = "Status points: " + pts;
+    $("stats-points").textContent = (D.STAT_PICKS && D.STAT_PICKS.on) && !pts ? "Every level-up lets you raise one of a few stats (they change each time)." : "Status points: " + pts;
     /* 17z33: Classic-RPG-style. Left: each stat as your points + one green bonus, with +1 / +10. Right: the
      * picked stat in detail (where its bonus comes from, what one more point does) and every number it
      * makes, the ones it touches lit, with what they'd become. Click a stat's name to pick it. */
@@ -2399,22 +2556,22 @@
       /* Dec 1: the horde. Points buy slots instead of stats; a beaten slime fills them (small 1, bigger more) */
       html += "<div class='horde-box'><div class='horde-head'><span class='stat-name'>Horde<span class='stat-desc'>Wild slimes that follow and fight for you. Small ones take 1 slot, bigger ones more. Beat one with room free, walk up, press E.</span></span>" +
         "<span class='stat-val'>" + hd.used + "<small>/" + hd.slots + "</small></span>" +
-        (hd.next != null ? "<button type='button' data-horde='slot'" + (pts < hd.next ? " disabled" : "") + " title='Costs " + hd.next + " status points'>+1 slot <small>(" + hd.next + ")</small></button>" : "<button type='button' disabled>Full</button>") + "</div>";
+        ((D.STAT_PICKS && D.STAT_PICKS.on) && !pts ? (hd.next != null ? "<button type='button' disabled title='A horde slot sometimes comes up in your level-up picks'>From level-ups</button>" : "<button type='button' disabled>Full</button>") : hd.next != null ? "<button type='button' data-horde='slot'" + (pts < hd.next ? " disabled" : "") + " title='Costs " + hd.next + " status points'>+1 slot <small>(" + hd.next + ")</small></button>" : "<button type='button' disabled>Full</button>") + "</div>";
       if (hd.list.length) {
         html += "<div class='horde-list'>";
         for (i = 0; i < hd.list.length; i++) html += "<div class='horde-one'><span>" + rankEsc(kindName(hd.list[i][1])) + " <small>" + hd.list[i][2] + " slot" + (hd.list[i][2] > 1 ? "s" : "") + " \u00b7 " + hd.list[i][3] + "% health</small></span><button type='button' data-horde='release' data-eid='" + hd.list[i][0] + "' title='Send it off and free its room'>Let go</button></div>";
         html += "</div>";
-      } else html += "<div class='horde-none'>" + (hd.slots ? "Nobody yet. Beat a wild slime no higher in rank than your partner." : "Buy a slot to start a horde.") + "</div>";
+      } else html += "<div class='horde-none'>" + (hd.slots ? "Nobody yet. Beat a wild slime no higher in rank than your slime." : ((D.STAT_PICKS && D.STAT_PICKS.on) ? "A horde slot sometimes comes up in your level-up picks." : "Buy a slot to start a horde.")) + "</div>";
       html += "</div>";
     }
     for (i = 0; i < RO.ORDER.length; i++) {
       id = RO.ORDER[i]; c = RO.cost(at[id] || 1);
       html += "<div class='stat-row" + (id === sel ? " is-sel" : "") + "' data-sel='" + id + "'><span class='stat-name'>" + RO.NAMES[id] + "<span class='stat-desc'>" + RO.TEXT[id] + "</span></span>" +
         "<span class='stat-val'>" + (at[id] || 1) + (bo[id] ? "<i>+" + bo[id] + "</i>" : "") + "</span>" +
-        "<button type='button' data-stat='" + id + "' data-n='1'" + (pts < c || (at[id] || 1) >= RO.CFG.cap ? " disabled" : "") + " title='Costs " + c + "'>+1 <small>(" + c + ")</small></button>" +
-        "<button type='button' data-stat='" + id + "' data-n='10'" + (pts < c || (at[id] || 1) >= RO.CFG.cap ? " disabled" : "") + " title='Raise up to ten times'>+10</button></div>";
+        ((D.STAT_PICKS && D.STAT_PICKS.on) && !pts ? "<i></i><i></i></div>" : "") + ((D.STAT_PICKS && D.STAT_PICKS.on) && !pts ? "" : "<button type='button' data-stat='" + id + "' data-n='1'" + (pts < c || (at[id] || 1) >= RO.CFG.cap ? " disabled" : "") + " title='Costs " + c + "'>+1 <small>(" + c + ")</small></button>" +
+        "<button type='button' data-stat='" + id + "' data-n='10'" + (pts < c || (at[id] || 1) >= RO.CFG.cap ? " disabled" : "") + " title='Raise up to ten times'>+10</button></div>");
     }
-    html += "<div class='stats-legend'>White: points you put in. <i>Green</i>: bonus from levelling, morphing and ranch training. Click a stat to see what it does.</div></div>";
+    html += "<div class='stats-legend'>White: points you put in. <i>Green</i>: bonus from levelling and morphing. Click a stat to see what it does.</div></div>";
     /* the detail sheet */
     var eff = RO.plus(at, bo), nxt = RO.plus(at, bo), FL = function (x) { return Math.round(x * 10) / 10; };
     nxt[sel] = (nxt[sel] || 0) + 1;
@@ -2429,28 +2586,26 @@
       ["Lucky dodge", function (d) { return FL(d.perfectDodge) + "%"; }, ["luk"], function () { return "a hit that misses outright"; }],
       ["Hit", function (d) { return d.hit; }, ["dex"], function () { return "accuracy"; }],
       ["Flee", function (d) { return d.flee; }, ["agi"], function () { return "dodging"; }],
-      ["Max HP", function (d) { return "+" + Math.round((d.hpMul - 1) * 100) + "%"; }, ["vit"], function () { return "partner's health"; }],
+      ["Max HP", function (d) { return "+" + Math.round((d.hpMul - 1) * 100) + "%"; }, ["vit"], function () { return "slime's health"; }],
       ["Defence", function (d) { return "-" + FL(d.softDef); }, ["vit"], function () { return "off every hit"; }]
     ];
-    var B = (parts && parts.farm) ? parts : null, srcs = [], FM = (RO.FARM && RO.FARM.map) || {}, fk, from = [];
-    for (fk in FM) if (FM[fk].indexOf(sel) >= 0) from.push(fk === "bond" ? "Play (Bond)" : (fk === "offense" ? "Punching Bag (Offense)" : (fk === "intelligence" ? "Chalkboard (Intelligence)" : "Running Track (Agility)")));
+    var B = parts || null, srcs = [];
     if (B) {
-      if (B.farm[sel]) srcs.push("<b>+" + B.farm[sel] + "</b> from ranch training (" + from.join(", ") + ")");
-      if (B.evo[sel]) srcs.push("<b>+" + B.evo[sel] + "</b> from morphing");
-      if (B.level[sel]) srcs.push("<b>+" + B.level[sel] + "</b> from levelling up");
+      if (B.evo && B.evo[sel]) srcs.push("<b>+" + B.evo[sel] + "</b> from morphing");
+      if (B.level && B.level[sel]) srcs.push("<b>+" + B.level[sel] + "</b> from levelling up");
       if (B.item && B.item[sel]) srcs.push("<b>+" + B.item[sel] + "</b> from a one-run item");
       if (B.blood && B.blood[sel]) srcs.push("<b>+" + B.blood[sel] + "</b> from its bloodline");
     }
     html += "<div class='stats-right'><div class='sd-head'>" + RO.NAMES[sel] + " <b>" + (at[sel] || 1) + "</b>" + (bo[sel] ? "<i>+" + bo[sel] + "</i>" : "") + "</div>" +
       "<div class='sd-text'>" + RO.TEXT[sel] + "</div>" +
-      "<div class='sd-src'>" + (srcs.length ? srcs.join("<br>") : "No bonus yet.") + "<br><span class='sd-tip'>Ranch training adds 1 to " + RO.NAMES[sel] + " for every " + ((RO.FARM && RO.FARM.per) || 10) + " " + (from.join(" or ") || "training") + ".</span></div>" +
+      "<div class='sd-src'>" + (srcs.length ? srcs.join("<br>") : "No bonus yet.") + "</div>" +
       "<div class='sd-sub'>Your numbers  <span>(lit: what " + RO.NAMES[sel] + " changes, and what one more point makes it)</span></div><div class='sd-list'>";
     for (i = 0; i < LINES.length; i++) {
       var L = LINES[i], lit = L[2].indexOf(sel) >= 0, a1 = L[1](dv), a2 = L[1](dv2);
       html += "<div class='sd-line" + (lit ? " is-lit" : "") + "'><span>" + L[0] + " <small>" + L[3](dv) + "</small></span><b>" + a1 + (lit && a2 !== a1 ? " <em>\u2192 " + a2 + "</em>" : "") + "</b></div>";
     }
     if (mm) {
-      html += "<div class='sd-line sd-speed'><span>Partner run speed <small>" + (mm[2] ? "track training +" + mm[2] + "%" : "train on the Running Track") + "</small></span><b>" + (mm[0] >= 100 ? "+" : "") + (mm[0] - 100) + "%</b></div>" +
+      html += "<div class='sd-line sd-speed'><span>Slime run speed <small>" + (mm[2] ? "track training +" + mm[2] + "%" : "train on the Running Track") + "</small></span><b>" + (mm[0] >= 100 ? "+" : "") + (mm[0] - 100) + "%</b></div>" +
         "<div class='sd-line sd-speed'><span>Pickup range <small>Surge Mantle picks, corn, Magnet Bell, Lab Scan Range</small></span><b>" + Math.round(((D.PACING && D.PACING.magnetRadius) || 50) * (mm[4] || 100) / 100) + " px</b></div>" +
         "<div class='sd-line sd-speed'><span>Your run speed <small>" + (mm[3] ? "Sprint Boots Lv " + mm[3] : "Sprint Boots at Old Glop's stall") + "</small></span><b>" + (mm[1] >= 100 ? "+" : "") + (mm[1] - 100) + "%</b></div>";
     }
@@ -2486,7 +2641,7 @@
     var box = $("evo-offer"), on = evoOfferShown(), nm;
     if (box) {
       if (on && box.hidden) {
-        nm = (D.SPECIES[run.form] && D.SPECIES[run.form].name) || "Your partner";
+        nm = (D.SPECIES[run.form] && D.SPECIES[run.form].name) || "Your slime";
         $("evo-offer-title").textContent = nm + " is ready to morph!";
         $("evo-offer-sub").textContent = "Morph now for more health, attack and speed. Or wait: a small bonus now, and it asks again in " + ((D.EVO_HOLD && D.EVO_HOLD.everyLevels) || 5) + " levels.";
       }
@@ -2497,6 +2652,102 @@
       if (evoBoostNote.t <= 0) { showNoticeToast((evoLuckyNote ? "A lucky twist!  " : "") + evoBoostNote.text); evoLuckyNote = false; noticeToastTimer = 4; addFloat(run.mx, run.my - 46, "Power up!", "#ffe27a"); evoBoostNote = null; }
     }
   }
+  /* ---- the Clear Slime picks its element (data.js CLEAR; progression.js element.pick) ---- */
+  var ELEM_COL = { fire: "#f0621c", water: "#3f8cf0", ice: "#b4dcf8", wind: "#dfe27a", earth: "#a9a455", lightning: "#9b45ff", light: "#fff1b8", dark: "#4a2f72", poison: "#93c021" };
+  function elemOfferShown() { return !!(run && !run.ended && state === "playing" && !run.downed && ((run.elemOffer && D.CLEAR && run.form === D.CLEAR.form) || run.branchOffer)); }
+  ELEM_COL.magma = "#ff5a10";
+  function elName(x) { return ((D.CLEAR && D.CLEAR.names) || {})[x] || x; }
+  function elSays(x) { var s = D.ELEMENT_STATS && D.ELEMENT_STATS[x], t = s && s.says ? s.says : ""; return t ? t.charAt(0).toUpperCase() + t.slice(1) : ""; }
+  /* Dec 2: the element split at the Baron morph (data.js BRANCH): two buttons, stay or turn */
+  function tickBranchBox(box) {
+    var o = run.branchOffer, row, dv = (D.BRANCH && D.BRANCH.devoted) || {}, b, k, opts;
+    if (box._branchN === o.n && !box.hidden) return;
+    box._branchN = o.n; box._mode = "branch";
+    $("elem-offer-title").textContent = "Your slime is ready to grow";
+    $("elem-offer-sub").textContent = "Double down on " + elName(o.from) + " and grow stronger, or turn into " + elName(o.to) + ". This cannot be undone.";
+    row = $("elem-offer-row"); row.innerHTML = ""; row.classList.add("is-branch");
+    opts = [["stay", "Stay " + elName(o.from), elSays(o.from) + ". Doubling down: +" + Math.round(((dv.damage || 1) - 1) * 100) + "% damage and health.", o.from, o.stay],
+            ["go", "Become " + elName(o.to), elSays(o.to) + ".", o.to, o.go]];
+    for (k = 0; k < 2; k++) {
+      b = document.createElement("button"); b.type = "button";
+      b.innerHTML = "<kbd>" + (k + 1) + "</kbd> <b>" + escTxt(opts[k][1]) + "</b><small>" + escTxt(formNameSafe(opts[k][4])) + "</small><span>" + escTxt(opts[k][2]) + "</span>";
+      b.style.borderColor = ELEM_COL[opts[k][3]] || "#8fa0c0"; b.style.boxShadow = "inset 0 -4px 0 " + (ELEM_COL[opts[k][3]] || "#8fa0c0");
+      b.addEventListener("click", (function (c) { return function () { pickBranch(c); }; })(opts[k][0]));
+      row.appendChild(b);
+    }
+  }
+  function pickBranch(choice) {
+    if (!run || !run.branchOffer || !missionAuth) return false;
+    var res = missionAuth.act({ type: "branch.pick", id: missionLocalId, choice: choice }) || { ok: false };
+    if (res.ok) { run.branchOffer = null; if ($("elem-offer")) $("elem-offer").hidden = true; }
+    sfx("ui");
+    return !!res.ok;
+  }
+  D.debugBranch = pickBranch;
+  function tickElemOffer() {
+    var box = $("elem-offer"), on = elemOfferShown(), row, C = D.CLEAR, i, b, els;
+    if (!box) return;
+    if (on && run.branchOffer) { tickBranchBox(box); box.hidden = false; return; }
+    if (on && box._mode === "branch") { box._mode = null; box.hidden = true; $("elem-offer-row").classList.remove("is-branch"); }
+    if (on && box.hidden) {
+      /* Dec 4: only the elements it has soaked up (data.js CLEAR.soak); "Not now" keeps them, Z brings them back */
+      els = (run.elemOffer && run.elemOffer.els) || (C && C.elements) || [];
+      var fresh = run.elemOffer && run.elemOffer.fresh, late = run.elemOffer && run.elemOffer.late;
+      $("elem-offer-title").textContent = fresh ? "Your slime has soaked up enough " + ((C.names && C.names[fresh]) || fresh) + "!" : (late ? "Time to choose your element" : "Choose your element");
+      $("elem-offer-sub").textContent = (els.length > 1 ? "It can become any of these. " : "It can become this now. ") + "It grows into a slime of that element and gets " + ((C && C.bonusPoints) || 0) + " bonus stat picks. Or say not now: keep soaking up other slimes, and press Z any time to choose. This cannot be undone.";
+      if ($("elem-offer-later")) $("elem-offer-later").hidden = !(C && C.soak);
+      if (run.elemOffer && run.elemOffer.siege) {          /* Dec 4: Night Siege picks up front: no soaking, no "not now" */
+        $("elem-offer-title").textContent = "Pick your element for the Siege";
+        $("elem-offer-sub").textContent = "No soaking up slimes out here: choose now. Your slime grows into a slime of that element, and your castle is built of it. You also get " + ((C && C.bonusPoints) || 0) + " bonus stat picks.";
+        if ($("elem-offer-later")) $("elem-offer-later").hidden = true;
+      }
+      row = $("elem-offer-row"); row.innerHTML = "";
+      for (i = 0; i < els.length; i++) {
+        b = document.createElement("button"); b.type = "button"; b.dataset.el = els[i];
+        b.innerHTML = "<kbd>" + (i + 1) + "</kbd> " + ((C.names && C.names[els[i]]) || els[i]);
+        b.style.borderColor = ELEM_COL[els[i]] || "#8fa0c0"; b.style.boxShadow = "inset 0 -4px 0 " + (ELEM_COL[els[i]] || "#8fa0c0");
+        b.addEventListener("click", (function (x) { return function () { pickElement(x); }; })(els[i]));
+        row.appendChild(b);
+      }
+    }
+    box.hidden = !on;
+  }
+  /* Dec 4: not now (it stays earned) and Z (the choice again), and the soak meter on the HUD */
+  function declineElement() {
+    if (!missionAuth || !run) return;
+    missionAuth.act({ type: "element.decline", id: missionLocalId });
+    run.elemOffer = null; if ($("elem-offer")) $("elem-offer").hidden = true;
+    showNoticeToast("Keep soaking. Press Z when you want to choose your element.");
+    sfx("ui");
+  }
+  function openElementMenu() {
+    var C = D.CLEAR;
+    if (!run || run.ended || state !== "playing" || !C || run.form !== C.form || !missionAuth) return;
+    if (!(run.elemCan && run.elemCan.length)) { showNoticeToast("Nothing soaked up yet: knock out " + ((C.soak && C.soak.need) || 10) + " slimes of one element to become it."); return; }
+    var res = missionAuth.act({ type: "element.menu", id: missionLocalId }) || {};
+    if (res.ok) { run.elemOffer = { els: res.els || run.elemCan.slice() }; if ($("elem-offer")) $("elem-offer").hidden = true; }
+    sfx("ui");
+  }
+  var SOAK_COL = { fire: "#ff7a2a", water: "#3fa8ff", earth: "#9a7a3a", wind: "#7ae0c0", light: "#ffe27a" };
+  function tickSoakChip() {
+    var chip = $("soak-chip"), C = D.CLEAR, so = run && run.soak, on = !!(run && C && C.soak && run.form === C.form && !run.ended && run.mode !== "siege"), k, h = "", need, n;
+    if (!chip) return;
+    chip.hidden = !on;
+    if (!on) return;
+    need = C.soak.need || 10;
+    for (k in so || {}) { n = so[k]; h += "<b style='color:" + (SOAK_COL[k] || "#fff") + "'>" + ((C.names && C.names[k]) || k) + " " + Math.min(n, need) + "/" + need + (n >= need ? " ✓" : "") + "</b> "; }
+    $("soak-chip-text").innerHTML = h ? "Soaked: " + h + ((run.elemCan && run.elemCan.length) ? kh("elem") : "") : "Clear: knock out slimes to soak up their element";
+  }
+  function pickElement(elx) {
+    if (!elemOfferShown() || !missionAuth) return false;
+    var res = missionAuth.act({ type: "element.pick", id: missionLocalId, el: elx }) || { ok: false };
+    if (res.ok) { run.elemOffer = null; if ($("elem-offer")) $("elem-offer").hidden = true; }
+    sfx("ui");
+    return !!res.ok;
+  }
+  D.debugElement = function (elx) { return pickElement(elx); };
+  /* does this run start as the Clear Slime? (not Versus or Duel, which start grown; not a Hatchery slime) */
+  function clearStart(mode) { var C = D.CLEAR; return !!(C && C.on && D.SPECIES[C.egg] && !(C.notModes || {})[mode || selectedMode]); }
   function answerEvoOffer(yes) {
     if (!evoOfferShown() || !missionAuth) return false;
     var res = missionAuth.act({ type: yes ? "evolve" : "evolve.hold", id: missionLocalId }) || { ok: false };
@@ -2571,11 +2822,11 @@
       showNoticeToast("Asked to Merge morph. Waiting for their answer...");
     } else if (e.type === "dna.fail") {
       if (dnaBox && dnaBox.mode === "answer") dnaClose();
-      g = e.why === "gate" ? ((e.mine ? "Your partner needs" : "Their partner needs") + " Lv " + e.level + " and " + e.minutes + " minutes in this form first.")
+      g = e.why === "gate" ? ((e.mine ? "Your slime needs" : "Their slime needs") + " Lv " + e.level + " and " + e.minutes + " minutes in this form first.")
         : e.why === "declined" ? "They said not now."
         : e.why === "timeout" ? "The Merge morph request ran out."
         : e.why === "far" ? "Too far apart to Merge morph."
-        : e.why === "nobody" ? "No matching partner close enough."
+        : e.why === "nobody" ? "No matching slime close enough."
         : "The Merge morph fell through.";
       showNoticeToast(g);
     } else if (e.type === "dna.done") {
@@ -2758,6 +3009,22 @@
     if ((run.burst || 0) < 100 || run.burstLeft > 0) { if (!(run.burstLeft > 0)) { showNoticeToast((myUlt() ? myUlt().name : "Warp burst") + " is still charging (" + Math.floor(run.burst || 0) + "%)."); noticeToastTimer = 1.6; } return; }
     missionAuth.act({ type: "burst", id: missionLocalId });
   }
+  /* Dec 4 (Isaac: on the phone "less buttons to press, make it just pretty much usable just by directing yourself around
+   * and then picking the skills when they pop up"): with touch controls, the game plays itself apart from moving and the
+   * level-up cards. The warp / ultimate goes off by itself once it's full and there's a fight round you; (Dec 4: feeding is gone.) (Keyboard, mouse and pad keep the buttons.) */
+  function touchSimple() { return !!(typeof document !== "undefined" && document.body.classList.contains("touch-ui")); }
+  var autoT = { burst: 0 };
+  function tickTouchAuto(dt) {
+    if (!touchSimple() || !run || run.ended || state !== "playing" || run.downed || run.faint > 0 || isEggForm(run.form)) return;
+    autoT.burst -= dt;
+    /* the warp: full, and a fight on (three or more foes close, or a boss) */
+    if (autoT.burst <= 0 && (run.burst || 0) >= 100 && !(run.burstLeft > 0)) {
+      autoT.burst = 0.5;
+      var near = 0, big = false, i, e, R = 300;
+      for (i = 0; i < enemies.length; i++) { e = enemies[i]; if (e.dead || e.hd || e.rally) continue; if (Math.abs(e.x - run.mx) < R && Math.abs(e.y - run.my) < R) { near++; if (e.boss || e.crown || e.lord || e.emperor) big = true; } }
+      if (near >= 3 || big) doBurst();
+    }
+  }
   function tickAllyChip() {
     var c = $("ally-chip"), a = run && run.ally, on = !!(run && !run.ended && state === "playing" && ((a && a.hp > 0) || (run.passives && run.passives.length))), txt;
     if (!c) return;
@@ -2768,6 +3035,7 @@
     if (c.textContent !== txt) c.textContent = txt;
   }
   function tickBurst(dt) {
+    tickTouchAuto(dt || 0);
     var chip = $("burst-chip"), on = !!(run && !run.ended && (state === "playing") && !isEggForm(run.form) && D.BURST), pct, T, list, i, o;
     if (chip) {
       chip.hidden = !on;
@@ -2777,6 +3045,8 @@
         chip.className = run.burstLeft > 0 ? "active" : (pct >= 100 ? "full" : "");
         T = myUlt();
         $("burst-chip-text").textContent = T ? (pct >= 100 ? T.name.toUpperCase() + " READY" + kh("burst") : T.name + " " + pct + "%") : (run.burstLeft > 0 ? "WARP  " + run.burstLeft.toFixed(1) + "s" : (pct >= 100 ? "WARP READY" + kh("burst") : "Warp " + pct + "%"));
+        skyBoostTick();
+        tickSoakChip();
         if (ultShake) { ultShake.t += dt || 0; if (ultShake.t >= ultShake.at) { shake = Math.max(shake, 16); sfx("hurt"); ultShake = null; } }
       }
     }
@@ -2796,20 +3066,6 @@
       for (i = 0; i < (run.others || []).length; i++) { o = run.others[i]; if (o.burstForm) burstSparks(o.mx, o.my, o.burstForm); }
     }
   }
-  /* ---- the rival (its rules are in net/rival-sim.js; this is its voice and its look) ----
-   * `run.rival` is the simulation's view of it each snapshot: name, form,
-   * levels, health, where it and its keeper are, what it is doing, the score. */
-  var RIVAL_SAY = {
-    spot: ["There you are.", "Found you.", "Let's see how much you've grown.", "I've been training. Have you?", "Don't hold back.", "You again. Good."],
-    lost: ["Running? Fine. Next time.", "Go on, then.", "Hmph."],
-    down: ["...next time.", "You got stronger. So will I.", "Tch. Remember this.", "This isn't over."],
-    won: ["Too slow.", "All that time, and this is it?", "Train harder."]
-  };
-  function rivalLine(k) { var l = RIVAL_SAY[k]; return l[Math.floor(Math.random() * l.length)]; }
-  function rivalTitle(e) { return e.name + "'s " + spName(e.form); }
-  function rivalScore(e) { return "You " + e.wins + " · " + e.name + " " + e.losses; }
-  function rivalToast(text, secs) { showNoticeToast(text, "is-rival"); noticeToastTimer = secs || 4.5; }
-  function rivalNear(e) { return e.x != null && Math.abs(e.x - camX) < viewW && Math.abs(e.y - camY) < viewH; }
   /* infected slimes (js/net/plague-sim.js): purple, and after any slimes they can see */
   function plagueEvent(e) {
     var near = e.x != null && Math.abs(e.x - camX) < viewW * 0.6 && Math.abs(e.y - camY) < viewH * 0.6;
@@ -2822,93 +3078,53 @@
       if (near) {
         burst(e.x, e.y - 10, "#ffffff", 26, 280); burst(e.x, e.y - 10, "#b05cff", 22, 240);
         addFloat(e.x, e.y - 50, kindName(e.form) + "!", "#d9a8ff"); sfx("evo");
-        showNoticeToast("The infected " + kindName(e.from) + " morphed to " + kindName(e.form) + ".", "is-plague");
+        showNoticeToast("The infected " + kindName(e.from) + " morphed to " + kindName(e.form) + "." + (D.PLAGUE && D.SPECIES[e.form] && /King|Emperor/.test(D.SPECIES[e.form].stage || "") ? " It's big enough to spread its sickness now!" : ""), "is-plague");
       }
+    } else if (e.type === "plague.spread") {
+      /* Dec 4: a big one's spores caught another slime */
+      if (near) { burst(e.x, e.y - 8, "#b05cff", 16, 180); addFloat(e.x, e.y - 30, "Caught it!", "#d9a8ff"); }
     }
   }
   /* a slow purple ring at its feet and motes rising off it */
-  function drawPlagueMark(en) {
-    var t = run.time + (en._id % 17) * 0.37, r = (en.radius || 12) + 6, i, k, a;
+  /* Dec 4 (Isaac): an infected slime looks like itself, rotted one of six ways (js/infected-look.js); the Brood
+   * Mother has her own sprite */
+  function plagueTint(en) {
+    if (!en.plague) return null;
+    if (en.type === "broodmother" || !D.infectedLook) return "plague";
+    return "plague:" + en.type + ":" + (en._id | 0);
+  }
+  /* Dec 4 (Isaac: "glow purple and emanate a little bit of purple mist as they're going around"): a soft pulsing glow
+   * round it (drawn under it), and mist puffing off it that rises, spreads and fades (drawn over it) */
+  /* how big it looks on screen: half its width, and its height */
+  function plagueSize(en, mul) {
+    var b = D.sprites && D.sprites.crownedBox ? (function () { try { return D.sprites.crownedBox(en.type, mul || 1); } catch (e) { return null; } })() : null;
+    return b && b.w > 0 ? { r: b.w * 0.5, h: b.top } : { r: en.radius || 12, h: (en.radius || 12) * 1.7 };
+  }
+  function drawPlagueGlow(en, mul) {
+    var t = run.time + (en._id % 17) * 0.37, z = plagueSize(en, mul), r = z.r, hgt = z.h, pulse = 0.85 + Math.sin(t * 3.2) * 0.15, i, k;
     ctx.save();
-    ctx.globalAlpha = 0.3 + Math.sin(t * 3.2) * 0.12; ctx.strokeStyle = "#b05cff"; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.ellipse(en.x, en.y - 1, r, r * 0.45, 0, 0, Math.PI * 2); ctx.stroke();
-    for (i = 0; i < 4; i++) {
-      k = ((t * 0.55 + i * 0.25) % 1 + 1) % 1; a = i * 2.4 + (en._id % 7);
-      ctx.globalAlpha = (1 - k) * 0.5; ctx.fillStyle = i % 2 ? "#e2b0ff" : "#8a2be2";
-      ctx.fillRect(Math.round(en.x + Math.cos(a + t * 0.8) * r * 0.75) - 1, Math.round(en.y - 4 - k * (en.radius * 2 + 16)), 3, 3);
+    ctx.fillStyle = "#7424c8";
+    for (i = 0; i < 4; i++) {                                    /* soft steps, outermost faintest */
+      k = 1 - i * 0.18;
+      ctx.globalAlpha = (0.06 + i * 0.04) * pulse;
+      ctx.beginPath(); ctx.ellipse(en.x, en.y - hgt * 0.45, (r + Math.min(18, r * 0.4)) * k, (hgt * 0.5 + Math.min(16, hgt * 0.25)) * k, 0, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
   }
-  function rivalEvent(e) {
-    if (e.form && D.sprites && D.sprites.preloadSpecies) D.sprites.preloadSpecies(e.form, true);
-    if (e.type === "rival.side") {
-      /* 17z33: the rival joins the enemy pressing your side hardest */
-      if (!(D.biomeInfoOff && D.biomeInfoOff())) { showNoticeToast(e.name + " has joined " + biomeName(e.side) + "! Your rival leads its pushes against " + biomeName(e.vs) + " now.", "is-season is-war is-rival"); noticeToastTimer = 6; }
-      return;
-    }
-    if (e.type === "rival.enter") {
-      rivalToast("You are not the only keeper out here. " + e.name + " and a " + spName(e.form) + " are somewhere on this map, hunting and growing like you. The pink mark on the minimap's rim points their way. If they see your partner, they will come for it.", 9);
-    } else if (e.type === "rival.spot") {
-      rivalToast((e.first ? "Your rival " : "") + rivalTitle(e) + " (job level " + e.level + ") has seen you!", 4.5);
-      addFloat(e.x, e.y - 60, "!", "#ff5aa8");
-      addFloat(e.x, e.y - 44, "“" + rivalLine("spot") + "”", "#ff9ad0");
-      burst(e.x, e.y - 10, "#ff5aa8", 22, 240); shake = Math.max(shake, 5);
-      if (D.audio) D.audio.sfx("rival");
-    } else if (e.type === "rival.lost") {
-      if (rivalNear(e)) addFloat(e.x, e.y - 44, "“" + rivalLine("lost") + "”", "#ff9ad0");
-    } else if (e.type === "rival.evolve") {
-      if (e.near && rivalNear(e)) { burst(e.x, e.y - 10, "#ffffff", 30, 300); burst(e.x, e.y - 10, "#ff5aa8", 20, 220); addFloat(e.x, e.y - 50, spName(e.form) + "!", "#ffd0ea"); sfx("evo"); }
-      rivalToast(e.name + "'s " + spName(e.from) + " morphed to " + spName(e.form) + ".", 4.5);
-    } else if (e.type === "rival.farm") {
-      if (e.near) rivalToast(e.name + " has gone back to the ranch for a while.", 3.5);
-    } else if (e.type === "rival.back") {
-      /* said only once it is beaten and returns: a rest at the ranch passes without comment */
-      if (run.rivalWasDown) { run.rivalWasDown = false; rivalToast(rivalTitle(e) + " is back on the map.  " + rivalScore(e) + ".", 4.5); }
-    } else if (e.type === "rival.down") {
-      run.rivalWasDown = true;
-      if (!e.by || e.by === missionLocalId || !(D.online && D.online.active && D.online.active())) bankTrophy(e);
-      addFloat(e.x, e.y - 56, "“" + rivalLine("down") + "”", "#ff9ad0");
-      rivalToast("You beat " + rivalTitle(e) + "!  " + e.name + " carries it off to recover.  " + rivalScore(e) + ".", 6.5);
-      burst(e.x, e.y, "#ff5aa8", 34, 320); burst(e.x, e.y, "#ffe27a", 18, 240);
-      if (D.audio) D.audio.sfx("base");
-    } else if (e.type === "rival.fell") {
-      /* 17z33: beaten out in the wild by another biome's slime */
-      run.rivalWasDown = true;
-      if (rivalNear(e)) { addFloat(e.x, e.y - 56, "“" + rivalLine("down") + "”", "#ff9ad0"); burst(e.x, e.y, "#ff5aa8", 20, 240); }
-      rivalToast(e.name + "'s " + spName(e.form) + " was beaten" + (e.by ? " by a wild " + spName(e.by) : " out in the wild") + ". It's gone off to recover.", 5);
-    } else if (e.type === "rival.flee") {
-      /* 17z33: it met something it can't beat and is backing off */
-      if (rivalNear(e)) addFloat(e.x, e.y - 50, "Too strong! Fall back!", "#ff9ad0");
-    } else if (e.type === "rival.won") {
-      run.rivalBeatYou = { name: e.name, form: e.form, level: e.level };
-      addFloat(run.mx, run.my - 60, "“" + rivalLine("won") + "”", "#ff9ad0");
-    }
-  }
-  /* one of its moves coming at your partner: a streak for a shot, a slash for a blow */
-  function rivalShot(e) {
-    var i, k, n = reducedFx ? 3 : 7, col = e.col || "#ff7ab8", dx = e.tx - e.x, dy = e.ty - e.y, l = Math.sqrt(dx * dx + dy * dy) || 1, a;
-    if (e.arc) {
-      for (i = 0; i < n; i++) { a = Math.atan2(dy, dx) + (i / (n - 1) - 0.5) * 1.5; addParticle(e.tx - Math.cos(a) * 16, e.ty - Math.sin(a) * 16, Math.cos(a + 1.3) * 120, Math.sin(a + 1.3) * 120, i % 2 ? "#ffffff" : col, 0.16, 4, "pixel", true, 0); }
-    } else {
-      for (i = 0; i < n; i++) { k = i / n; addParticle(e.x + dx * k, e.y + dy * k, dx / l * 60, dy / l * 60, i % 3 ? col : "#ffffff", 0.1 + k * 0.14, 3, "pixel", true, 0); }
-    }
-    addParticle(e.tx, e.ty, 0, 0, col, 0.18, 3, "ring", true, 0);
-  }
-  /* its keeper: a hologram like yours, in its own colour, a few steps behind its partner */
-  function drawRivalKeeper() {
-    var rv = run.rival, ids, id;
-    if (!rv || rv.eid == null || !D.sprites.drawKeeper) return;
-    ids = D.sprites.getKeeperList ? D.sprites.getKeeperList() : [];
-    id = ids.length ? ids[(rv.keeper + (ids[rv.keeper % ids.length] && ids[rv.keeper % ids.length].id === run.keeperId ? 1 : 0)) % ids.length].id : run.keeperId;
+  function drawPlagueMark(en, mul) {
+    var t = run.time + (en._id % 17) * 0.37, z = plagueSize(en, mul), r = z.r, i, k, a, px, py, s, n = r > 40 ? 8 : 5;
     ctx.save();
-    ctx.globalAlpha = 0.9;
-    D.sprites.drawKeeper(ctx, rv.tx, rv.ty, rv.tf || 1, run.time, false, !!rv.tm, false, "side", id, "rival");
-    ctx.globalAlpha = 1;
-    ctx.font = "bold 10px Trebuchet MS, sans-serif"; ctx.textAlign = "center"; ctx.lineWidth = 3;
-    ctx.strokeStyle = "rgba(20,6,16,0.85)"; ctx.fillStyle = "#ff9ad0";
-    ctx.strokeText(rv.name, rv.tx, rv.ty - 62); ctx.fillText(rv.name, rv.tx, rv.ty - 62);
-    /* 17z33: the side it fights for, under its name */
-    if (rv.side && !(D.biomeInfoOff && D.biomeInfoOff())) { ctx.font = "bold 9px Trebuchet MS, sans-serif"; ctx.fillStyle = warColor(rv.side); ctx.strokeText("for " + biomeName(rv.side), rv.tx, rv.ty - 51); ctx.fillText("for " + biomeName(rv.side), rv.tx, rv.ty - 51); }
+    for (i = 0; i < n; i++) {
+      k = ((t * 0.42 + i / n) % 1 + 1) % 1; a = i * 2.4 + (en._id % 7);
+      px = en.x + Math.cos(a) * r * (0.55 + k * 0.5) + Math.sin(t * 1.3 + i) * 2;
+      py = en.y - z.h * (0.3 + (i % 3) * 0.25) - k * (z.h * 0.8 + 14);
+      s = Math.max(2, Math.round((1.5 + k * 3) * Math.min(1.8, Math.max(1, r / 18))));
+      ctx.globalAlpha = Math.sin(k * Math.PI) * 0.34;
+      ctx.fillStyle = i % 3 ? "#b45cf0" : "#e2b0ff";
+      ctx.beginPath(); ctx.arc(Math.round(px), Math.round(py), s, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha *= 0.6; ctx.fillStyle = "#f0d0ff";
+      ctx.fillRect(Math.round(px - s * 0.35), Math.round(py - s * 0.35), Math.max(1, Math.round(s * 0.45)), Math.max(1, Math.round(s * 0.45)));
+    }
     ctx.restore();
   }
   /* 17z33 (Isaac): the war in the music: drums near a front (and in a raid on your land), mellow deep in your own */
@@ -2951,137 +3167,8 @@
   var eTarget = null;   /* what E does this frame (interactWhat) */
   var BOSS_LOOK = { bossScale: 1.35, emperorScale: 1.5, lordScale: 2.0 };
 
-  function feedFoodList() {
-    var out = [], order = ["meat", "fish", "berry"].concat(D.CROP_ORDER || []), i, k;
-    for (i = 0; i < order.length; i++) if (D.FOOD && D.FOOD[order[i]] && bagCount(order[i]) > 0) out.push(order[i]);
-    for (k in (D.FOOD || {})) if (order.indexOf(k) < 0 && bagCount(k) > 0) out.push(k);
-    return out;
-  }
-  function feedSpot() {
-    /* where the keeper and partner are, in whichever place we are standing */
-    var v = state === "farm" && D.farm && D.farm.get && D.farm.get();
-    if (v) return { x: v.x, y: v.y, mx: v.mx, my: v.my, reach: (D.FARM && D.FARM.petRadius) || 58 };
-    return { x: run.x, y: run.y, mx: run.mx, my: run.my, reach: (D.LEASH && D.LEASH.fieldFeedRadius) || 64 };
-  }
-  /* Feeding works from any distance (Nov 16): the partner kept running off mid-fight. */
-  function feedNear() { return true; }
-  function feedSay(text, color, onBud) {
-    var s = feedSpot();
-    if (state === "farm" && D.farm) { farmFloat(onBud ? s.mx : s.x, (onBud ? s.my : s.y) - 30, text, color); return; }
-    addFloat(onBud ? s.mx : s.x, (onBud ? s.my : s.y) - 30, text, color);
-  }
-  function farmFloat(x, y, text, color) {
-    addFloat(x, y, text, color);
-    showNoticeToast(text);
-  }
-  function closeFeedMenu() {
-    feedMenu.open = false;
-    feedMenu.sig = "";
-    var box = $("feed-menu");
-    if (box) box.hidden = true;
-  }
-  function toggleFeedMenu() {
-    if (feedMenu.open) { closeFeedMenu(); return; }
-    if (!run || run.ended || (state !== "playing" && state !== "farm")) return;
-    if (state === "playing") return;                               /* 17z33: F only feeds at the ranch */
-    if (state === "farm" && D.farm && D.farm.get && D.farm.get() && D.farm.get().activity) return;
-    if (isEggForm(run.form)) { feedSay("Eggs don't eat yet", "#ffd36a"); return; }
-    if (run.downed || run.faint > 0) { feedSay("It can't eat right now", "#ffd36a"); return; }
-    if (!feedNear()) { feedSay("Get closer to feed", "#ffd36a"); return; }
-    if (!feedFoodList().length) { feedSay("No food in the bag", "#ffd36a"); return; }
-    feedMenu.open = true;
-    renderFeedMenu();
-  }
-  function renderFeedMenu() {
-    var box = $("feed-menu"), list = $("feed-menu-list");
-    if (!box || !list) return;
-    var ids = feedFoodList(), i, sig = "", html = "", def, ico, cv, g, btns;
-    for (i = 0; i < ids.length; i++) sig += ids[i] + ":" + bagCount(ids[i]) + ";";
-    sig += run ? run.form : "";
-    feedMenu.ids = ids;
-    box.hidden = false;
-    box.classList.toggle("is-farm", state === "farm");
-    if (sig === feedMenu.sig) return;
-    feedMenu.sig = sig;
-    for (i = 0; i < ids.length; i++) {
-      def = D.FOOD[ids[i]];
-      html += "<button type='button' class='feed-chip" + (def.rare ? " is-rare" : "") + "' data-i='" + i + "' title='" + def.name + (def.rare ? ": " + def.desc : "") + "'>" +
-        (i < 9 ? "<kbd>" + (i + 1) + "</kbd>" : "") + "<canvas width='24' height='24'></canvas>" +
-        "<span class='feed-name'>" + def.name + (def.rare ? " <i class='feed-rare' title='" + def.desc + "'>\u2605</i>" : "") + (!def.rare && D.isFavourite && run && D.isFavourite(run.form, ids[i]) ? " <i class='feed-fav' title='Its favourite: fills a third'>\u2665</i>" : (D.isDisliked && run && D.isDisliked(run.form, ids[i]) ? " <i class='feed-dis' title='It doesn\u2019t like this: fills a sixth'>\u2639</i>" : "")) + "</span><span class='feed-n'>x" + bagCount(ids[i]) + "</span></button>";
-    }
-    list.innerHTML = html;
-    btns = list.querySelectorAll(".feed-chip");
-    for (i = 0; i < btns.length; i++) {
-      def = D.FOOD[ids[i]];
-      ico = def.veg ? (D.farmArt && D.farmArt.itemIcon && D.farmArt.itemIcon(ids[i])) : (D.sprites.getIcon && D.sprites.getIcon(ids[i] + "Pack"));
-      cv = btns[i].querySelector("canvas");
-      g = cv.getContext("2d");
-      g.imageSmoothingEnabled = false;
-      if (ico) g.drawImage(ico, 0, 0, 24, 24);
-      else { g.fillStyle = def.color || "#fff"; g.fillRect(6, 6, 12, 12); }
-      btns[i].addEventListener("click", (function (n) { return function (ev) { ev.preventDefault(); feedPick(n); }; })(i));
-    }
-  }
-  function tickFeedMenu() {
-    if (!run || run.ended || (state !== "playing" && state !== "farm") || run.downed || !feedNear()) { closeFeedMenu(); return; }
-    if (!feedFoodList().length) { closeFeedMenu(); return; }
-    renderFeedMenu();
-  }
-  function feedPick(i) {
-    var kind = feedMenu.ids[i], def, res;
-    if (!feedMenu.open || !kind) return false;
-    def = D.FOOD[kind];
-    if (state === "farm" && D.farm) {
-      D.farm.feed(kind);
-    } else {
-      if (!missionAuth) return false;
-      res = missionAuth.act({ type: "field.feed", id: missionLocalId, food: kind }) || { ok: false };
-      if (!res.ok) { addFloat(run.x, run.y - 28, res.reason || "Can't feed", "#ff8080"); return false; }
-      applyMissionSnapshot(takeMissionSnapshot());
-      run.feedAnim = 0.4;
-      addFloat(run.mx, run.my - 32, def.name + "! +" + def.fullness, def.color);
-      if (res.balanced) addFloat(run.mx, run.my - 50, "Balanced diet! \u2665", "#a8f080");
-      if (res.fav) addFloat(run.mx, run.my - 66, "Its favourite! \u2665\u2665", "#ff8ac8");
-      if (res.grudge) addFloat(run.mx, run.my - 82, "Sulking, but it ate it", "#c0b8a0");
-      burst(run.mx, run.my - 8, def.color, 12, 130);
-      sfx("meat");
-      updateHud();
-    }
-    if (!feedFoodList().length) closeFeedMenu(); else renderFeedMenu();
-    return true;
-  }
-
-  function tryFeed() {
-    /* Feeding is farm-only. */
-    if (state === "playing") return;
-    if (!run.carry.length || run.faint > 0) return;
-    if (run.feedCd > 0) return;
-    var d = Math.sqrt(dist2(run.x, run.y, run.mx, run.my));
-    if (d > D.LEASH.feedRadius) return;
- /* 17z33: it never refuses any more (progression._grudge) */
-    var kind = run.carry.shift();
-    var def = D.FOOD[kind] || D.FOOD.meat;
-    run.fullness = clamp(run.fullness + def.fullness, 0, D.CARE.fullnessMax);
-    run.happiness = clamp(run.happiness + def.happiness, 0, D.CARE.happinessMax);
-    run.foodEaten += 1;
-    run.foodCounts = run.foodCounts || {};
-    run.foodCounts[kind] = (run.foodCounts[kind] || 0) + 1;
-    run.feedCd = 0.38;
-    run.feedAnim = 0.4;
-    if (isEggForm(run.form) && D.HATCH && D.HATCH.feedBonus) {
-      run.hatchLeft = Math.max(0, (run.hatchLeft || 0) - D.HATCH.feedBonus);
-      addFloat(run.mx, run.my - 44, "Hatch sped up!", "#ffe080");
-    }
-    addFloat(run.mx, run.my - 32, def.name + "! +" + def.fullness, def.color);
-    burst(run.mx, run.my - 8, def.color, 12, 130);
-    if (!reducedFx) addParticle(run.mx, run.my, 0, 0, def.color, 0.28, 24, "glow", true, 0);
-    sfx("meat");
-  }
-
   function updateBud(dt) {
     var L = D.LEASH;
-    run.feedCd = Math.max(0, run.feedCd - dt);
-    run.feedAnim = Math.max(0, run.feedAnim - dt);
     run.budInvuln = Math.max(0, run.budInvuln - dt);
     if (run.faint > 0) {
       run.faint -= dt;
@@ -3189,7 +3276,6 @@
       run.my = warp.y;
       run.budStuck = 0;
     }
-    tryFeed();
   }
 
   function spawnWorldFood(dt) {
@@ -3208,9 +3294,6 @@
       run.xp += o.value;
       sfx("xp");
       tryLevel();
-    } else if (isFoodKind(o.kind) || (D.isSeed && D.isSeed(o.kind))) {
-      addToBag(o.kind, o.value || 1);
-      showFoodPickup(o.kind, o.x, o.y);
     } else if (o.kind === "heal" || o.kind === "toy") {
       applyGroundHeal(o);
     } else if (o.kind === "bits") {
@@ -3224,12 +3307,6 @@
 
   /* ---------- Shop, bag, capture, ally, Vault ---------- */
   function bagCount(id) {
-    if (id === "_veg" || id === "_seed") {
-      var total = 0, k;
-      var list = D.CROP_ORDER || [];
-      for (k = 0; k < list.length; k++) total += (run && run.bag && run.bag[id === "_veg" ? list[k] : "seed_" + list[k]]) || 0;
-      return total;
-    }
     return (run && run.bag && run.bag[id]) || 0;
   }
   function addToBag(id, n) {
@@ -3266,22 +3343,9 @@
   }
   function canOpenShop() {
     if (!run) return false;
-    if (state === "farm" || (D.farm && D.farm.isActive && D.farm.isActive())) return true;
     if (missionAuth) return !!(run.merchant && run.merchant.open);
     return !!(merchantActive() || debug);
   }
-  function showFoodPickup(kind, x, y) {
-    var def = D.FOOD && D.FOOD[kind];
-    if (!def && D.isSeed && D.isSeed(kind)) {
-      var crop = D.CROPS[D.cropOfSeed(kind)];
-      def = { name: crop.name + " Seeds", color: "#c8e070" };
-    }
-    if (!def || !run) return;
-    addFloat(run.x, run.y - 30, "+1 " + def.name + " (" + bagCount(kind) + ")", def.color);
-    if (x != null) burst(x, y, def.color, 8, 80);
-    sfx("meat");
-  }
-
   function applyGroundHeal(o) {
     var h = (D.FARM_CFG && D.FARM_CFG.heal) || {};
     var hpAmt = run.maxHp * (h.hp != null ? h.hp : 0.2);
@@ -3310,7 +3374,7 @@
   }
   function openShop() {
     if (!run || run.ended) return false;
-    if (state !== "playing" && state !== "paused" && state !== "shop" && state !== "farm") return false;
+    if (state !== "playing" && state !== "paused" && state !== "shop") return false;
     if (!canOpenShop()) {
       addFloat(run.x, run.y - 28, "Old Glop isn't here", "#ffd36a");
       return false;
@@ -3324,18 +3388,16 @@
     var back = shopReturnState || "playing";
     shopReturnState = "playing";
     setState(back);
-    if (back === "farm" && D.farm && D.farm.render) D.farm.render();
   }
+  /* Dec 3: a home upgrade's level, from your home in the snapshot (home-sim.js h.up) */
+  function homeUpLv(item) { var u = run && run.homeView && run.homeView.up; return (u && u[item.up]) || 0; }
+  function homeUpMax(item) { var U = D.HOME && D.HOME.up && D.HOME.up[item.up]; return (U && U.max) || 1; }
   function shopOwnedCount(item) {
     if (!run || !item) return 0;
     var i, n = 0;
-    if (item.kind === "food") {
-      return bagCount(item.food);
-    }
     if (item.kind === "consumable") return bagCount(item.id);
     if (item.kind === "key") return (run.items.indexOf(item.item || item.id) >= 0) ? 1 : 0;
     if (item.kind === "instant" || item.kind === "upgrade") return shopBoughtCount(item.id);
-    if (item.kind === "seed") return bagCount(item.seed);
     return 0;
   }
   /* 17z33: this visit's stock (shop.js shopStock), and how many of each are left */
@@ -3343,15 +3405,15 @@
   function shopLeftOf(item) { return D.shopLeft ? D.shopLeft(item, run && run.shopVisit, shopVisitKey()) : null; }
   function shopOwnedLabel(item) {
     var n = shopOwnedCount(item);
+    if (item.kind === "home") return "Home level " + homeUpLv(item) + " / " + homeUpMax(item);
     if (item.kind === "key") return n ? "Owned" : "Not owned";
-    if (item.kind === "food") return "In ranch bag ×" + n;
     if (item.id === "ticket") return "Fresh sessions now: " + (run.trainFresh == null ? 3 : run.trainFresh);
     if (item.kind === "instant") return n ? ("Used ×" + n + " this run") : "Not used yet";
     if (item.kind === "upgrade") return "Level " + n + " / " + (item.max || 1);
-    if (item.kind === "seed") return "In the bag ×" + n;
     return "Owned ×" + n;
   }
   function shopBlockReason(item, price) {
+    if (item.kind === "home" && homeUpLv(item) >= homeUpMax(item)) return "Your home has all it can";
     if (item.kind === "key" && shopOwnedCount(item)) return "Already owned";
     if (item.kind === "upgrade" && shopOwnedCount(item) >= (item.max || 1)) return "Maxed out";
     if (shopLeftOf(item) === 0) return "Sold out this visit";
@@ -3366,7 +3428,7 @@
     if (!cv || !D.sprites || !D.sprites.getIcon) return;
     /* 17z33: seed packets use the shop's packet picture too (the ranch's own drawing is the fallback) */
     var ico = (item.kind === "seed" && D.pickupArt && D.pickupArt.ready(item.seed) && D.sprites.getIcon(item.seed)) ||
-      (item.kind === "seed" && D.farmArt && D.farmArt.itemIcon ? D.farmArt.itemIcon(item.seed) : D.sprites.getIcon(item.icon || item.id));
+      D.sprites.getIcon(item.icon || item.id);
     if (!ico) return;
     /* 17z33: drawn at a whole-number size (the 28 px pictures at 2x) and centred, so no pixel comes out wider than
      * its neighbour; the page then scales the 56 px canvas smoothly into the 48 px slot */
@@ -3430,8 +3492,9 @@
     var always = D.SHOP.always || [];
     /* 17z33: your side's gear, for a Soldier or above (warplay-sim.js ranks) */
     if (run.war && run.war.r >= 1 && stock.indexOf("warStandard") < 0) stock = stock.concat(["warStandard"]);
+    if (run.homeView && !run.homeView.free && run.homeView.alive) stock = stock.concat(D.SHOP.home || []);   /* Dec 3: for your home */
     stock.map(function (id) { return D.shopItem(id); }).filter(Boolean).forEach(function (item) {
-      var secName = item.side ? "Your side's gear" : (always.indexOf(item.id) >= 0 ? "Always on the shelf" : "This visit only");
+      var secName = item.kind === "home" ? "For your home" : item.side ? "Your side's gear" : (always.indexOf(item.id) >= 0 ? "Always on the shelf" : "This visit only");
       if (secName !== lastSec) {
         lastSec = secName;
         var sec = document.createElement("div");
@@ -3473,21 +3536,15 @@
     focusMenu();
     updateShopScrollHint();
   }
-  function addFoodToBag(kind, count) {
-    addToBag(kind, count || 1);
-    if (el.carryRow) el.carryRow.dataset.sig = "";
-    return 0;
-  }
   function applyShopItem(item) {
-    if (item.kind === "food") {
-      addFoodToBag(item.food, item.count || 3);
-      addFloat(run.x, run.y - 28, item.name + " packed for the ranch", (D.FOOD[item.food] && D.FOOD[item.food].color) || "#ffe080");
-    } else if (item.kind === "consumable") {
+    if (item.kind === "consumable") {
       addToBag(item.id, 1);
-      addFloat(run.x, run.y - 28, item.name + " packed for the ranch", "#ffe080");
+      addFloat(run.x, run.y - 28, item.name + " in the bag", "#ffe080");
     } else if (item.kind === "instant") {
       addToBag(item.id, 1);
-      addFloat(run.x, run.y - 28, item.name + " packed for the ranch", "#ffe080");
+      addFloat(run.x, run.y - 28, item.name + " in the bag", "#ffe080");
+    } else if (item.kind === "home") {
+      addFloat(run.x, run.y - 28, item.name + " sent home", "#ffe080");          /* Dec 3: home-sim.js _homeUp */
     } else if (item.kind === "key") {
       var key = item.item || item.id;
       if (run.items.indexOf(key) < 0) run.items.push(key);
@@ -3526,105 +3583,23 @@
     updateHud();
     return true;
   }
-  function farmOnlyOk(id) {
-    if (state === "farm") return true;
-    addFloat(run.x, run.y - 28, "Use this on the Slime Ranch", "#ffd36a");
-    return false;
-  }
-  function useJoyToy() {
-    if (!farmOnlyOk("joyToy")) return false;
-    run.happiness = clamp(run.happiness + ((D.CAPTURE && D.CAPTURE.toyJoy) || 30), 0, D.CARE.happinessMax);
-    addFloat(run.mx, run.my - 32, "Play! +Joy", "#ffb0e0");
-    sfx("toy");
-    return true;
-  }
-  function useAtkBoost() {
-    if (!farmOnlyOk("atkBoost")) return false;
-    run.pendingAtkBoost = (run.pendingAtkBoost || 0) + ((D.CAPTURE && D.CAPTURE.atkBoostTime) || 12);
-    addFloat(run.mx, run.my - 36, "Power ready for battle", "#ff8030");
-    return true;
-  }
-  function useVitamin() {
-    if (!run) return false;
-    if (!farmOnlyOk("vitamin")) return false;
-    if (!takeFromBag("vitamin")) {
-      addFloat(run.x, run.y - 28, "No Power Vitamin", "#ff8080");
-      return false;
-    }
-    run.happiness = clamp(run.happiness + 16, 0, D.CARE.happinessMax);
-    run.bond = clamp((run.bond || 0) + 12, 0, 100);
-    addFloat(run.mx, run.my - 32, "Vitamin! +Joy +Bond", "#ffe080");
-    sfx("level");
-    updateHud();
-    return true;
-  }
-  function useMedicine() {
-    if (!run) return false;
-    if (!farmOnlyOk("medicine")) return false;
-    if (!takeFromBag("medicine")) {
-      addFloat(run.x, run.y - 28, "No Restore Disk", "#ff8080");
-      return false;
-    }
-    var frac = D.CAPTURE.medicineHeal;
-    run.hp = Math.min(run.maxHp, run.hp + run.maxHp * frac);
-    run.keeperHp = Math.min(run.keeperMaxHp, run.keeperHp + run.keeperMaxHp * frac);
-    if (run.faint > 0 && run.hp > 0) {
-      run.faint = 0;
-      addFloat(run.mx, run.my - 28, "Revived!", "#7cf0c0");
-    }
-    addFloat(run.x, run.y - 28, "Restored!", "#7cf0c0");
-    burst(run.x, run.y, "#7cf0c0", 10, 80);
-    updateHud();
-    return true;
-  }
-  function useEraser() {
-    if (!run) return false;
-    if (!farmOnlyOk("eraser")) return false;
-    if (!takeFromBag("eraser")) return false;
-    run.careMistakes = Math.max(0, (run.careMistakes || 0) - 1);
-    addFloat(run.mx, run.my - 32, "Care mistake erased", "#c0e0ff");
-    updateHud();
-    return true;
-  }
   function useBagItem(id) {
-    if (missionAuth && state === "farm" && id !== "dataChip") {
-      var itemR = missionAuth.act({ type: "farm.item", id: missionLocalId, item: id });
-      if (!itemR || !itemR.ok) return false;
-      applyMissionSnapshot(takeMissionSnapshot());
-      if (itemR.effect === "vitamin") { addFloat(run.mx, run.my - 32, "Vitamin! +Joy +Bond", "#ffe080"); sfx("level"); }
-      else if (itemR.effect === "eraser") addFloat(run.mx, run.my - 32, "Care mistake erased", "#c0e0ff");
-      else if (itemR.effect === "medicine") addFloat(run.x, run.y - 28, "Restored!", "#7cf0c0");
-      else if (itemR.effect === "toy") { addFloat(run.mx, run.my - 32, "Play! +Joy", "#ffb0e0"); sfx("toy"); }
-      else if (itemR.effect === "boost") addFloat(run.mx, run.my - 36, "Power ready for battle", "#ff8030");
-      updateHud();
-      return true;
-    }
     /* 17z33: the tools from Old Glop's stall */
     if (id === "gateKey" || id === "lure" || id === "map" || id === "warStandard") return useTool(id);
-    if (id === "medicine") return useMedicine();
-    if (id === "eraser") return useEraser();
-    if (id === "vitamin") return useVitamin();
     if (id === "dataChip") return tryCapture();
-    if (id === "atkBoost" && takeFromBag("atkBoost")) { return useAtkBoost(); }
-    if (id === "joyToy" && takeFromBag("joyToy")) { return useJoyToy(); }
-    if (D.FOOD && D.FOOD[id] && state === "farm" && D.farm) return D.farm.feed(id);
     return false;
   }
   /* 17z33: Gate Key, Lure, Treasure Map (shop.js), used out in the world */
   function useTool(id) {
     if (!run || run.ended || state !== "playing") { if (run) addFloat(run.x, run.y - 28, "Use it out in the world", "#ffd36a"); return false; }
     if (!bagCount(id)) return false;
-    if (id === "gateKey" && run.curses && run.curses.indexOf("nofarm") >= 0) { showNoticeToast("The ranch is closed this run (the No Ranch curse)."); noticeToastTimer = 2.5; return false; }
-    if (id === "gateKey" && (isEggForm(run.form) || farmBlocked())) { showNoticeToast(isEggForm(run.form) ? "Not until your egg hatches." : "Not with enemies this close."); noticeToastTimer = 2.5; sfx("hurt"); return false; }
+    if (id === "gateKey") { showNoticeToast("The ranch is gone: a Gate Key opens nothing now."); noticeToastTimer = 2.5; return false; }   /* Dec 3 */
     var spots = id === "map" && D.world && D.world.spiresNear ? D.world.spiresNear(run.x, run.y, 3200, 3) : null;
     if (id === "map" && !(spots && spots.length)) { showNoticeToast("No unbroken pylons anywhere near."); noticeToastTimer = 2.5; return false; }
     var res = D.simAct ? D.simAct({ type: "bag.use", item: id }) : null;
     if (!res || res.ok === false) { if (res && res.reason) { showNoticeToast(res.reason); noticeToastTimer = 3; } return false; }
     if (run.bag && run.bag[id] > 0) run.bag[id] -= 1;
-    if (id === "gateKey") {
-      burst(run.x, run.y - 24, "#7cf0c0", 26, 220); sfx("ui");
-      if (online() && online().isGuest && online().isGuest() && online().goFarm) online().goFarm(); else startFarm({ onDemand: true });
-    } else if (id === "map") {
+    if (id === "map") {
       spots.forEach(function (sp, k) { D.minimap.mark("tmap" + k, { x: sp.x, y: sp.y, color: "#ffd23a", label: "Pylon" }); });
       setTimeout(function () { var k; for (k = 0; k < 3; k++) D.minimap.unmark("tmap" + k); }, 120000);
       showNoticeToast("Treasure Map: the " + spots.length + " nearest gloom pylon" + (spots.length === 1 ? "" : "s") + " are marked gold on your minimap for two minutes.", "is-season"); noticeToastTimer = 4.5; sfx("level");
@@ -3642,8 +3617,8 @@
     var row = el.bagRow;
     if (!row || !run) return;
     if (el.carryRow) el.carryRow.hidden = true;
-    var ids = (state === "farm") ? ["medicine", "eraser", "vitamin", "joyToy", "atkBoost"] : ["gateKey", "lure", "map", "warStandard", "meat", "fish", "berry", "_veg", "_seed"].concat(D.RARE_FOODS || []);
-    var iconFor = { meat: "meatPack", fish: "fishPack", berry: "berryPack", vitamin: "joy" };   /* vitamin: no picture of its own */
+    var ids = ["lure", "map", "warStandard"];
+    var iconFor = {};
     var i, id, n, html = "", sig = "";
     for (i = 0; i < ids.length; i++) {
       id = ids[i];
@@ -3652,25 +3627,14 @@
       if (!n) continue;
       html += "<button type='button' class='bag-chip' data-id='" + id + "'><canvas width='24' height='24'></canvas><span>" + n + "</span></button>";
     }
-    if (state !== "farm" && D.CARE && D.CARE.bagMax) {                     /* 17z33: how full the food bag is */
-      var fc = 0, fk; for (fk in (run.bag || {})) if (D.FOOD && D.FOOD[fk] && !D.FOOD[fk].rare) fc += run.bag[fk] || 0;
-      sig += "cap" + fc;
-      if (fc) html += "<button type='button' class='bag-cap" + (fc >= D.CARE.bagMax ? " is-full" : "") + "' title='Food you carry (at most " + D.CARE.bagMax + "). Open the bag (I) to throw some away.'>" + fc + "/" + D.CARE.bagMax + (fc >= D.CARE.bagMax ? " full" + kh("inv") : "") + "</button>";
-    }
     if (row.dataset.sig === sig) return;
     row.dataset.sig = sig;
     row.innerHTML = html;
-    var chips = row.querySelectorAll(".bag-chip"), ctx2, ico, capB = row.querySelector(".bag-cap");
-    if (capB) capB.addEventListener("click", function () { if (D.inventoryUi) D.inventoryUi.toggle(true); });
+    var chips = row.querySelectorAll(".bag-chip"), ctx2, ico;
     for (i = 0; i < chips.length; i++) {
       id = chips[i].getAttribute("data-id");
-      ico = (id === "_veg" || id === "_seed")
-        ? (D.farmArt && D.farmArt.itemIcon(id === "_veg" ? "carrot" : "seed_carrot"))
-        : (D.sprites.getIcon && D.sprites.getIcon(iconFor[id] || id));
-      if (iconFor[id] || id === "_veg") chips[i].title = "Saved for the ranch";
+      ico = D.sprites.getIcon && D.sprites.getIcon(iconFor[id] || id);
       if (id === "gateKey" || id === "lure" || id === "map" || id === "warStandard") chips[i].title = (D.shopItem(id) || {}).name + ": click to use";
-      if (D.FOOD && D.FOOD[id] && D.FOOD[id].rare) { chips[i].title = D.FOOD[id].name + ": " + D.FOOD[id].desc + ". Feed it at the ranch."; chips[i].classList.add("is-rare"); }
-      if (id === "_seed") chips[i].title = "Seeds — plant them at the ranch";
       if (ico) {
         ctx2 = chips[i].querySelector("canvas").getContext("2d");
         ctx2.imageSmoothingEnabled = false;
@@ -3678,16 +3642,7 @@
       }
       chips[i].addEventListener("click", (function (itemId) {
         return function () {
-          if (itemId === "_seed" && state !== "farm") {
-            if (run) addFloat(run.x, run.y - 30, "Plant seeds at the ranch", "#ffd36a");
-            return;
-          }
-          if ((isFoodKind(itemId) || itemId === "_veg") && state !== "farm") {
-            /* tapping food in the bag is the touch way to open the feed menu */
-            if (!feedMenu.open) toggleFeedMenu();
-            return;
-          }
-          if (state === "playing" || state === "farm" || state === "paused") useBagItem(itemId);
+          if (state === "playing" || state === "paused") useBagItem(itemId);
         };
       })(id));
     }
@@ -3696,7 +3651,7 @@
     var box = el.pauseExtra || $("pause-extra");
     if (!box || !run) return;
     var html = "<div class='pause-cols'><div class='pause-col'>";
-    var keys = ["dataChip", "medicine", "eraser", "vitamin", "joyToy", "atkBoost", "meat", "fish", "berry"], i, id, item;
+    var keys = ["dataChip", "medicine", "eraser", "atkBoost"], i, id, item;
     html += "<div class='row-label'>Bag</div>";
     var any = false;
     for (i = 0; i < keys.length; i++) {
@@ -3803,9 +3758,7 @@
   function showNoticeToast(text, cls) {
     var elToast = $("capture-toast");
     if (!elToast) return;
-    /* a line from the rival is not talked over by a routine notice */
-    if (noticeToastTimer > 0.3 && elToast.className.indexOf("is-rival") >= 0 && !(cls && cls.indexOf("is-rival") >= 0)) return;
-    if (noticeToastTimer > 0.3 && elToast.className.indexOf("is-item") >= 0 && !(cls && cls.indexOf("is-rival") >= 0)) return;   /* nor is a drop */
+    if (noticeToastTimer > 0.3 && elToast.className.indexOf("is-item") >= 0 && !(cls && cls.indexOf("is-item") >= 0)) return;   /* a drop is not talked over by a routine notice */
     elToast.textContent = text;
     elToast.className = "is-on" + (cls ? " " + cls : "");
     noticeToastTimer = 2.4;
@@ -3998,13 +3951,44 @@
    * An arrow at the screen's edge points back to the nest when it's off screen at dusk or at night. */
   /* each egg is a Sprout's own egg (data.js SIEGE.nest.kinds; art in assets/sprites/frames/eggs) */
   function nestEggFrame(k) { var K = (D.SIEGE && D.SIEGE.nest && D.SIEGE.nest.kinds) || ["brimi"]; return "egg_" + K[((k || 0) % K.length + K.length) % K.length]; }
+  /* Dec 4 (Isaac: "change your nest that we've been protecting into a castle... the castle of whatever element you
+   * pick"): the nest is a castle now, built of your slime's element like a home in the open world (home-ui.js THEME:
+   * watery, frozen, lava, logs, sludge...; plain goo and stone while it's still Clear). The eggs sit in its courtyard,
+   * in front of the gate: they're what the attackers are after, and the castle's health is theirs added up. */
+  function siegeCastleEl() { var f = run && run.form; if (!f || (D.CLEAR && f === D.CLEAR.form)) return null; return D.ultElementOf ? D.ultElementOf(f) : null; }
+  var CASTLE_BACK = 46;      /* how far behind the eggs the castle stands */
+  function siegeCastleView() {
+    var N = run && run.nest, hp = 0, mx = 0, i, el, TH;
+    if (!N || !N.eggs) return null;
+    for (i = 0; i < N.eggs.length; i++) { hp += Math.max(0, N.eggs[i][2]); mx += N.eggs[i][3] || 1; }
+    el = siegeCastleEl(); TH = D.homeUi && D.homeUi.themeOf ? D.homeUi.themeOf(el) : null;
+    return { x: N.x, y: N.y - CASTLE_BACK, el: el, up: { keep: 99 }, hp: hp, max: Math.max(1, mx), alive: hp > 0,
+      raiding: N.night && hp < mx ? 1 : 0, flag: (TH && TH.accent) || "#7ae0a0" };
+  }
+  function drawSiegeCastle() {
+    var hv = siegeCastleView(), behind;
+    if (!hv || !D.homeUi || !D.homeUi.drawWorld) return;
+    /* your own slime or keeper round the back: see through it, so you never lose yourself behind the walls */
+    function back(x, y) { return Math.abs(x - hv.x) < 76 && y < hv.y && y > hv.y - 175; }
+    behind = back(run.mx, run.my) || back(run.x, run.y);
+    if (behind) { ctx.save(); ctx.globalAlpha = 0.45; }
+    D.homeUi.drawWorld(ctx, hv, run.time || 0);
+    if (behind) ctx.restore();
+  }
   function drawNestBed() {
-    var N = run && run.nest, i, a, r, x, y;
+    var N = run && run.nest, i, a, r, x, y, TH = D.homeUi && D.homeUi.themeOf ? D.homeUi.themeOf(siegeCastleEl()) : null, ST = (TH && TH.stone) || ["#8a8690", "#a8a4b0", "#6a6670"];
     if (!N || !N.eggs) return;
+    /* the courtyard: flagstones of the castle's own stuff, a soft nest of straw in the middle for the eggs */
+    ctx.save();
+    ctx.fillStyle = ST[2]; ctx.beginPath(); ctx.ellipse(N.x, N.y - 6, 96, 62, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = ST[0]; ctx.beginPath(); ctx.ellipse(N.x, N.y - 8, 90, 57, 0, 0, Math.PI * 2); ctx.fill();
+    for (i = 0; i < 40; i++) { a = i * 2.399; r = 30 + (i * 53 % 58); x = N.x + Math.cos(a) * r; y = N.y - 8 + Math.sin(a) * r * 0.62;
+      ctx.fillStyle = i % 2 ? ST[1] : ST[2]; ctx.fillRect(Math.round(x) - 6, Math.round(y) - 3, 12, 6); ctx.fillStyle = "rgba(0,0,0,0.18)"; ctx.fillRect(Math.round(x) - 6, Math.round(y) + 3, 12, 1); }
+    ctx.restore();
     ctx.save();
     ctx.globalAlpha = 0.9; ctx.fillStyle = "#6a4a22";
-    ctx.beginPath(); ctx.ellipse(N.x, N.y + 4, 74, 50, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.fillStyle = "#b08a44"; ctx.beginPath(); ctx.ellipse(N.x, N.y + 2, 66, 44, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(N.x, N.y + 4, 62, 40, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = "#b08a44"; ctx.beginPath(); ctx.ellipse(N.x, N.y + 2, 56, 36, 0, 0, Math.PI * 2); ctx.fill();
     ctx.fillStyle = "#d8b864"; ctx.beginPath(); ctx.ellipse(N.x, N.y, 54, 34, 0, 0, Math.PI * 2); ctx.fill();
     /* straw strokes, and a ring of coloured stones round the edge */
     ctx.globalAlpha = 0.75;
@@ -4062,7 +4046,7 @@
     ctx.save();
     ctx.font = "bold 13px Trebuchet MS, sans-serif"; ctx.textAlign = "center"; ctx.lineWidth = 3;
     ctx.strokeStyle = "rgba(8,10,24,0.9)"; ctx.fillStyle = (run.bits || 0) >= (N.cost || 0) ? "#ffe070" : "#ff9a8a";
-    ctx.strokeText(label, N.x, N.y - 66); ctx.fillText(label, N.x, N.y - 66);
+    ctx.strokeText(label, N.x, N.y + 58); ctx.fillText(label, N.x, N.y + 58);
     ctx.restore();
   }
   /* ---------- fences round the nest (17z33) ----------
@@ -4098,48 +4082,105 @@
   function startFenceBuild(i) {
     fenceHold = { i: i, t: 0, touch: D.input.lastSource === "touch" };
   }
+  /* Dec 4 (Isaac: "slime walls... whatever element we are... solid walls... that just look like mounds"): each piece is
+   * a mound of goo in your element's colour (home-ui.js THEME accent; slime green while you're Clear), lumpy, shiny on
+   * top, with a bubble or two in it. Hurt: it sags lower and gets holes; broken: a flat splat. Empty spots by day: a
+   * faint dotted outline where one can go. Shapes, not colour alone. */
+  function wallCol() { var TH = D.homeUi && D.homeUi.themeOf ? D.homeUi.themeOf(siegeCastleEl()) : null; return (TH && TH.accent) || "#5ad86a"; }
+  function shade(h, k) { h = String(h).replace("#", ""); var n = parseInt(h.length === 3 ? h.replace(/./g, "$&$&") : h, 16), r = (n >> 16) & 255, g = (n >> 8) & 255, b = n & 255;
+    function c(v) { return Math.max(0, Math.min(255, Math.round(k < 1 ? v * k : v + (255 - v) * (k - 1)))); } return "rgb(" + c(r) + "," + c(g) + "," + c(b) + ")"; }
   function drawFence(f, fi) {
     var x = Math.round(f[0]), y = Math.round(f[1]), hp = f[2], max = f[3] || 1, u = hp / max, N = run.nest, F = D.SIEGE.fence;
     var a = Math.atan2((y - N.y) / F.ry, (x - N.x) / F.rx), tx = -Math.sin(a), ty = Math.cos(a) * (F.ry / F.rx), L = Math.sqrt(tx * tx + ty * ty);
-    var hw = Math.PI * F.rx / F.spots * 0.95, ex = tx / L * hw, ey = ty / L * hw * 0.62, lean = u < 0.5 ? 3 : 0, near = fenceHold && fenceHold.i === fi;
+    var hw = Math.PI * F.rx / F.spots * 1.02, ex = tx / L * hw, ey = ty / L * hw * 0.62, near = fenceHold && fenceHold.i === fi;
+    var col = wallCol(), dk = shade(col, 0.55), lt = shade(col, 1.45), t = run.time || 0, k, n = 7, px, py, rr, H, bob;
     ctx.save();
     if (hp <= 0) {
       if (!f[4]) {
-        /* an empty spot: only by day, faint pegs and a dotted line */
+        /* an empty spot: only by day, a faint dotted outline of a mound */
         if (N.night) { ctx.restore(); return; }
-        ctx.globalAlpha = near ? 0.9 : 0.45; ctx.fillStyle = "#3a2410";
-        ctx.fillRect(x - ex - 2, y - ey - 6, 4, 7); ctx.fillRect(x + ex - 2, y + ey - 6, 4, 7);
-        for (var k = 1; k < 6; k++) ctx.fillRect(Math.round(x - ex + 2 * ex * k / 6) - 1, Math.round(y - ey + 2 * ey * k / 6) - 3, 2, 2);
+        ctx.globalAlpha = near ? 0.9 : 0.4; ctx.fillStyle = col;
+        for (k = 0; k <= 8; k++) ctx.fillRect(Math.round(x - ex + 2 * ex * k / 8) - 1, Math.round(y - ey + 2 * ey * k / 8) - 2, 3, 3);
       } else {
-        /* broken: two stumps and splinters */
-        ctx.fillStyle = "#1a1008"; ctx.fillRect(x - ex - 4, y - ey - 9, 8, 10); ctx.fillRect(x + ex - 4, y + ey - 9, 8, 10);
-        ctx.fillStyle = "#8a5a2a"; ctx.fillRect(x - ex - 3, y - ey - 8, 6, 8); ctx.fillRect(x + ex - 3, y + ey - 8, 6, 8);
-        ctx.fillStyle = "#c89858"; ctx.fillRect(x - 6, y + 2, 5, 2); ctx.fillRect(x + 3, y - 1, 4, 2); ctx.fillRect(x - 1, y + 4, 3, 2);
+        /* broken: a flat splat of goo with a few drops */
+        ctx.globalAlpha = 0.85; ctx.fillStyle = dk;
+        ctx.beginPath(); ctx.ellipse(x, y, hw * 0.9, 6, Math.atan2(ey, ex), 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(x - 2, y - 1, hw * 0.6, 4, Math.atan2(ey, ex), 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = lt; ctx.fillRect(x - 6, y - 3, 3, 2); ctx.fillRect(x + 5, y - 1, 2, 2);
       }
       ctx.restore();
       return;
     }
-    /* standing: two posts, two rails (the top rail gone when it's badly hurt) */
-    var p1x = x - ex, p1y = y - ey, p2x = x + ex + lean, p2y = y + ey, H = 26;
-    function rail(h, w) {
-      ctx.strokeStyle = "#1a1008"; ctx.lineWidth = w + 2; ctx.beginPath(); ctx.moveTo(p1x, p1y - h); ctx.lineTo(p2x, p2y - h); ctx.stroke();
-      ctx.strokeStyle = "#a8743a"; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(p1x, p1y - h); ctx.lineTo(p2x, p2y - h); ctx.stroke();
+    /* standing: a row of goo lumps from one end to the other, sagging lower the more it's hurt */
+    H = 17 + 12 * Math.max(0.35, u);
+    /* your slime just behind it (not in it): see-through, so a low wall never swallows you */
+    if (run && Math.abs(run.mx - x) < hw + 14 && run.my < y - 2 && run.my > y - 44 && oozeK(run.mx, run.my) <= 0.02) ctx.globalAlpha = 0.5;
+    var wallA = ctx.globalAlpha;
+    ctx.globalAlpha = 0.3 * wallA; ctx.fillStyle = "#08100a"; ctx.beginPath(); ctx.ellipse(x, y + 3, hw * 1.05, 6, Math.atan2(ey, ex), 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = wallA;
+    function lumps(dr, c, dy) {
+      for (k = 0; k < n; k++) {
+        px = x - ex + 2 * ex * k / (n - 1); py = y - ey + 2 * ey * k / (n - 1);
+        bob = Math.sin(t * 2 + fi + k * 1.3) * 0.8;
+        rr = (k === 0 || k === n - 1 ? 0.7 : 1) * (H * 0.62) + ((k * 7 + fi * 3) % 3);
+        ctx.fillStyle = c; ctx.beginPath(); ctx.ellipse(px, py - rr * 0.55 + bob + (dy || 0), rr + dr, rr * 0.78 + dr, 0, 0, Math.PI * 2); ctx.fill();
+      }
     }
-    ctx.globalAlpha = 0.28; ctx.fillStyle = "#0a1408"; ctx.beginPath(); ctx.ellipse(x, y + 2, hw * 0.9, 5, Math.atan2(ey, ex), 0, Math.PI * 2); ctx.fill();
-    ctx.globalAlpha = 1; ctx.lineCap = "butt";
-    rail(8, 4);
-    if (u >= 0.5) rail(19, 4);
-    [[p1x, p1y, 0], [p2x, p2y, lean]].forEach(function (q) {
-      ctx.fillStyle = "#1a1008"; ctx.fillRect(Math.round(q[0]) - 4, Math.round(q[1]) - H - 1, 8, H + 2);
-      ctx.fillStyle = "#7a4a22"; ctx.fillRect(Math.round(q[0]) - 3, Math.round(q[1]) - H, 6, H);
-      ctx.fillStyle = "#b8844a"; ctx.fillRect(Math.round(q[0]) - 3, Math.round(q[1]) - H, 2, H);
-      ctx.fillStyle = "#e0b878"; ctx.fillRect(Math.round(q[0]) - 3, Math.round(q[1]) - H - 2, 6, 2);   /* the cut top */
-    });
-    if (u < 0.75) { ctx.fillStyle = "#1a1008"; ctx.fillRect(Math.round(p1x) - 1, Math.round(p1y) - 18, 2, 6); ctx.fillRect(Math.round(p2x) - 1, Math.round(p2y) - 12, 2, 5); }
+    lumps(2, "#140c18");             /* outline */
+    lumps(0, dk);                    /* body, shaded */
+    lumps(-2.5, col, -1.5);          /* lit face */
+    /* shine along the top, and a bubble or two inside */
+    ctx.fillStyle = lt;
+    for (k = 1; k < n - 1; k += 2) { px = x - ex + 2 * ex * k / (n - 1); py = y - ey + 2 * ey * k / (n - 1); ctx.fillRect(Math.round(px - 3), Math.round(py - H * 0.95), 4, 2); }
+    ctx.globalAlpha = 0.7 * wallA; ctx.strokeStyle = lt; ctx.lineWidth = 1;
+    var bu = ((t * 0.5 + fi * 0.37) % 1); ctx.beginPath(); ctx.arc(x + ex * 0.3, y + ey * 0.3 - 4 - bu * (H - 6), 2, 0, Math.PI * 2); ctx.stroke();
+    ctx.globalAlpha = wallA;
+    /* holes when it's hurt */
+    if (u < 0.7) { ctx.fillStyle = "#140c18"; ctx.beginPath(); ctx.ellipse(x - ex * 0.4, y - ey * 0.4 - H * 0.45, 3, 2.5, 0, 0, Math.PI * 2); ctx.fill(); }
+    if (u < 0.4) { ctx.fillStyle = "#140c18"; ctx.beginPath(); ctx.ellipse(x + ex * 0.45, y + ey * 0.45 - H * 0.35, 4, 3, 0, 0, Math.PI * 2); ctx.fill(); }
     if (u < 1) {
-      ctx.fillStyle = "rgba(10,12,20,0.8)"; ctx.fillRect(x - 13, y - H - 12, 26, 5);
-      ctx.fillStyle = u > 0.5 ? "#8af07a" : (u > 0.25 ? "#ffd04a" : "#ff5a4a"); ctx.fillRect(x - 12, y - H - 11, Math.max(1, Math.round(24 * u)), 3);
+      ctx.fillStyle = "rgba(10,12,20,0.8)"; ctx.fillRect(x - 13, y - H - 16, 26, 5);
+      ctx.fillStyle = u > 0.5 ? "#8af07a" : (u > 0.25 ? "#ffd04a" : "#ff5a4a"); ctx.fillRect(x - 12, y - H - 15, Math.max(1, Math.round(24 * u)), 3);
     }
+    ctx.restore();
+  }
+  /* Dec 4 (Isaac: "when you cross your own goo barrier... make like a little mini animation... you ooze out of the wall...
+   * don't make it slow you down at all"): your slime goes through your own goo walls at full speed (they only stop
+   * dwarves), but now it looks like it: as it passes through a standing wall it squashes low and wide, sinks into the goo
+   * (the wall's lip is drawn over its bottom), and blorps out the other side with a splash in the wall's colour. */
+  var oozeWas = {};
+  function oozeK(x, y) {
+    var N = run && run.nest, F = D.SIEGE && D.SIEGE.fence, nx, ny, dn, a, i, f, band = 0.16;
+    if (!N || !N.fences || !F) return 0;
+    nx = (x - N.x) / F.rx; ny = (y - N.y) / F.ry; dn = Math.sqrt(nx * nx + ny * ny);
+    if (Math.abs(dn - 1) >= band) return 0;
+    a = Math.atan2(ny, nx); if (a < 0) a += Math.PI * 2;
+    i = Math.floor(a / (Math.PI * 2) * F.spots) % F.spots; f = N.fences[i];
+    if (!f || f[2] <= 0) return 0;
+    var k = 1 - Math.abs(dn - 1) / band;
+    return k * k * (3 - 2 * k);              /* eased: soft at the edges, deepest in the middle of the wall */
+  }
+  /* draw a slime through the wall: squashed by k, sunk into the goo, the wall's lip over its bottom */
+  function oozeDraw(key, x, y, draw) {
+    var k = oozeK(x, y), was = oozeWas[key] || 0, col;
+    if ((was <= 0.02) !== (k <= 0.02)) {                         /* in or out: a splash */
+      col = wallCol(); burst(x, y - 4, col, 8, 90); addParticle(x, y - 2, 0, 0, col, 0.3, 14, "ring", false, 0);
+    }
+    oozeWas[key] = k;
+    if (k <= 0.02) { draw(); return; }
+    col = wallCol();
+    ctx.save();
+    ctx.translate(x, y); ctx.scale(1 + 0.32 * k, 1 - 0.42 * k); ctx.translate(-x, -y + 6 * k);
+    draw();
+    ctx.restore();
+    /* the goo it's sinking through, over its bottom half, with drips running off it */
+    ctx.save();
+    ctx.globalAlpha = 0.85 * k;
+    ctx.fillStyle = shade(col, 0.6); ctx.beginPath(); ctx.ellipse(x, y + 1, 22 + 6 * k, 9 + 3 * k, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = col; ctx.beginPath(); ctx.ellipse(x, y - 1, 19 + 5 * k, 7 + 2 * k, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = shade(col, 1.45); ctx.fillRect(Math.round(x - 10), Math.round(y - 6 - 2 * k), 6, 2); ctx.fillRect(Math.round(x + 4), Math.round(y - 5 - 2 * k), 4, 2);
+    var tt = run.time || 0; ctx.fillStyle = col;
+    for (var d = 0; d < 3; d++) { var dx = -12 + d * 12, dy = ((tt * 1.4 + d * 0.37) % 1) * 8; ctx.fillRect(Math.round(x + dx), Math.round(y - 12 * k + dy), 2, 3); }
     ctx.restore();
   }
   /* a ring that fills while you hold E */
@@ -4158,18 +4199,19 @@
       if (run.nest && run.nest.night && fenceSpotInRange(true) >= 0) {
         ctx.save(); ctx.font = "bold 13px Trebuchet MS, sans-serif"; ctx.textAlign = "center"; ctx.lineWidth = 3;
         ctx.strokeStyle = "rgba(8,10,24,0.9)"; ctx.fillStyle = "#9fb4d8";
-        ctx.strokeText("Fences go up by day", run.x, run.y - 92); ctx.fillText("Fences go up by day", run.x, run.y - 92); ctx.restore();
+        ctx.strokeText("Walls go up by day", run.x, run.y - 92); ctx.fillText("Walls go up by day", run.x, run.y - 92); ctx.restore();
       }
       return;
     }
     f = run.nest.fences[i];
-    okW = myWood() >= F.wood; okC = (run.bits || 0) >= F.coins;
+    var wc = F.wood + (F.perWall || 0) * run.nest.fences.filter(function (q) { return q[2] > 0; }).length;   /* Dec 4: dearer for every wall standing */
+    okW = myWood() >= wc; okC = !F.coins || (run.bits || 0) >= F.coins;
     /* 17z33: it costs Drops (the counter on your screen); it used to say "coins", which looked like something else */
-    label = (kh("interact") ? "Hold " + kh("interact").slice(1) + " · " : "") + (f[4] ? "Rebuild" : "Build") + " fence · " + F.wood + " wood + " + F.coins + " Drops";
+    label = (kh("interact") ? "Hold " + kh("interact").slice(1) + " · " : "") + (f[4] ? "Rebuild" : "Build") + " goo wall · " + wc + " goo" + (F.coins ? " + " + F.coins + " Drops" : "");
     ctx.save();
     ctx.font = "bold 13px Trebuchet MS, sans-serif"; ctx.textAlign = "center"; ctx.lineWidth = 3;
     ctx.strokeStyle = "rgba(8,10,24,0.9)"; ctx.fillStyle = okW && okC ? "#ffe070" : "#ff9a8a";
-    if (!(okW && okC)) label += !okW ? " · need " + (F.wood - myWood()) + " more wood (beaten slimes drop it)" : " · need " + (F.coins - (run.bits || 0)) + " more Drops";
+    if (!(okW && okC)) label += !okW ? " · need " + (wc - myWood()) + " more goo (knock out dwarves to speed it up)" : " · need " + (F.coins - (run.bits || 0)) + " more Drops";
     ctx.strokeText(label, run.x, run.y - 92); ctx.fillText(label, run.x, run.y - 92);   /* over your head: you stand on the spot */
     ctx.restore();
     if (fenceHold) drawHoldRing(run.x, run.y - 114);     /* over your head, so the keeper doesn't hide it */
@@ -4360,6 +4402,14 @@
     var hpRatio = e.maxHp > 0 ? e.hp / e.maxHp : 1;
     return { ok: true, hpRatio: hpRatio };
   }
+  /* Dec 3: chest items (data.js LOOT, js/net/loot-sim.js) */
+  function lootDef(id) { var L = (D.LOOT && D.LOOT.list) || [], i; for (i = 0; i < L.length; i++) if (L[i].id === id) return L[i]; return null; }
+  function lootLine() {
+    if (!run || !run.loot) return "";
+    var out = [], id, d;
+    for (id in run.loot) { d = lootDef(id); if (d && run.loot[id] > 0) out.push(d.name + (run.loot[id] > 1 ? " x" + run.loot[id] : "")); }
+    return out.length ? "Items: " + out.join(" · ") : "";
+  }
   /* E beside a gloom pylon or a data cache (data.js TERRAIN) */
   function usableProp() {
     if (!run || run.ended || run.downed || !D.world || !D.world.usableNear || !D.TERRAIN) return null;
@@ -4369,7 +4419,6 @@
    * (a pylon chest, a slime to catch and a data cache can all be in reach at once) */
   function interactWhat() {
     if (!run || state !== "playing") return null;
-    if (D.farmGates && D.farmGates.inReach(run, nestList) && !isEggForm(run.form)) return "gate";
     if (merchantInRange()) return "shop";
     if (nestRepairInRange() || fenceSpotInRange() >= 0) return "siege";
     if (usableProp()) return "prop";
@@ -4383,6 +4432,18 @@
     res = missionAuth.act({ type: "prop.use", id: missionLocalId, tx: u.tx, ty: u.ty });
     if (res && !res.ok && res.reason) addFloat(run.x, run.y - 40, res.reason, "#ffd36a");
     return !!(res && res.ok);
+  }
+
+  /* how high off the ground a leaping slime is right now (0 when it is not leaping) */
+  var leaps = {};
+  var budBarUp = 0;
+  var myHop = { on: false, t0: 0, t: 0 };
+  function leapLift(id) {
+    var L = leaps[String(id)], k;
+    if (!L || !run) return 0;
+    k = (run.time - L.t0) / L.dur;
+    if (k < 0 || k >= 1) { delete leaps[String(id)]; return 0; }
+    return Math.sin(Math.PI * k) * L.h;
   }
 
   /* ---------- the horde (Dec 1, Isaac; rules in data.js HORDE, js/net/horde-sim.js) ---------- */
@@ -4456,7 +4517,7 @@
     ctx.save();
     ctx.font = "bold 12px Trebuchet MS, sans-serif"; ctx.textAlign = "center";
     lab = mine ? (near ? (D.input && D.input.prompt ? D.input.prompt("interact", "Recruit") : "E: Recruit") + " " + kindName(c[1]) + " (" + (c[6] || 1) + " slot" + ((c[6] || 1) > 1 ? "s" : "") + ")" : "Walk up to recruit " + kindName(c[1])) + "  \u00b7  " + Math.ceil(left) + " s"
-      : (((online() && online().playerName && online().playerName(c[4])) || "Another keeper") + "'s to recruit");
+      : (((online() && online().playerName && online().playerName(c[4])) || "Another player") + "'s to recruit");
     w = ctx.measureText(lab).width + 14;
     ctx.fillStyle = "rgba(8,10,24,0.85)"; ctx.fillRect(Math.round(x - w / 2), Math.round(y - 56), Math.round(w), 18);
     ctx.fillStyle = mine ? (near ? "#ffd23a" : "#ffe9a8") : "#aab4ca"; ctx.fillText(lab, x, Math.round(y - 43));
@@ -4701,24 +4762,17 @@
 
   function updateCare(dt) {
     var c = D.CARE;
-    /* Battle is the main hunger drain. Ranch uses its own trickle. Brawl does not call this. */
-    if (state === "playing" && !isEggForm(run.form)) {
-      run.fullness = Math.max(0, run.fullness - c.fullnessDecayPerSec * dt);
-    }
     if (run.streakTimer > 0) {
       run.streakTimer -= dt;
       if (run.streakTimer <= 0) run.killStreak = 0;
     }
     run.desperation = run.hp > 0 && run.hp / run.maxHp < c.desperationHpRatio;
     if (run.desperation) {
-      run.happiness = Math.max(0, run.happiness - c.desperationHappinessDrain * dt);
       run.desperationTime = (run.desperationTime || 0) + dt;
     }
-    /* Care mistakes from hunger are applied on ranch exit, not mid-combat. */
-    if (run.happiness > run.peakHappiness) run.peakHappiness = run.happiness;
     if (run.evoLock > 0) run.evoLock = Math.max(0, run.evoLock - dt);
     if (D.rarity && D.rarity.tick) {
-      D.rarity.tick(run, dt, { dist: Math.sqrt(dist2(run.x, run.y, run.mx, run.my)), silentHunger: state === "playing" });
+      D.rarity.tick(run, dt, { dist: Math.sqrt(dist2(run.x, run.y, run.mx, run.my)) });
     }
   }
 
@@ -4808,7 +4862,7 @@
 
   function maybeStartBrawl() {
     if (D.BRAWL_OFF) return false;                 /* data.js: PvP is real time on the map, no brawl screen */
-    if (!run || state === "evolution" || state === "brawl" || state === "farm") return false;
+    if (!run || state === "evolution" || state === "brawl") return false;
     if (missionAuth) {
       if (missionAuth.sim && missionAuth.sim.phase === "brawl") return startBrawl({ fromAuth: true });
       if (!run.pendingBrawl) return false;
@@ -4818,75 +4872,21 @@
     return startBrawl();
   }
 
-  function startFarm(opts) {
-    opts = opts || {};
-    if (!run || !D.farm) return false;
-    if (state === "brawl" || state === "evolution" || state === "levelup" || state === "shop") {
-      if (opts.scheduled && !missionAuth) run.pendingFarm = true;
-      return false;
-    }
-    if (D.farm.isActive && D.farm.isActive()) {
-      if (state !== "farm" && state !== "shop") {
-        setState("farm");
-        if (D.farm.render) D.farm.render();
-      }
-      return true;
-    }
-    if (opts.scheduled && !missionAuth) run.pendingFarm = false;
-    D.farm.begin(opts);
-    return true;
-  }
 
-  function maybeStartFarm() {
-    if (!run || !D.farm) return false;
-    if (state === "evolution" || state === "brawl" || state === "levelup" || state === "farm" || state === "shop") return false;
-    /* knocked home by another keeper while a window was open (the skill tree, an evolution...): the
-     * simulation already has us at the ranch, so open it as soon as we are back in play (17z33) */
-    if (missionAuth && missionAuth.sim && !followsHost()) {
-      var lpF = missionAuth.sim.player && missionAuth.sim.player(missionLocalId);
-      if (lpF && lpF.atFarm && !(D.farm.isActive && D.farm.isActive())) return startFarm({ onDemand: true });
-    }
-    if (missionAuth) {
-      if (missionAuth.sim && missionAuth.sim.phase === "farm") return startFarm({ scheduled: true, fromAuth: true });
-      if (!run.pendingFarm) return false;
-      return startFarm({ scheduled: true, fromAuth: true });
-    }
-    if (!(run.pendingFarm || D.farm.shouldVisit(run))) return false;
-    return startFarm({ scheduled: true });
-  }
 
   function resumeAfterIntermission() {
     if (state !== "playing") return;
-    if (maybeStartBrawl()) return;
-    maybeStartFarm();
+    maybeStartBrawl();
   }
 
-  function applyPendingBoost() {
-    if (!run || !run.pendingAtkBoost) return;
-    run.atkBoost = (run.atkBoost || 0) + run.pendingAtkBoost;
-    run.pendingAtkBoost = 0;
-    addFloat(run.mx, run.my - 36, "Power up!", "#ff8030");
-  }
 
-  function tickFarmSchedule() {
-    if (!run || !D.farm) return false;
-    if (missionAuth) return maybeStartFarm();
-    D.farm.warn(run);
-    if (D.farm.shouldVisit(run)) {
-      run.pendingFarm = true;
-      return maybeStartFarm();
-    }
-    return false;
-  }
 
   function followAuthLifecycle() {
     if (!missionAuth || !run) return;
     var phase = missionAuth.sim && missionAuth.sim.phase;
-    if (phase === "farm") maybeStartFarm();
-    else if (phase === "brawl") maybeStartBrawl();
+    if (phase === "brawl") maybeStartBrawl();
     else if (state === "playing") {
       maybeStartBrawl();
-      maybeStartFarm();
     }
   }
 
@@ -4990,7 +4990,6 @@
 
   function noteFaint() {
     run.faint = D.FAINT.duration;
-    run.happiness = clamp(run.happiness - D.FAINT.joyLoss, 0, D.CARE.happinessMax);
     run.desperation = false;
     run.faints = (run.faints || 0) + 1;
     run.careMistakes = (run.careMistakes || 0) + 1;
@@ -5011,12 +5010,8 @@
     if (!run) return {};
     var stats = {
       level: run.level,
-      meals: run.foodEaten,
-      joy: run.happiness,
-      happiness: run.happiness,
       hpRatio: run.maxHp ? run.hp / run.maxHp : 1,
       careMistakes: run.careMistakes || 0,
-      foodCounts: run.foodCounts || {},
       killsAttribute: run.killsAttribute || {},
       killsSpecies: run.killsSpecies || {},
       bossesBeaten: run.bossesBeaten || 0,
@@ -5039,7 +5034,6 @@
 
   function statsForTree(stats) {
     stats = Object.assign({}, stats || evoStats());
-    if (D.uniqueMostFood) stats.mostFood = D.uniqueMostFood(stats.foodCounts) || "__none__";
     return stats;
   }
 
@@ -5134,7 +5128,6 @@
   function evoStatus(rule) {
     var cond = rule.conditions || rule;
     var stats = statsForTree();
-    var joy = stats.joy;
     var parts = [];
     function addMin(label, have, need, fmtHave, fmtNeed) {
       if (need == null) return;
@@ -5146,10 +5139,6 @@
     }
     addMin("Lv", stats.level, cond.minLevel);
     addMax("Lv", stats.level, cond.maxLevel);
-    addMin("Food", stats.meals, cond.minFood);
-    addMax("Food", stats.meals, cond.maxFood);
-    addMin("Joy", joy, cond.minHappiness, String(Math.round(joy)));
-    addMax("Joy", joy, cond.maxHappiness, String(Math.round(joy)));
     if (cond.minHpRatio != null) {
       var hp = Math.round((stats.hpRatio || 0) * 100);
       parts.push({ label: "HP", ok: (stats.hpRatio || 0) >= cond.minHpRatio, val: hp + "%/" + Math.round(cond.minHpRatio * 100) + "%" });
@@ -5174,15 +5163,12 @@
         addMin((D.SPECIES[sp] ? D.SPECIES[sp].name : sp) + " KOs", (stats.killsSpecies && stats.killsSpecies[sp]) || 0, cond.minKillsSpecies[sp]);
       }
     }
-    if (cond.requiresPartner) parts.push({ label: "Partner", ok: false, val: cond.requiresPartner });
+    if (cond.requiresPartner) parts.push({ label: "Slime", ok: false, val: cond.requiresPartner });
     if (cond.item) parts.push({ label: "Item", ok: (stats.items || []).indexOf(cond.item) !== -1, val: cond.item });
     var ready = D.EVO_TREE && D.EVO_TREE.conditionsMet
       ? D.EVO_TREE.conditionsMet(cond, stats)
       : false;
     /* Fallback for old-shaped rules if the tree is missing. */
-    if (!D.EVO_TREE && rule.kind === "neglect") {
-      ready = run.level >= (rule.minLevel || 0) && run.foodEaten <= (rule.maxFood || 0) && run.happiness <= (rule.maxHappiness || 0);
-    }
     return { ready: ready, parts: parts };
   }
 
@@ -5335,23 +5321,9 @@
     var duelRun = run.mode === "duel";
     var rankPay = D.profile && !duelRun ? D.profile.runEnded(run) : null;
     var memNote = duelRun ? null : leaveMemory();
-    var dataGot = D.hatchery && !duelRun ? D.hatchery.bank(run.dataBy || {}, run.time) : null;
-    /* 17z33: treats from the biomes, and maybe a visitor at the Hatchery (hatch-life.js) */
-    var lifeGot = D.hatchLife && !duelRun ? D.hatchLife.runEnd(run) : null;
     /* 17z33: the Hatchery slimes stationed at home comes back with how it did (home-sim.js, home-ui.js) */
     var guardNote = null;
     try { var hrep = run.guardian && D.homeUi ? D.homeUi.myReport(run, missionLocalId) : null; if (hrep) guardNote = D.homeUi.guardianHome(hrep); } catch (eG) {}
-    /* the slime on the Hatchery stand, if it wasn't in this run, went exploring (hatchery.js) */
-    var expGot = D.hatchery && D.hatchery.expeditionEnd ? D.hatchery.expeditionEnd({ seconds: run.time, used: !!run.hatchery || !!run.guardian, duel: duelRun }) : null;
-    /* a Hatchery slime's run: did it earn its bloodline a trait? (hatchery.js) */
-    var bloodGot = null;
-    if (run.hatchery && D.hatchery && D.hatchery.runEnded) {
-      var brec = runRecord(), bms = D.modesUi && D.modesUi.state ? D.modesUi.state(run) : null;
-      var fellNow = run.overReason === "partner" || run.overReason === "party" || run.overReason === "nest",   /* Isaac: losing the nest in Night Siege counts as a fall */ fell = run.hatchFell || (fellNow ? { stage: run.hatchStage || (D.SPECIES[run.form] ? D.SPECIES[run.form].stage : null), emperor: !!run.hatchEmperor } : null);
-      bloodGot = D.hatchery.runEnded({ emperor: fell ? fell.emperor : (!!brec.emperorAt || !!run.hatchEmperor || (D.SPECIES[run.form] && /Emperor/.test(D.SPECIES[run.form].stage))), peak: D.SPECIES[run.form] ? D.SPECIES[run.form].stage : null, peakForm: run.form,
-        died: !!fell, diedStage: fell ? fell.stage : null,
-        seconds: run.time, nights: Math.max(brec.nights || 0, (bms && bms.siege && bms.siege.survived) || 0), story: !!(bms && bms.story && bms.story.done), mode: run.mode });
-    }
     if (!run.gear && D.items) run.gear = D.items.loadout();       /* a guest's run: what it had on */
     var itemEnd = D.items ? D.items.endRun(run) : null;
     writeSave();
@@ -5360,17 +5332,8 @@
       ["Form", D.SPECIES[run.form].name + " · " + D.rank(D.SPECIES[run.form].stage)],
       ["Level", String(run.level)],
       ["KOs", String(run.kills)],
-      ["Meals eaten", String(run.foodEaten)],
-      ["Peak joy", String(Math.round(run.peakHappiness))],
       ["Weapons", String(run.weapons.length)]
     ];
-    if (run.rival) {
-      save.hub = save.hub || {};
-      save.hub.rivalWins = (save.hub.rivalWins || 0) + (run.rival.wins || 0);
-      save.hub.rivalLosses = (save.hub.rivalLosses || 0) + (run.rival.losses || 0);
-      save.hub.lastRival = { name: run.rival.name, form: run.rival.form, level: run.rival.level, wins: run.rival.wins || 0, beat: !!run.rivalBeatYou, time: Math.floor(run.time) };
-      writeSave();
-    }
     /* the boards (js/boards.js, boards-server.js): the run's record and score */
     var rec = runRecord(), md = modeDef(rec.mode);
     lines.unshift(["Mode", (md && md.name) || "Open World"]);
@@ -5389,17 +5352,15 @@
     rec.nights = Math.max(rec.nights || 0, (bms2 && bms2.siege && bms2.siege.survived) || 0);
     rec.storyDone = rec.story === "done" || !!(bms2 && bms2.story && bms2.story.done);
     rec.vsWin = !!(vsDone && bms2.vs.winner != null && (String(bms2.vs.winner) === String(run.myId) || (run.myId == null && bms2.vs.winner === "local")));
-    var hgen = run.hatchery && run.hatchery.blood ? run.hatchery.blood.gen : (run.mode === "duel" && D.hatchery && D.hatchery.duelSpec && D.hatchery.duelSpec() ? D.hatchery.duelSpec().blood.gen : 0);
+    var hgen = 0;
     rec.tag = { form: run.form, gen: hgen || 0 };
     var boardOk = md && ((md.group === "survival" && rec.time >= 60) || (run.mode === "story" && rec.storyDone) || (run.mode === "siege" && rec.nights >= 1) || (run.mode === "versus" && rec.vsWin) || (run.mode === "duel" && vsDone));   /* a duel: win or loss, for your record */
     if (D.boards && D.boards.signedIn() && boardOk) {
       if (gb) { gb.hidden = false; gb.textContent = "Sending the run to the League…"; }
       D.boards.submit(rec).then(function (j) { if (gb) { gb.textContent = j && j.ok ? D.boards.placedText(j) : "The League could not take this run" + (j && j.reason ? ": " + j.reason : "") + "."; } });
     }
-    if (run.rival) lines.push(["Rival", run.rival.name + "'s " + spName(run.rival.form) + " (job level " + run.rival.level + "): you " + run.rival.wins + ", " + run.rival.name + " " + run.rival.losses]);
     el.goTitle.textContent = (run.hp <= 0 || run.downed) ? "RUN OVER" : "RUN ENDED";
-    el.goSub.textContent = run.rivalBeatYou ? D.SPECIES[run.form].name + " was beaten by " + run.rivalBeatYou.name + "'s " + spName(run.rivalBeatYou.form) + " after " + formatTime(run.time) + "."
-      : D.SPECIES[run.form].name + " lasted " + formatTime(run.time) + " in the Mire.";
+    el.goSub.textContent = D.SPECIES[run.form].name + " lasted " + formatTime(run.time) + " in the Mire.";
     if (D.modesUi && D.modesUi.gameoverTitle) D.modesUi.gameoverTitle(el, run);
     el.goSummary.innerHTML = lines.map(function (r) {
       return "<div><span class='k'></span><span class='v'></span></div>";
@@ -5430,21 +5391,11 @@
     if (gl) {
       if (itemEnd) for (li = 0; li < itemEnd.loot.length; li++) lh += "<span class='is-" + itemEnd.loot[li].rarity + "'>" + rankEsc(itemEnd.loot[li].name) + (itemEnd.loot[li].dupe ? " (+" + itemEnd.loot[li].dupe + " Goo Coins)" : "") + "</span>";
       gl.hidden = !(lh || (itemEnd && (itemEnd.spent || itemEnd.kept)));
-      gl.innerHTML = (lh ? "<b>Found this run</b>" + lh : "") + (itemEnd && itemEnd.spent ? "<small>Used up: " + rankEsc(itemEnd.spent) + ".</small>" : "") + (itemEnd && itemEnd.kept ? "<small>The scroll did not fit this partner's line, so you keep it.</small>" : "");
+      gl.innerHTML = (lh ? "<b>Found this run</b>" + lh : "") + (itemEnd && itemEnd.spent ? "<small>Used up: " + rankEsc(itemEnd.spent) + ".</small>" : "") + (itemEnd && itemEnd.kept ? "<small>The scroll did not fit this slime's line, so you keep it.</small>" : "");
     }
-    var gd = document.getElementById("go-data"), gk, gl = [];
-    if (gd) {
-      for (gk in (dataGot || {})) gl.push("+" + dataGot[gk] + " " + D.hatchery.typeName(gk));
-      var expLine = expGot ? "Expedition: " + spName(expGot.form) + " was out " + expGot.mins + " min and came back with " + D.hatchery.expText(expGot) + "." + (expGot.egg ? " Your next egg will be Rare or better." : "") : "";
-      var tl = [], tk; for (tk in ((lifeGot && lifeGot.treats) || {})) tl.push(lifeGot.treats[tk] + " " + D.hatchLife.treatName(tk) + (lifeGot.treats[tk] > 1 ? "s" : ""));
-      var lifeLine = (tl.length ? "Treats: " + tl.join(", ") + "." : "") + (lifeGot && lifeGot.visitor ? (tl.length ? "  " : "") + "A visitor is waiting at the Hatchery." : "") + (guardNote ? "  " + guardNote : "");
-      gd.hidden = !gl.length && !expLine && !lifeLine;
-      gd.textContent = (gl.length ? "Goo for the Hatchery: " + gl.join(", ") + "." : "") + (expLine ? (gl.length ? "  " : "") + expLine : "") + (lifeLine ? "  " + lifeLine : "");
-    }
+    var gd = document.getElementById("go-data");
+    if (gd) { gd.hidden = !guardNote; gd.textContent = guardNote || ""; }
     var gm = document.getElementById("go-memory"), bl = "";
-    if (bloodGot && bloodGot.fate === "erased") bl = "Bloodline: Gen " + bloodGot.gen + " " + bloodGot.why + ". The line is erased" + (bloodGot.lost.length ? ", and its traits with it" : "") + ": its slot starts a new line.";
-    else if (bloodGot && bloodGot.fate === "lost") bl = "Bloodline: Gen " + bloodGot.gen + " " + bloodGot.why + ". The line goes on, but lost " + (bloodGot.lost.length ? bloodGot.lost.map(function (t) { return D.BLOODLINE.names[t] || t; }).join(", ") : "nothing (it had no traits)") + ".";
-    else if (bloodGot) bl = bloodGot.earned.length ? "Bloodline: Gen " + bloodGot.gen + " " + bloodGot.why + " and passed on " + bloodGot.earned.map(function (t) { return D.BLOODLINE.names[t] || t; }).join(" and ") + ". Every egg after it carries that." : (bloodGot.why ? "Bloodline: Gen " + bloodGot.gen + " " + bloodGot.why + ", but the line is full." : "Bloodline: Gen " + bloodGot.gen + " passed on nothing this time (reach King, last " + Math.round(D.BLOODLINE.seconds / 60) + " minutes, hold " + D.BLOODLINE.nights + " nights or finish the story).");
     if (gm) { gm.hidden = !(memNote || bl); gm.textContent = [memNote, bl].filter(Boolean).join("  "); }
     setState("gameover");
   }
@@ -5492,28 +5443,6 @@
     if (id === "clear") return;
     rec = D.WEATHER && D.WEATHER.catalog && D.WEATHER.catalog[id];
     D.itemToast("Weather Eye: " + ((rec && (rec.label || rec.name)) || id) + " in about " + Math.max(5, Math.round((w.duration - w.t) / 5) * 5) + " seconds.", "common");
-  }
-
-  /* ---------- rival trophies (data.js TROPHY) ---------- */
-  function bankTrophy(e) {
-    var T = D.TROPHY || { max: 40 }, list, rec, i, worst;
-    if (!run || !e || !e.name) return;
-    save.trophies = list = save.trophies || [];
-    rec = run._trophy;
-    if (rec && list.indexOf(rec) >= 0) { rec.form = e.form; rec.level = Math.max(rec.level || 0, e.level || 0); rec.times = (rec.times || 1) + 1; rec.time = Math.floor(run.time); }
-    else {
-      rec = run._trophy = { name: e.name, form: e.form, level: e.level || 1, times: 1, time: Math.floor(run.time), at: Date.now(), mine: run.form };
-      list.push(rec);
-      while (list.length > T.max) {          /* full shelf: the weakest, oldest one makes room */
-        worst = 0;
-        for (i = 1; i < list.length; i++) if (list[i] !== rec && (list[worst] === rec || list[i].level < list[worst].level || (list[i].level === list[worst].level && list[i].at < list[worst].at))) worst = i;
-        list.splice(worst, 1);
-      }
-    }
-    writeSave();
-  }
-  function trophyList() {
-    return (save.trophies || []).slice().sort(function (a, b) { return (b.level - a.level) || (b.at - a.at); });
   }
 
   var rankAnim = 0;
@@ -5713,7 +5642,6 @@
     } else {
       checkEvolution();
     }
-    if (state === "playing") tickFarmSchedule();
   }
 
   function doHatch() {
@@ -5745,7 +5673,7 @@
     if (run && run.focusMarkT > 0) run.focusMarkT = Math.max(0, run.focusMarkT - dt * 2);
     shake = Math.max(0, shake - dt * 18);
     frameStep = dt; stepTick = (stepTick + 1) % 30000;
-    if (state === "playing") { riverHint(dt); tickFarmGo(dt); } else if (farmGo) farmGo = null;
+    if (state === "playing") riverHint(dt);
     if (D.attackFx) D.attackFx.update(dt);
     if (evoFlash > 0) evoFlash = Math.max(0, evoFlash - dt * 1.6);
     for (i = particles.length - 1; i >= 0; i--) {
@@ -5811,7 +5739,7 @@
       levelWinQueue.t -= dt;
       if (levelWinQueue.t <= 0) {
         f = levelWinQueue; levelWinQueue = null;
-        if (run && !run.ended && (state === "playing" || state === "farm")) levelWindow(f.pause, f.hold, f.lock);
+        if (run && !run.ended && (state === "playing")) levelWindow(f.pause, f.hold, f.lock);
         else if (missionAuth && run && !run.ended) { missionAuth.act({ type: "breather.end", id: missionLocalId }); showNoticeToast("Job level " + f.level + "!  +1 skill point. Press K to spend it."); }
       }
     }
@@ -5894,6 +5822,105 @@
       ctx.save();
       ctx.globalAlpha = 0.75 + Math.sin(titleTime * 5) * 0.25;
       goldArrow(Math.round(run.x), Math.round(run.y - 70 + Math.sin(titleTime * 4) * 3), 2);
+      ctx.restore();
+    }
+  }
+
+  /* ---- wild slimes' moves (Dec 2; js/net/wild-moves-sim.js decides; this is how they look) ----
+   * shots fly in a straight line from where they were fired, so the screen moves them itself; warnings are a
+   * mark on the ground that fills up until it lands (a ring round a slime follows it). */
+  var foeShotsFx = [], foeWarns = [];
+  function foeMoveFx(e) {
+    var i, L;
+    if (e.k === "fshot") { foeShotsFx.push({ n: e.n, x: e.x, y: e.y, vx: e.vx, vy: e.vy, t: e.t || 1, r: e.r || 7, col: e.col || "#e8e0d0", tr: 0, look: e.look || null }); return; }
+    if (e.k === "fwarn") { foeWarns.push({ n: e.n, x: e.x, y: e.y, r: e.r || 50, t: e.t || 0.8, max: e.t || 0.8, col: e.col || "#e8e0d0", ring: !!e.ring, eid: e.eid }); return; }
+    L = e.k === "fhit" ? foeShotsFx : foeWarns;
+    for (i = L.length - 1; i >= 0; i--) if (L[i].n === e.n) {
+      burst(e.x, e.y, L[i].col, e.k === "fland" ? 12 : 7, e.k === "fland" ? 150 : 110);
+      if (e.k === "fland") addParticle(e.x, e.y, 0, 0, L[i].col, 0.3, Math.max(8, (e.r || 40) * 0.35), "ring", true, 0);
+      L.splice(i, 1);
+    }
+  }
+  /* Dec 2: a lightning arc jumping slime to slime, and a mark spreading to the slimes round one */
+  var arcsFx = [], SPREAD_COL = { freeze: "#bfe8ff", burn: "#ff7a2a", poison: "#9ae03a", root: "#6fc24a", wet: "#5ab8ff", curse: "#a060d0", daze: "#ffe27a", chill: "#dff4ff" };
+  function statusFx(e) {
+    var i, n = (e.pts || []).length / 2, col;
+    if (e.k === "arc") {
+      arcsFx.push({ pts: e.pts.slice(), t: 0.32, max: 0.32, seed: Math.random() * 100 });
+      for (i = 1; i < n; i++) burst(e.pts[i * 2], e.pts[i * 2 + 1], "#fff6a0", 5, 120);
+      if (D.audio && dist2(e.pts[0], e.pts[1], run.x, run.y) < 700 * 700) sfx("ui");
+      return;
+    }
+    col = SPREAD_COL[e.s] || "#ffffff";
+    addParticle(e.x, e.y, 0, 0, col, 0.4, Math.max(14, (e.r || 80) * 0.5), "ring", true, 0);
+    for (i = 0; i < n; i++) {
+      arcsFx.push({ pts: [e.x, e.y, e.pts[i * 2], e.pts[i * 2 + 1]], t: 0.28, max: 0.28, seed: Math.random() * 100, col: col, soft: true });
+      burst(e.pts[i * 2], e.pts[i * 2 + 1], col, 8, 130);
+    }
+  }
+  function drawArcs() {
+    var i, j, a, k, x0, y0, x1, y1, seg, s, nx, ny, l;
+    for (i = 0; i < arcsFx.length; i++) {
+      a = arcsFx[i]; k = clamp(a.t / a.max, 0, 1);
+      ctx.save(); ctx.lineCap = "round"; ctx.lineJoin = "round";
+      for (j = 0; j + 3 < a.pts.length; j += 2) {
+        x0 = a.pts[j]; y0 = a.pts[j + 1]; x1 = a.pts[j + 2]; y1 = a.pts[j + 3];
+        l = Math.sqrt((x1 - x0) * (x1 - x0) + (y1 - y0) * (y1 - y0)) || 1; nx = -(y1 - y0) / l; ny = (x1 - x0) / l;
+        seg = a.soft ? 1 : Math.max(3, Math.round(l / 14));
+        for (var pass = 0; pass < 3; pass++) {            /* a dark edge, the colour, a white-hot core: it reads on grass, snow and sand */
+          ctx.globalAlpha = [0.55, 0.95, 1][pass] * k; ctx.strokeStyle = pass === 0 ? "rgba(30,10,50,0.9)" : (pass === 1 ? (a.soft ? a.col : "#ffe14a") : "#ffffff");
+          ctx.lineWidth = a.soft ? [5, 3, 1][pass] : [8, 4.5, 1.6][pass];
+          ctx.beginPath(); ctx.moveTo(x0, y0);
+          for (s = 1; s < seg; s++) { var jit = Math.sin(a.seed + s * 12.9 + Math.floor(titleTime * 30) * 3.1) * 9; ctx.lineTo(x0 + (x1 - x0) * s / seg + nx * jit, y0 + (y1 - y0) * s / seg + ny * jit); }
+          ctx.lineTo(x1, y1); ctx.stroke();
+        }
+      }
+      ctx.restore();
+    }
+  }
+  function tickFoeMoves(dt) {
+    for (var ai = arcsFx.length - 1; ai >= 0; ai--) { arcsFx[ai].t -= dt; if (arcsFx[ai].t <= 0) arcsFx.splice(ai, 1); }
+    var i, s, w, k, en;
+    for (i = foeShotsFx.length - 1; i >= 0; i--) {
+      s = foeShotsFx[i]; s.t -= dt; s.x += s.vx * dt; s.y += s.vy * dt;
+      if (s.t <= 0) { foeShotsFx.splice(i, 1); continue; }
+      s.tr -= dt;
+      if (s.tr <= 0 && !reducedFx) { s.tr = 0.03; addParticle(s.x + rand(-2, 2), s.y + rand(-2, 2), -s.vx * 0.08, -s.vy * 0.08, s.col, 0.22, 2, "pixel", true, 0); }
+    }
+    for (i = foeWarns.length - 1; i >= 0; i--) {
+      w = foeWarns[i]; w.t -= dt;
+      if (w.ring && w.eid != null) { for (k = 0; k < enemies.length; k++) { en = enemies[k]; if (en && en._id === w.eid && !en.dead) { w.x = en.x; w.y = en.y; break; } } }
+      if (w.t <= -0.25) foeWarns.splice(i, 1);           /* in case its landing was missed */
+    }
+  }
+  function drawFoeWarns() {
+    var i, w, k, ry;
+    for (i = 0; i < foeWarns.length; i++) {
+      w = foeWarns[i]; k = 1 - clamp(w.t / w.max, 0, 1); ry = w.r * 0.62;
+      ctx.save();
+      ctx.globalAlpha = 0.22 + 0.1 * Math.sin(titleTime * 18); ctx.fillStyle = w.col;
+      ctx.beginPath(); ctx.ellipse(w.x, w.y, w.r, ry, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 0.38 + k * 0.3;                    /* the part that fills in, edge to middle as it nears */
+      ctx.beginPath(); ctx.ellipse(w.x, w.y, w.r * k, ry * k, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 0.9; ctx.strokeStyle = "rgba(20,14,24,0.7)"; ctx.lineWidth = 4;
+      ctx.beginPath(); ctx.ellipse(w.x, w.y, w.r, ry, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.strokeStyle = w.col; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.ellipse(w.x, w.y, w.r, ry, 0, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
+  }
+  function drawFoeShots() {
+    var i, s;
+    for (i = 0; i < foeShotsFx.length; i++) {
+      s = foeShotsFx[i];
+      if (s.look && D.dwarves && D.dwarves.drawShot) { D.dwarves.drawShot(ctx, s, run.time || 0); continue; }   /* a dwarf's bolt or axe */
+      ctx.save();
+      ctx.globalAlpha = 0.35; ctx.fillStyle = s.col;
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r + 4, 0, Math.PI * 2); ctx.fill();
+      ctx.globalAlpha = 1; ctx.fillStyle = s.col; ctx.strokeStyle = "rgba(20,14,24,0.85)"; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = "#ffffff"; ctx.globalAlpha = 0.85;
+      ctx.beginPath(); ctx.arc(s.x - s.r * 0.3, s.y - s.r * 0.3, Math.max(1.5, s.r * 0.35), 0, Math.PI * 2); ctx.fill();
       ctx.restore();
     }
   }
@@ -6152,6 +6179,43 @@
     prints.push({ x: x - Math.sin(a) * side * 3.2 * size, y: y + Math.cos(a) * side * 2.2 * size, a: a, t: run.time, s: size });
     if (prints.length > PRINT.max) prints.splice(0, prints.length - PRINT.max);
   }
+  /* Dec 4 (Isaac: a more reactive slime world): every slime leaves its element's goo behind it, and the grass
+   * goes flat under anything walking over it (ground-fx.js) */
+  var gfxLast = 0;
+  function groundFxFeed() {
+    if (!D.groundFx || !run) return;
+    var t = run.time || 0, dt = Math.min(0.1, Math.max(0, t - gfxLast)), W = D.world, i, e;
+    gfxLast = t;
+    D.groundFx.update(dt, t);
+    if (state !== "playing" && state !== "paused") return;
+    function wet(x, y) { return !!(W && ((W.inPuddle && W.inPuddle(x, y + 2)) || (W.openWaterAt && W.openWaterAt(x, y + 2)))); }
+    if (run.form && !isEggForm(run.form) && !(run.faint > 0)) D.groundFx.slime("me", run.mx, run.my, run.burstForm || run.form, !!run.budMoving, wet(run.mx, run.my));
+    if (run.x != null) D.groundFx.press(run.x, run.y);
+    (run.others || []).forEach(function (o) {
+      if (!o || o.form == null || isEggForm(o.form) || o.faint > 0) return;
+      D.groundFx.slime("p" + o.id, o.mx, o.my, o.burstForm || o.form, !!o.budMoving, wet(o.mx, o.my));
+    });
+    var span = camSpan();
+    for (i = 0; i < enemies.length; i++) {
+      e = enemies[i];
+      if (Math.abs(e.x - camX) < span.w / 2 + 40 && Math.abs(e.y - camY) < span.h / 2 + 40) D.groundFx.press(e.x, e.y);
+    }
+  }
+  /* Dec 4 (Isaac: the weather powers up its element): tell the player when the sky is on their slime's side,
+   * and show it on the Warp chip while it lasts */
+  var skyShown = null;
+  function skyBoostTick() {
+    if (!run || !D.weather || !D.weather.elementBoost || !run.form) return;
+    var SN = D.seasons, sid = SN && SN.info ? SN.info(run.time || 0).id : null, form = run.burstForm || run.form;
+    var el = D.ultElementOf ? D.ultElementOf(form) : null, b = D.weather.elementBoost(el, run.weather && run.weather.id, sid);
+    var key = b.mul > 1 ? el + "|" + b.why : "";
+    if (key !== skyShown) {
+      if (key) showNoticeToast("The sky is on your side: " + b.why + " powers up " + el + " slimes. Your moves hit " + Math.round((b.mul - 1) * 100) + "% harder.", "is-season");
+      skyShown = key;
+    }
+    var chip = $("burst-chip");
+    if (chip) { chip.classList.toggle("is-sky", b.mul > 1); chip.title = b.mul > 1 ? "Powered up by " + b.why + ": +" + Math.round((b.mul - 1) * 100) + "% damage" : "Warp burst, or an Emperor's ultimate (R)"; }
+  }
   function drawPrints() {
     if (!D.world || !D.world.snowAt || !run) return;
     var i, o, en, def, k;
@@ -6186,12 +6250,13 @@
     livingFx.warnT -= dt;
     if (livingFx.warnT > 0) return;
     livingFx.warnT = 0.4;
-    var i, a;
+    var i, a, wEl = run.form && !/^egg/.test(run.form) && D.fanElementOf ? D.fanElementOf(run.form) : "";
+    if (wEl === "water" || wEl === "ice" || wEl === "wind") return;   /* Dec 2: these three get over it by themselves */
     for (i = 0; i < 8; i++) {
       a = (Math.PI * 2 * i) / 8;
       if (D.world.openWaterAt(run.x + Math.cos(a) * 22, run.y + Math.sin(a) * 22)) {
         livingFx.warned = true;
-        showNoticeToast("Too deep to wade. Find a ford, wait for winter, or freeze it with an ice move", "is-season is-winter");
+        showNoticeToast("Too deep to wade. Water slimes swim it, ice slimes freeze it, wind slimes leap it. Or find a ford", "is-season is-winter");
         return;
       }
     }
@@ -6199,7 +6264,7 @@
 
   /* ---------- Biome wars (Nov 20, war-sim.js) ---------- */
   function biomeName(id) { var BD = D.biomes && D.biomes.DEFS; return (BD && BD[id] && BD[id].name) || id; }
-  function warColor(id) { return (D.WAR && D.WAR.color && D.WAR.color[id]) || "#ffffff"; }
+  function warColor(id) { return (D.WAR && D.WAR.color && D.WAR.color[id]) || (id === "blight" ? "#9a40e0" : "#ffffff"); }
   function warEvent(e) {
     if (!run) return;
     var near, d;
@@ -6282,8 +6347,8 @@
     for (i = 0; i < run.others.length; i++) {
       o = run.others[i]; foe = pvpFoe(o);
       if (foe && !pvpSeen[o.id]) {
-        name = (online() && online().playerName && online().playerName(o.id)) || "Another keeper";
-        showNoticeToast(name + " backs " + trustedList(o.trust).map(biomeName).join(" & ") + ". You're at war: your partners will fight on sight", "is-season is-war");
+        name = (online() && online().playerName && online().playerName(o.id)) || "Another player";
+        showNoticeToast(name + " backs " + trustedList(o.trust).map(biomeName).join(" & ") + ". You're at war: your slimes will fight on sight", "is-season is-war");
         noticeToastTimer = 4.5;
       }
       pvpSeen[o.id] = foe;
@@ -6291,17 +6356,17 @@
   }
   /* the PvP flag: up at once, down only after PVP.flagOff seconds (so it can't be dropped mid-fight) */
   function togglePvp() {
-    if (!run || run.ended || !missionAuth || (state !== "playing" && state !== "farm")) return;
+    if (!run || run.ended || !missionAuth || (state !== "playing")) return;
     var want = !(run.pvpFlag && !run.pvpOffAt);
     if (missionAuth.act) missionAuth.act({ type: "pvp.flag", id: missionLocalId, on: want });
     sfx("ui");
   }
   function pvpFlagEvent(e) {
     if (!run || e.id !== run.myId) {
-      if (e.on && run && run.pvpFlag && !e.offAt) { showNoticeToast(((online() && online().playerName && online().playerName(e.id)) || "Another keeper") + " raised their PvP flag. Both flags are up: fight!", "is-season is-war"); noticeToastTimer = 3.5; }
+      if (e.on && run && run.pvpFlag && !e.offAt) { showNoticeToast(((online() && online().playerName && online().playerName(e.id)) || "Another player") + " raised their PvP flag. Both flags are up: fight!", "is-season is-war"); noticeToastTimer = 3.5; }
       return;
     }
-    if (e.on && !e.offAt) showNoticeToast("PvP flag up: any keeper with theirs up can fight you.", "is-season is-war");
+    if (e.on && !e.offAt) showNoticeToast("PvP flag up: any player with theirs up can fight you.", "is-season is-war");
     else if (e.on) showNoticeToast("Lowering your PvP flag: still up for " + Math.max(0, Math.round(e.offAt - run.time)) + " seconds.", "is-season is-war");
     else showNoticeToast("PvP flag down.", "is-season is-war");
     noticeToastTimer = 3;
@@ -6312,7 +6377,7 @@
     if (ec) ec.hidden = !(run && !run.ended && state === "playing" && D.emotes && D.online && D.online.active && D.online.active());
     var c = el.hudPvp || $("hud-pvp");
     if (!c) return;
-    var show = !!(run && !run.ended && (state === "playing" || state === "farm") && D.PVP);
+    var show = !!(run && !run.ended && (state === "playing") && D.PVP);
     c.hidden = !show;
     if (!show) return;
     c.textContent = run.pvpFlag ? (run.pvpOffAt ? "PvP lowering… " + Math.max(0, Math.ceil(run.pvpOffAt - run.time)) + "s" : "PvP ON" + kh("pvp")) : "PvP off" + kh("pvp");
@@ -6340,20 +6405,6 @@
     ctx.restore();
   }
   /* other keepers' profile names, under them, on a dark tag in their lobby colour (Nov 20) */
-  /* ---------- the food bubble (17z33): over a partner that's getting hungry; red and pulsing when starving ---------- */
-  function drawFoodBubble(x, y, starving, t) {
-    var bob = Math.round(Math.sin(t * 3) * 1.5), bx = Math.round(x) - 9, by = Math.round(y) - 30 + bob, pulse = starving ? 0.6 + 0.4 * Math.sin(t * 9) : 1;
-    ctx.save();
-    ctx.globalAlpha = 0.95;
-    ctx.fillStyle = "rgba(10,12,24,0.8)"; ctx.fillRect(bx - 1, by - 1, 20, 16);
-    ctx.fillStyle = starving ? "rgba(255," + Math.round(70 + 60 * pulse) + ",70,1)" : "#f6ead0"; ctx.fillRect(bx, by, 18, 14);
-    ctx.fillRect(bx + 7, by + 14, 4, 2); ctx.fillRect(bx + 8, by + 16, 2, 2);                 /* the tail */
-    /* a drumstick */
-    ctx.fillStyle = "#8a4a22"; ctx.fillRect(bx + 3, by + 3, 8, 6); ctx.fillRect(bx + 4, by + 2, 6, 8);
-    ctx.fillStyle = "#c8743a"; ctx.fillRect(bx + 4, by + 3, 4, 3);
-    ctx.fillStyle = "#f4efe4"; ctx.fillRect(bx + 10, by + 7, 4, 2); ctx.fillRect(bx + 13, by + 6, 2, 2); ctx.fillRect(bx + 13, by + 9, 2, 2);
-    ctx.restore();
-  }
   /* 17z33: your magnet circle, faintly, while a drop is near it: what's inside comes to you */
   function drawMagnetRing() {
     if (!run || run.downed || state !== "playing") return;
@@ -6367,7 +6418,7 @@
     ctx.setLineDash([]);
     ctx.restore();
   }
-  /* Versus, three or more in the arena (17z33): which rival your partner is after, a word and a ring over it */
+  /* Versus, three or more in the arena (17z33): which opponent your partner is after, a word and a ring over it */
   /* the host is "local" in the sim and "h" on a guest's screen (online.js wid) */
   function sameId(a, b) { a = String(a); b = String(b); return a === b || (a === "h" && b === "local") || (a === "local" && b === "h"); }
   function drawVsAim() {
@@ -6396,16 +6447,6 @@
       ctx.fillStyle = "#ff6a4a"; ctx.fillRect(x - lw / 2, y - 37, lw, 2); ctx.fillRect(x - lw / 2, y - 21, lw, 2);
       ctx.fillStyle = "#fff0e0"; ctx.fillText(label, x, y - 23);
       ctx.restore();
-    }
-  }
-  function drawHungerBubbles() {
-    var C = D.CARE || {}, i, o, t;
-    if (!run || isEggForm(run.form)) return;
-    t = run.time || 0;
-    if (!(run.faint > 0) && !run.downed && run.fullness < (C.hungryAt || 35)) drawFoodBubble(run.mx, budHeadY(run.form, run.my), run.fullness <= (C.starveAt || 10), t);
-    for (i = 0; i < (run.others || []).length; i++) {
-      o = run.others[i];
-      if (o.hungry && !(o.faint > 0) && !o.downed && !isEggForm(o.form)) drawFoodBubble(o.mx, budHeadY(o.form, o.my), !!o.starving, t + i);
     }
   }
   /* Open World with friends (17z33): over a fallen friend's partner, how long until it starts over as an egg,
@@ -6564,8 +6605,8 @@
       var vName = e.victim != null && online() && online().playerName ? online().playerName(e.victim) : "";
       showNoticeToast(e.tier <= 1 && (e.kills || 1) <= 1
         ? (me ? "That " + nm + " remembers beating you. It grew stronger: watch for \u201c" + e.title + "\u201d, level " + e.lv + "."
-              : (vName || "A friend") + "'s partner was beaten by a " + nm + ". It is now \u201c" + e.title + "\u201d, level " + e.lv + ".")
-        : "\u201c" + e.title + "\u201d (" + nm + ") has beaten " + (me ? "you" : (vName || "another keeper")) + " too and grows: level " + e.lv + ".", "is-season is-war");
+              : (vName || "A friend") + "'s slime was beaten by a " + nm + ". It is now \u201c" + e.title + "\u201d, level " + e.lv + ".")
+        : "\u201c" + e.title + "\u201d (" + nm + ") has beaten " + (me ? "you" : (vName || "another player")) + " too and grows: level " + e.lv + ".", "is-season is-war");
       noticeToastTimer = 5.5; sfx("hurt");
     } else if (e.type === "nemesis.rise") {
       burst(e.x, e.y, nemCol(e.tier), 30, 260);
@@ -6578,18 +6619,60 @@
     }
   }
   /* Open World respawns, bounties, a first Emperor (modes-sim.js) */
+  /* Dec 4 (Isaac: make the multiplayer feel more real): Most Wanted, the Sky Cache, turf news, the truce (net/rally-sim.js) */
+  function sideName(k) { return (D.biomes && D.biomes.DEFS && D.biomes.DEFS[k] && D.biomes.DEFS[k].name) || k || "a side"; }
+  function namesOf(list) { return !list || !list.length ? "" : list.length === 1 ? list[0] : list.slice(0, -1).join(", ") + " and " + list[list.length - 1]; }
+  function rallyEvent(e) {
+    if (!run) return;
+    var me = e.id != null && (e.id === run.myId || e.id === missionLocalId), txt;
+    if (e.type === "rally.wanted") {
+      if (!e.id) return;
+      showNoticeToast(me ? "You're out in front, so you're MOST WANTED: everyone can see you on the map, and there's a " + e.bits + " Drop price on your head that grows while you stay on top." :
+        e.name + " is MOST WANTED: the leader, marked on your map. Beat them in PvP for the bounty.", "is-season is-war");
+      noticeToastTimer = 5; sfx(me ? "sting" : "level");
+    } else if (e.type === "rally.wanted.claimed") {
+      showNoticeToast(me ? "You took down the Most Wanted " + e.fromName + "! +" + e.bits + " Drops." : (e.from === run.myId || e.from === missionLocalId) ? e.name + " took you down and claimed the " + e.bits + " Drop price on your head." :
+        e.name + " took down the Most Wanted " + e.fromName + " for " + e.bits + " Drops.", "is-season is-war");
+      noticeToastTimer = 5; if (me) sfx("level");
+    } else if (e.type === "rally.cache.warn") {
+      if (D.minimap && D.minimap.mark) D.minimap.mark("skycache", { x: e.x, y: e.y, color: "#ffe14a", label: "Sky Cache" });
+      showNoticeToast("A Sky Cache is falling between you all in " + e.t + "s! It's on your map. First one to open it takes it.", "is-season");
+      noticeToastTimer = 5; sfx("sting");
+    } else if (e.type === "rally.cache.land") {
+      burst(e.x, e.y, "#ffe14a", 24, 220); shake = Math.max(shake, 3);
+    } else if (e.type === "rally.cache.won") {
+      if (D.minimap && D.minimap.unmark) D.minimap.unmark("skycache");
+      showNoticeToast(me ? "You got the Sky Cache! +" + e.bits + " Drops and " + e.xp + " XP." : e.name + " got to the Sky Cache first.", "is-season");
+      noticeToastTimer = 4; if (me) sfx("level");
+    } else if (e.type === "rally.turf") {
+      txt = (e.names && e.names.length ? namesOf(e.names) + (e.names.length > 1 ? "'s side, " : "'s side, ") : "") + sideName(e.side);
+      showNoticeToast(e.gone ? sideName(e.side) + " has been wiped off the map!" : txt + " now holds " + e.mark + "% of the land.", "is-season is-war");
+      noticeToastTimer = 4.5;
+    } else if (e.type === "rally.truce") {
+      showNoticeToast(e.on ? "TRUCE: a world event is on, so players can't hurt each other until it's over. Team up!" : "The truce is over. Players can fight again.", "is-season");
+      noticeToastTimer = 4.5;
+    }
+  }
+  function drawWanted(o) {
+    var x = Math.round(o.mx), y = Math.round(o.my - (o.bounty ? 84 : 70) + Math.sin(run.time * 3) * 1.5);
+    ctx.save();
+    ctx.font = "bold 10px Trebuchet MS, sans-serif"; ctx.textAlign = "center"; ctx.lineWidth = 3;
+    ctx.strokeStyle = "rgba(10,10,20,0.9)"; ctx.fillStyle = "#ff5a3a";
+    ctx.strokeText("\u2620 MOST WANTED", x, y); ctx.fillText("\u2620 MOST WANTED", x, y);
+    ctx.restore();
+  }
   function modeEvent(e) {
     if (!run) return;
-    var me = e.id === run.myId || e.id === missionLocalId, who = (online() && online().playerName && online().playerName(e.id)) || "Another keeper";
+    var me = e.id === run.myId || e.id === missionLocalId, who = (online() && online().playerName && online().playerName(e.id)) || "Another player";
     if (e.type === "respawn") {
       burst(e.x, e.y, "#ffe9a8", 16, 160);
       if (!me) return;
       camX = e.x; camY = e.y; run.ended = false;
-      showNoticeToast("Your partner fell, but you are not out. It is an egg again, back near the start where the land is gentle. Base level and stat points kept" +
+      showNoticeToast("You fell, but you are not out. You are an egg again, back near the start where the land is gentle. Your stats kept" +
         (e.peak > 3 ? "; it earns extra XP until it is near job level " + e.peak + " again." : "."), "is-season");
       noticeToastTimer = 6; sfx("level");
     } else if (e.type === "bounty.set") {
-      showNoticeToast(me ? "You have beaten " + e.streak + " keepers in a row: there is a " + e.bits + " Bit bounty on your head!" : who + " is on a " + e.streak + " win streak: " + e.bits + " Bit bounty on them.", "is-season is-war");
+      showNoticeToast(me ? "You have beaten " + e.streak + " players in a row: there is a " + e.bits + " Bit bounty on your head!" : who + " is on a " + e.streak + " win streak: " + e.bits + " Bit bounty on them.", "is-season is-war");
       noticeToastTimer = 4.5;
     } else if (e.type === "bounty.claimed") {
       showNoticeToast(me ? "Bounty claimed! +" + e.bits + " Drops." : who + " claimed a " + e.bits + " Bit bounty.", "is-season is-war");
@@ -6611,13 +6694,10 @@
     if (!run) return;
     burst(e.x, e.y, "#ff6a6a", 18, 220);
     if (e.loser === run.myId) {
-      showNoticeToast("Beaten by another keeper: your pair was knocked back home to the ranch" + (e.bits ? " and lost " + e.bits + " Drops" : "") + ".", "is-season is-war");
+      showNoticeToast("Beaten by another player: you were knocked back home" + (e.bits ? " and lost " + e.bits + " Drops" : "") + ".", "is-season is-war");
       noticeToastTimer = 5; sfx("hurt");
-      farmGo = null;
-      if (online() && online().isGuest && online().isGuest() && online().goFarm) online().goFarm();
-      else startFarm({ onDemand: true });
     } else if (e.winner === run.myId) {
-      showNoticeToast("You beat another keeper's partner!" + (e.bits ? " +" + e.bits + " Drops" : "") + (e.bounty ? " And the bounty on them: +" + e.bounty + "." : ""), "is-season is-war");
+      showNoticeToast("You beat another player's slime!" + (e.bits ? " +" + e.bits + " Drops" : "") + (e.bounty ? " And the bounty on them: +" + e.bounty + "." : ""), "is-season is-war");
       noticeToastTimer = 4; sfx("level");
     }
   }
@@ -6631,6 +6711,18 @@
     ctx.strokeText(String(en.lv), barX - 2, barY + barH + 1); ctx.fillText(String(en.lv), barX - 2, barY + barH + 1);
     ctx.restore();
   }
+  /* Dec 4: an enemy that has grown from its kills (foe-grow-sim.js): gold chevrons over its health bar, one per 3 levels
+   * grown (at least one), red once it's grown a lot */
+  function drawFoeGrew(en, barX, barY, barW) {
+    var n = Math.min(5, Math.max(1, Math.ceil(en.grew / 3))), i, x0 = Math.round(barX + barW / 2 - n * 4), y = barY - 5, col = en.grew >= 9 ? "#ff5a3a" : "#ffd04a";
+    ctx.save();
+    for (i = 0; i < n; i++) {
+      var x = x0 + i * 8;
+      ctx.fillStyle = "#1a1018"; ctx.beginPath(); ctx.moveTo(x - 1, y + 3); ctx.lineTo(x + 3.5, y - 2); ctx.lineTo(x + 8, y + 3); ctx.lineTo(x + 8, y + 5); ctx.lineTo(x + 3.5, y + 1); ctx.lineTo(x - 1, y + 5); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(x, y + 3); ctx.lineTo(x + 3.5, y - 0.5); ctx.lineTo(x + 7, y + 3); ctx.lineTo(x + 7, y + 4); ctx.lineTo(x + 3.5, y + 1.5); ctx.lineTo(x, y + 4); ctx.closePath(); ctx.fill();
+    }
+    ctx.restore();
+  }
   /* an ally that has grown: its level in gold under its feet */
   function drawAllyLevel(en) {
     var t = "Lv " + en.alv, y = Math.round(en.y + 14);
@@ -6641,72 +6733,6 @@
     ctx.restore();
   }
 
-  /* ---------- Going to the ranch (Nov 20) ----------
-   * Press G (or the Ranch chip): stand still for FARM_CFG.chargeSec with no
-   * enemy close and you are at the ranch. The world keeps going meanwhile;
-   * leave the ranch and you are back where you stood. */
-  var farmGo = null;
-  function farmOnDemand() { return !!(D.FARM_CFG && D.FARM_CFG.onDemand); }
-  /* the same rule as the simulation's (mission-sim.js _hostileNear), on what we can see */
-  function farmBlocked() {
-    var F = D.FARM_CFG || {}, r2 = Math.pow(F.blockRadius || 380, 2), i, en;
-    if (!run) return null;
-    for (i = 0; i < enemies.length; i++) {
-      en = enemies[i];
-      if (en.dead || en.zz || en.hd || (en.rally != null && en.rally === run.myId) || (en.fac && trustsFac(en.fac))) continue;
-      if (dist2(en.x, en.y, run.x, run.y) < r2 || dist2(en.x, en.y, run.mx, run.my) < r2) return en;
-    }
-    return null;
-  }
-  /* 17z33: the ranch is reached through a Ranch gate (farm-gates.js), not a button */
-  function gateHint() {
-    var g = D.farmGates && D.farmGates.nearest(run, nestList);
-    showNoticeToast("The ranch is through a Ranch gate: one in the middle of the start area, and one at every nest your side has taken over." + (g ? " The nearest is " + gateDir(g) + "." : "")); noticeToastTimer = 5;
-  }
-  var DIR8 = ["east", "south-east", "south", "south-west", "west", "north-west", "north", "north-east"], ARR8 = ["\u2192", "\u2198", "\u2193", "\u2199", "\u2190", "\u2196", "\u2191", "\u2197"];
-  function gateOct(g) { return ((Math.round(Math.atan2(g.y - run.y, g.x - run.x) / (Math.PI / 4)) % 8) + 8) % 8; }
-  function gateDir(g) { var tiles = Math.round(g.dist / 48); return tiles < 3 ? "right here" : "about " + tiles + " steps " + DIR8[gateOct(g)]; }
-  function enterGate() {
-    var g = D.farmGates && D.farmGates.inReach(run, nestList);
-    if (!g || !run || run.ended || isEggForm(run.form)) return false;
-    if (farmBlocked()) { showNoticeToast("Not with enemies this close."); noticeToastTimer = 2.5; sfx("hurt"); return true; }
-    burst(g.x, g.y - 24, "#7cf0c0", 22, 200); sfx("ui");
-    if (online() && online().isGuest && online().isGuest() && online().goFarm) { online().goFarm(); return true; }
-    startFarm({ onDemand: true });
-    return true;
-  }
-  function askFarm() {
-    if (!run || run.ended || state !== "playing" || isEggForm(run.form)) return;
-    if (enterGate()) return;
-    gateHint(); return;
-    if (!farmOnDemand()) return;
-    if (farmGo) { farmGo = null; showNoticeToast("Ranch trip called off."); noticeToastTimer = 2; return; }
-    if (farmBlocked()) { showNoticeToast("Not with enemies this close."); noticeToastTimer = 2.5; sfx("hurt"); return; }
-    farmGo = { left: (D.FARM_CFG.chargeSec || 2), x: run.x, y: run.y };
-    sfx("ui");
-  }
-  function tickFarmGo(dt) {
-    if (!farmGo || !run) return;
-    if (Math.abs(run.x - farmGo.x) + Math.abs(run.y - farmGo.y) > 6) { farmGo = null; showNoticeToast("Moved: ranch trip called off."); noticeToastTimer = 2; return; }
-    if (farmBlocked()) { farmGo = null; showNoticeToast("An enemy came close: ranch trip called off."); noticeToastTimer = 2.5; sfx("hurt"); return; }
-    burst(run.x + (Math.random() - 0.5) * 30, run.y - Math.random() * 30, "#7affb0", 1, 40);
-    farmGo.left -= dt;
-    if (farmGo.left > 0) return;
-    farmGo = null;
-    if (online() && online().isGuest && online().isGuest() && online().goFarm) { online().goFarm(); return; }
-    startFarm({ onDemand: true });
-  }
-  /* at the ranch, the world keeps going (solo, or hosting without the online clock) */
-  function stepWorldAway(dt) {
-    if (!farmOnDemand() || !missionAuth || !run || run.ended) return;
-    if (online() && online().drivesClock()) return;
-    missionAcc += dt;
-    var step = missionAuth.dt || 0.04, guard = 0;
-    if (missionAcc > step * 3) missionAcc = step * 3;
-    while (missionAcc >= step && guard < 3) { missionAuth.step(); missionAcc -= step; guard += 1; }
-    applyMissionSnapshot(takeMissionSnapshot());
-    tickNoticeToast(dt);
-  }
 
   /* ---------- Faction trust (Nov 20, faction-sim.js) ---------- */
   function trustsFac(fac) {
@@ -6729,7 +6755,7 @@
     var i, en, d, best = null, bd = maxD * maxD;
     for (i = 0; i < enemies.length; i++) {
       en = enemies[i];
-      if (!en || en.dead || en.plague || en.rival || en.nem || (fac && en.fac !== fac)) continue;
+      if (!en || en.dead || en.plague || en.nem || (fac && en.fac !== fac)) continue;
       d = dist2(en.x, en.y, x, y);
       if (d < bd) { bd = d; best = en; }
     }
@@ -7052,12 +7078,13 @@
   }
 
   /* ---- status effects: what is on the ground and what is on an enemy ---- */
-  var ST = { burn: 1, freeze: 2, wet: 4, root: 8, shock: 16, bleed: 32, poison: 64, curse: 128, daze: 256, chill: 512 };
+  var ST = { burn: 1, freeze: 2, wet: 4, root: 8, shock: 16, bleed: 32, poison: 64, curse: 128, daze: 256, chill: 512, smoke: 1024, corrode: 2048, sticky: 4096, sour: 8192, gilded: 16384, dazzled: 32768 };
   var ST_LOOK = {
     burn: ["Burn!", "#ff8a2a"], freeze: ["Frozen!", "#bfe8ff"], wet: ["Soaked", "#4aa7ff"], root: ["Rooted", "#6fc24a"], shock: ["Shock!", "#ffe14a"],
-    bleed: ["Bleed", "#e0464a"], poison: ["Poison", "#b06ad0"], curse: ["Cursed", "#a060d0"], daze: ["Dazed", "#ffe27a"], chill: ["Chilled", "#9ad8ff"], gust: ["Gust!", "#8fe0d0"]
+    bleed: ["Bleed", "#e0464a"], poison: ["Poison", "#b06ad0"], curse: ["Cursed", "#a060d0"], daze: ["Dazed", "#ffe27a"], chill: ["Chilled", "#9ad8ff"], gust: ["Gust!", "#8fe0d0"],
+    smoke: ["Smoked", "#9a9aa4"], corrode: ["Corroded", "#e0803a"], sticky: ["Sticky", "#ff8ac0"], sour: ["Sour!", "#c8f040"], gilded: ["Gilded", "#ffc830"], dazzled: ["Dazzled", "#a8e8ff"]
   };
-  var ST_PIPS = [["wet", "#4aa7ff"], ["chill", "#bfe8ff"], ["root", "#6fc24a"], ["shock", "#ffe14a"], ["bleed", "#e0464a"], ["poison", "#b06ad0"], ["curse", "#a060d0"], ["daze", "#ffe27a"]];
+  var ST_PIPS = [["wet", "#4aa7ff"], ["chill", "#bfe8ff"], ["root", "#6fc24a"], ["shock", "#ffe14a"], ["bleed", "#e0464a"], ["poison", "#b06ad0"], ["curse", "#a060d0"], ["daze", "#ffe27a"], ["smoke", "#8a8a94"], ["corrode", "#d0702a"], ["sticky", "#ff8ac0"], ["sour", "#b8e030"], ["gilded", "#ffc830"], ["dazzled", "#a8e8ff"]];
   var stFloatT = 0;
   function ph(a, b) { var n = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return n - Math.floor(n); }
   /* Nov 21: only what is on screen, and all the flames in one additive pass at the end
@@ -7148,6 +7175,91 @@
         ctx.fillStyle = "#ffd24a";
         ctx.beginPath(); ctx.moveTo(fx - fw * 0.5, fb); ctx.quadraticCurveTo(fx, fb - hgt * 0.4, fx + Math.sin(t * 7 + k), fb - hgt * 0.6); ctx.quadraticCurveTo(fx + fw * 0.5, fb - hgt * 0.3, fx + fw * 0.5, fb); ctx.fill();
       }
+    }
+    /* Dec 2 (Isaac: "I want it to look good"): every mark drawn on the slime itself, not only as a pip */
+    var sd = (en._id || 0) * 1.7, j, a2, px, py;
+    if (b & ST.poison) {                       /* sickly bubbles rising off it, a green sheen */
+      ctx.globalAlpha = 0.18; ctx.fillStyle = "#8ae03a"; ctx.beginPath(); ctx.ellipse(en.x, en.y - r * 0.7, r * 1.05, r * 0.85, 0, 0, Math.PI * 2); ctx.fill();
+      for (j = 0; j < 4; j++) {
+        a2 = ((t * 0.9 + j * 0.27 + sd) % 1); px = en.x + Math.sin(j * 2.1 + sd) * r * 0.7; py = en.y - r * 0.3 - a2 * (r + 18);
+        ctx.globalAlpha = 0.9 * (1 - a2); ctx.fillStyle = j % 2 ? "#b4f05a" : "#b06ad0";
+        ctx.beginPath(); ctx.arc(px, py, 1.5 + (1 - a2) * 2.5, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = "rgba(30,40,10,0.7)"; ctx.lineWidth = 1; ctx.stroke();
+      }
+    }
+    if (b & ST.shock) {                        /* crackling: short bright zigzags jumping round it */
+      ctx.strokeStyle = "#fff6a0"; ctx.lineWidth = 2; ctx.globalAlpha = 0.95;
+      for (j = 0; j < 3; j++) {
+        if (((Math.floor(t * 20) + j * 3 + (en._id | 0)) % 4) === 0) continue;
+        a2 = (Math.floor(t * 20) * 1.3 + j * 2.1 + sd) % (Math.PI * 2); px = en.x + Math.cos(a2) * r * 0.9; py = en.y - r * 0.7 + Math.sin(a2) * r * 0.7;
+        ctx.beginPath(); ctx.moveTo(px, py); ctx.lineTo(px + 5, py - 4); ctx.lineTo(px + 1, py - 7); ctx.lineTo(px + 7, py - 12); ctx.stroke();
+      }
+      ctx.globalAlpha = 0.25 + 0.2 * Math.sin(t * 40); ctx.fillStyle = "#fff6a0"; ctx.beginPath(); ctx.ellipse(en.x, en.y - r * 0.7, r * 1.1, r * 0.9, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    if (b & ST.wet) {                          /* drips running off it */
+      ctx.fillStyle = "#6ac0ff";
+      for (j = 0; j < 3; j++) { a2 = ((t * 1.4 + j * 0.33 + sd) % 1); ctx.globalAlpha = 0.9 * (1 - a2); ctx.fillRect(Math.round(en.x + (j - 1) * r * 0.6), Math.round(en.y - r * 0.6 + a2 * r * 0.9), 2, 3); }
+    }
+    if (b & ST.root) {                         /* vines wrapped round its foot */
+      ctx.strokeStyle = "#4a9a2a"; ctx.lineWidth = 2.5; ctx.globalAlpha = 0.95;
+      for (j = 0; j < 3; j++) { ctx.beginPath(); ctx.ellipse(en.x, en.y - 2 - j * 4, r * (1.05 - j * 0.12), 3.5, 0, Math.PI * 0.05, Math.PI * 0.95); ctx.stroke(); }
+      ctx.fillStyle = "#8ad04a"; for (j = 0; j < 4; j++) ctx.fillRect(Math.round(en.x - r + j * r * 0.65), Math.round(en.y - 6 - (j % 2) * 4), 3, 2);
+    }
+    if (b & ST.chill) {                        /* frost glittering on it */
+      ctx.fillStyle = "#e8f8ff";
+      for (j = 0; j < 5; j++) { if (((Math.floor(t * 8) + j) % 3) === 0) continue; ctx.globalAlpha = 0.9; px = en.x + Math.sin(j * 1.9 + sd) * r * 0.9; py = en.y - r * 0.4 - Math.abs(Math.cos(j * 1.3 + sd)) * r; ctx.fillRect(Math.round(px), Math.round(py) - 2, 1, 5); ctx.fillRect(Math.round(px) - 2, Math.round(py), 5, 1); }
+    }
+    if (b & ST.curse) {                        /* dark wisps curling up */
+      for (j = 0; j < 3; j++) { a2 = ((t * 0.7 + j * 0.33 + sd) % 1); ctx.globalAlpha = 0.7 * (1 - a2); ctx.fillStyle = j % 2 ? "#6a2aa8" : "#a060d0"; ctx.beginPath(); ctx.arc(en.x + Math.sin(t * 3 + j * 2) * r * 0.6, en.y - r * 1.1 - a2 * 20, 3 + a2 * 3, 0, Math.PI * 2); ctx.fill(); }
+    }
+    if (b & ST.smoke) {                        /* Dec 3: smoked: grey puffs rolling off it, darker at the bottom */
+      for (j = 0; j < 5; j++) {
+        a2 = ((t * 0.55 + j * 0.2 + sd) % 1); px = en.x + Math.sin(j * 2.4 + sd + t * 0.8) * r * 0.8 + a2 * 6; py = en.y - r * 0.5 - a2 * (r + 22);
+        var sr = Math.round(3 + a2 * 6 + (j % 2) * 2);
+        ctx.globalAlpha = 0.62 * (1 - a2) + 0.1; ctx.fillStyle = "#2c2c32"; ctx.beginPath(); ctx.arc(Math.round(px) + 1, Math.round(py) + 1, sr, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = j % 2 ? "#5a5a62" : "#6e6e76"; ctx.beginPath(); ctx.arc(Math.round(px), Math.round(py), sr - 1, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "#8e8e96"; ctx.fillRect(Math.round(px - sr * 0.5), Math.round(py - sr * 0.5), 2, 2);
+      }
+    }
+    if (b & ST.corrode) {                      /* Dec 3: corroded: rust eating into its skin, flakes dropping off */
+      for (j = 0; j < 7; j++) {
+        px = en.x + Math.sin(j * 2.7 + sd) * r * 0.75; py = en.y - r * 0.25 - Math.abs(Math.cos(j * 1.9 + sd)) * r * 0.95;
+        ctx.globalAlpha = 0.9; ctx.fillStyle = j % 3 === 0 ? "#7a3412" : (j % 3 === 1 ? "#b05a20" : "#d8803a");
+        ctx.fillRect(Math.round(px) - 2, Math.round(py) - 1, 3 + (j % 2), 2 + (j % 3 === 0 ? 1 : 0));
+      }
+      for (j = 0; j < 3; j++) {
+        a2 = ((t * 0.8 + j * 0.33 + sd) % 1); px = en.x + Math.sin(j * 3.1 + sd) * r * 0.6; py = en.y - r * 0.6 + a2 * (r * 0.6 + 6);
+        ctx.globalAlpha = 0.9 * (1 - a2); ctx.fillStyle = j % 2 ? "#c8682a" : "#8a4018"; ctx.fillRect(Math.round(px), Math.round(py), 2, 2);
+      }
+    }
+    if (b & ST.sticky) {                       /* Dec 3: sticky: pink goo pooled round its foot, strands pulling as it moves */
+      ctx.globalAlpha = 0.75; ctx.fillStyle = "#ff8ac0"; ctx.beginPath(); ctx.ellipse(en.x, en.y + 1, r * 1.15, 4, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = "#ffd0e4"; ctx.fillRect(Math.round(en.x - r * 0.6), Math.round(en.y - 1), 4, 2);
+      for (j = 0; j < 3; j++) { a2 = ((t * 0.9 + j * 0.33 + sd) % 1); ctx.globalAlpha = 0.85; ctx.fillStyle = "#ff6aa8"; ctx.fillRect(Math.round(en.x + (j - 1) * r * 0.7), Math.round(en.y - r * 0.2 * (1 - a2)), 2, Math.round(3 + r * 0.25 * (1 - a2))); }
+    }
+    if (b & ST.gilded) {                       /* Dec 3: gilded: gold creeping up its body from the feet, a glint running over it */
+      var gh = r * 1.6, gu = (t * 0.7 + sd) % 1;
+      ctx.globalAlpha = 0.55; ctx.fillStyle = "#e0a020"; ctx.fillRect(Math.round(en.x - r), Math.round(en.y - gh * 0.55), Math.round(r * 2), Math.round(gh * 0.55));
+      ctx.globalAlpha = 0.75; ctx.fillStyle = "#ffd860"; ctx.fillRect(Math.round(en.x - r), Math.round(en.y - gh * 0.55), Math.round(r * 2), 2);
+      ctx.globalAlpha = 0.9; ctx.fillStyle = "#fff8d0"; ctx.fillRect(Math.round(en.x - r + gu * r * 2), Math.round(en.y - gh * 0.5), 2, Math.round(gh * 0.45));
+    }
+    if (b & ST.dazzled) {                      /* Dec 3: dazzled: glitter twinkling round its head */
+      for (j = 0; j < 4; j++) {
+        a2 = t * 2.2 + j * Math.PI / 2 + sd; px = en.x + Math.cos(a2) * r * 0.9; py = en.y - r * 1.5 + Math.sin(a2) * 3;
+        var tw = 0.5 + 0.5 * Math.sin(t * 9 + j * 2); ctx.globalAlpha = 0.95 * tw; ctx.fillStyle = j % 2 ? "#a8e8ff" : "#fff2a0";
+        ctx.fillRect(Math.round(px) - 2, Math.round(py), 5, 1); ctx.fillRect(Math.round(px), Math.round(py) - 2, 1, 5);
+      }
+    }
+    if (b & ST.sour) {                         /* Dec 3: sour: fizz rising off it, little sugar sparks */
+      for (j = 0; j < 4; j++) {
+        a2 = ((t * 1.3 + j * 0.25 + sd) % 1); px = en.x + Math.sin(j * 2.3 + sd) * r * 0.7; py = en.y - r * 0.4 - a2 * (r + 16);
+        ctx.globalAlpha = 0.9 * (1 - a2); ctx.strokeStyle = j % 2 ? "#c8f040" : "#fff27a"; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(Math.round(px), Math.round(py), 1.5 + a2 * 2.5, 0, Math.PI * 2); ctx.stroke();
+      }
+    }
+    if (b & ST.daze) {                         /* little stars going round its head */
+      ctx.fillStyle = "#ffe27a";
+      for (j = 0; j < 3; j++) { a2 = t * 4 + j * 2.09; px = en.x + Math.cos(a2) * r * 0.8; py = en.y - r * 2 - 4 + Math.sin(a2) * 3; ctx.globalAlpha = 0.95; ctx.fillRect(Math.round(px) - 1, Math.round(py) - 3, 2, 6); ctx.fillRect(Math.round(px) - 3, Math.round(py) - 1, 6, 2); }
     }
     ctx.globalAlpha = 1;
     for (k = 0; k < ST_PIPS.length; k++) if (b & ST[ST_PIPS[k][0]]) {
@@ -7354,11 +7466,16 @@
       drawWarGround(); drawFronts(); drawWarfront();
       drawThinIce();
       drawPrints();
+      groundFxFeed();
+      if (D.groundFx && run && run.homes && run.homes.all) D.groundFx.drawLand(ctx, run.homes.all, camX, camY, vw, vh, D.homeUi && D.homeUi.strength);
+      if (D.groundFx) D.groundFx.drawUnder(ctx, camX, camY, vw, vh);
+      if (D.groundFx) D.groundFx.drawDebris(ctx, camX, camY, vw, vh);
       drawScorch();
       drawNestBed();
       drawPatches();
       if (D.attackFx && D.attackFx.drawGround) D.attackFx.drawGround(ctx);
       drawBoltWarns();
+      drawFoeWarns();
       return;
     }
     var cell = (D.sprites && D.sprites.TILE) || 48;
@@ -7403,11 +7520,6 @@
       D.brawl.draw(ctx, viewW, viewH);
       return;
     }
-    if (state === "farm" && D.farm && D.farm.draw) {
-      D.farm.draw(ctx, viewW, viewH, titleTime);
-      if (D.sprites.drawVignette) D.sprites.drawVignette(ctx, viewW, viewH, false, titleTime);
-      return;
-    }
     var time = run ? run.time : titleTime;
     if (run && D.world && D.world.drawGround) {
       /* in a run the ground covers the whole screen, so the sky behind it was a full-screen
@@ -7434,7 +7546,6 @@
         else D.sprites.drawPickup(ctx, o.kind, o.x, o.y, run.time);
       }
       else if (o.kind === "xp") D.sprites.drawXpOrb(ctx, o.x, o.y, run.time);
-      else if (o.kind === "meat") D.sprites.drawMeat(ctx, o.x, o.y, run.time);
       else D.sprites.drawToy(ctx, o.x, o.y, run.time);
     }
     /* Enemies are y-sorted with props and the keeper / partner below. */
@@ -7473,26 +7584,7 @@
     var keeperFlash = run.keeperInvuln > 0 && Math.floor(run.keeperInvuln / D.PLAYER.invulnFlash) % 2 === 0;
     var scale = 1;
     if (state === "evolution" && !evoCineOn) scale = 1 + (1 - evoTimer / 2.15) * 0.45;
-    if (run.feedAnim > 0) scale *= 1.08;
     var slump = (run.faint > 0) ? 0.9 : 1;
-    if (run.carry.length) {
-      var inFeed = Math.sqrt(dist2(run.x, run.y, run.mx, run.my)) <= D.LEASH.feedRadius;
-      ctx.save();
-      ctx.strokeStyle = inFeed ? "rgba(124,240,192,0.75)" : "rgba(240,192,48,0.4)";
-      ctx.lineWidth = inFeed ? 3 : 2;
-      if (!inFeed) ctx.setLineDash([6, 5]);
-      ctx.beginPath();
-      ctx.arc(run.mx, run.my, D.LEASH.feedRadius, 0, Math.PI * 2);
-      ctx.stroke();
-      ctx.setLineDash([]);
-      if (inFeed) {
-        ctx.fillStyle = "rgba(232,248,232,0.95)";
-        ctx.font = "bold 13px Trebuchet MS, sans-serif";
-        ctx.textAlign = "center";
-        ctx.fillText("FEED", run.mx, run.my - 48);
-      }
-      ctx.restore();
-    }
     function paintBud() {
       if (isEggForm(run.form) && D.sprites.drawEgg) {
         var tense = run.hatchMax ? (1 - (run.hatchLeft || 0) / run.hatchMax) > 0.65 : false;
@@ -7501,12 +7593,29 @@
       } else {
         if (run.burstLeft > 0 && run.burstForm) drawBurstAura(ctx, run.mx, run.my, run.burstForm, run.burstStyle, run.time);
         if (run.shiny) D.sprites.setShiny(true);
-        D.sprites.drawPartner(ctx, run.burstForm || run.form, run.mx, run.my, run.mfacing || 1, scale * slump, run.time, budFlash && state !== "evolution", run.desperation && run.faint <= 0, run.budMoving && run.faint <= 0);
-        /* Dec 1: your hat (hat-shop.js), pinned to the head of the frame just drawn */
-        var myHat = D.hatShop && D.hatShop.wearing ? D.hatShop.wearing() : null;
-        if (myHat && D.hats && D.sprites.lastHatAnchor && !(run.faint > 0)) D.hats.draw(ctx, myHat, "me", D.sprites.lastHatAnchor(run.mx, run.my), run.time);
+        var myLift = leapLift(missionLocalId);
+        /* Dec 2: your own hop runs on its own clock. It starts from the crouch the moment you set off (not wherever
+         * the world's clock happens to be), and when you stop in the air it finishes that hop instead of snapping down. */
+        var myGo = run.budMoving && run.faint <= 0, myForm = run.burstForm || run.form;
+        if (myGo && !myHop.on) { myHop.on = true; myHop.t0 = run.time; }
+        if (!myGo && myHop.on) {
+          var myP = D.sprites.hopPhase ? D.sprites.hopPhase(myForm, run.time - myHop.t0) : 0;
+          if (!(myP > 0.2 && myP < 0.86) || run.faint > 0 || run.time - myHop.t0 < 0) myHop.on = false;
+        }
+        myHop.t = myHop.on ? Math.max(0.0001, run.time - myHop.t0) : run.time;
+        /* Dec 3: what you wear from the Shop (store.js, wear.js): wings behind, the rest over it */
+        var myWorn = D.store && D.store.worn && !(run.faint > 0) ? D.store.worn() : null, myWo = { moving: myGo, form: myForm };
+        if (myWorn && D.wear) D.wear.before(ctx, myWorn, "me", run.time, myWo);
+        oozeDraw("me", run.mx, run.my - myLift, function () { D.sprites.drawPartner(ctx, myForm, run.mx, run.my - myLift, run.mfacing || 1, scale * slump, myHop.t, budFlash && state !== "evolution", run.desperation && run.faint <= 0, myHop.on); });   /* Dec 4: through your own goo walls */
+        /* Dec 1: what you wear on your head (store.js), pinned to the head of the frame just drawn */
+        var myHat = myWorn && myWorn.head, myAn = myWorn && D.sprites.lastHatAnchor ? D.sprites.lastHatAnchor(run.mx, run.my - myLift) : null;
+        if (D.groundFx) { var bAn = myAn || (D.sprites.lastHatAnchor ? D.sprites.lastHatAnchor(run.mx, run.my - myLift) : null); if (bAn) D.groundFx.drawBelly(ctx, "me", bAn); }   /* Dec 4: what it has slurped up, floating inside */
+        if (myWorn && D.wear && myAn) D.wear.after(ctx, myWorn, "me", myAn, run.time, myWo);
+        if (myHat && !(D.wear && D.wear.has(myHat)) && D.hats && myAn) D.hats.draw(ctx, myHat, "me", myAn, run.time);
+        /* Dec 2: burns, freezes and the rest on your own slime (wild-moves-sim.js), drawn like on theirs */
+        if (run.stb && !(run.faint > 0)) drawEnemyStatus({ x: run.mx, y: run.my - myLift, radius: Math.max(10, ((D.SPECIES[run.form] || {}).radius || 14) * 1.2), st: run.stb, _id: 7 }, run.mx - 14, run.my - myLift - 46);
         D.sprites.setShiny(false);
-        if (state === "playing" && run.budMoving && run.faint <= 0 && D.attackFx && D.sprites.footfall && D.sprites.footfall(run.form, run.time, frameStep, 0)) D.attackFx.dust(run.mx, run.my + 2, false);
+        if (state === "playing" && myHop.on && run.faint <= 0 && D.attackFx && D.sprites.footfall && D.sprites.footfall(run.form, myHop.t, frameStep, 0)) D.attackFx.dust(run.mx, run.my + 2, false);
       }
       var ngl = neglectState();
       if (ngl.tags.length && run.faint <= 0 && D.sprites.drawSweat) {
@@ -7525,7 +7634,9 @@
     function paintBudXp() {
       if (state === "evolution" || isEggForm(run.form) || !(run.xpNext > 0)) return;
       var h = (D.sprites.ensureHeight && D.sprites.ensureHeight(run.form)) || 40;
-      var top = Math.round(run.my + 5 - clamp(h, 26, 84) - 15);
+      /* Dec 2: a moving slime hops (sprites.js HOP), so its bars ride a little higher while it does, clear of its head */
+      budBarUp += ((myHop.on && run.faint <= 0 ? 20 : 0) - budBarUp) * 0.15;
+      var top = Math.round(run.my + 5 - clamp(h, 26, 84) - 15 - budBarUp);
       var w = 34, x0 = Math.round(run.mx - w / 2), r = clamp(run.xp / run.xpNext, 0, 1);
       var ready = pendingLevels > 0;
       /* its health, right under the XP: wider, and it turns from green to
@@ -7562,7 +7673,6 @@
       ctx.textAlign = "left";
     }
     function paintKeeper() {
-      if (D.sprites.drawKeeper) D.sprites.drawKeeper(ctx, run.x, run.y, run.facing, run.time, keeperFlash, run.moving, evoReady, run.tdir || "side", run.keeperId, "me", D.outfits ? D.outfits.mine() : null);
       if (run.pvpFlag) drawPvpFlag(Math.round(run.x), Math.round(run.y - 66));
       /* your own name under you (17z33): your profile name, never the projection's colour */
       var myInfo = online() && D.online.playerInfo && D.online.netId ? (D.online.playerInfo(D.online.netId()) || {}) : {};
@@ -7585,9 +7695,6 @@
         ctx.fillText("Lv" + (run.keeperLevel || 1), tx0 - 3, ty0 + 4);
         ctx.textAlign = "left";
       }
-      for (var ci = 0; ci < run.carry.length; ci++) {
-        if (D.sprites.drawPickup) D.sprites.drawPickup(ctx, run.carry[ci], run.x - 12 + ci * 14, run.y - 30, run.time);
-      }
     }
     var actors = [], propList, pi;
     eTarget = interactWhat();
@@ -7598,14 +7705,6 @@
       var hcs = camSpan();
       run.homes.all.forEach(function (hvw) {
         if (Math.abs(hvw.x - camX) < hcs.w / 2 + 160 && Math.abs(hvw.y - camY) < hcs.h / 2 + 160) enqueue(hvw.y, 2, function () { D.homeUi.drawWorld(ctx, hvw, run.time || 0); });
-      });
-    }
-    /* ranch gates (farm-gates.js): in the world, drawn by depth like everything else */
-    if (D.farmGates && run && !run.ended) {
-      var gList = D.farmGates.list(run, nestList), gNear = D.farmGates.inReach(run, nestList), gcs = camSpan();
-      gList.forEach(function (g) {
-        if (Math.abs(g.x - camX) > gcs.w / 2 + 80 || Math.abs(g.y - camY) > gcs.h / 2 + 100) return;
-        enqueue(g.y, 2, function () { D.farmGates.draw(ctx, g, run.time || 0, gNear === g || (gNear && gNear.x === g.x && gNear.y === g.y), g.kind === "nest" ? warColor(g.biome) : null); });
       });
     }
     if (D.world && D.world.propsInView) {
@@ -7647,7 +7746,13 @@
               crown = Math.round(tw > 0 ? tw * tw * 2.2 : tw * 0.6);
               if (D.world.season === "fall") maybeLeaf(pr);
             }
-            if (D.sprites.drawProp) D.sprites.drawProp(ctx, kind, pr.x + sway, pr.y, crown);
+            /* Dec 4: trodden grass and flowers go flat and spring back up with a wobble (ground-fx.js) */
+            var sq = (pr.grass || pr.tuft || /^meadow/.test(pr.kind)) && !burnSt && D.groundFx ? D.groundFx.squash(pr.x, pr.y) : 1;
+            if (sq < 0.995 || sq > 1.005) {
+              ctx.save(); ctx.translate(pr.x, pr.y); ctx.scale(1 + (1 - sq) * 0.4, sq); ctx.translate(-pr.x, -pr.y);
+              if (D.sprites.drawProp) D.sprites.drawProp(ctx, kind, pr.x, pr.y, crown);
+              ctx.restore();
+            } else if (D.sprites.drawProp) D.sprites.drawProp(ctx, kind, pr.x + sway, pr.y, crown);
             if (fadeA < 1) ctx.restore();
             if (pr.kind === "spire" && !spent) {
               ctx.save();
@@ -7658,10 +7763,11 @@
               ctx.restore();
             }
             if (useNow && pr.key === useNow.key && eTarget === "prop") {
-              var label = (kh("interact") ? kh("interact").slice(1) + " " : "") + (pr.kind === "spire" ? "Break the pylon" : "Open");
+              var cCost = run.chestCost || 0, cPoor = pr.kind !== "spire" && cCost > (run.bits || 0);
+              var label = (kh("interact") ? kh("interact").slice(1) + " " : "") + (pr.kind === "spire" ? "Break the pylon" : (cCost ? "Open: " + cCost + " Drops" : "Open"));
               ctx.save();
               ctx.font = "bold 13px Trebuchet MS, sans-serif"; ctx.textAlign = "center"; ctx.lineWidth = 3;
-              ctx.strokeStyle = "rgba(8,10,24,0.9)"; ctx.fillStyle = pr.kind === "spire" ? "#e2b0ff" : "#b8ffe4";
+              ctx.strokeStyle = "rgba(8,10,24,0.9)"; ctx.fillStyle = pr.kind === "spire" ? "#e2b0ff" : (cPoor ? "#ff9a8a" : "#ffe07a");
               gy = pr.y - (pr.kind === "spire" ? 108 : 34);
               ctx.strokeText(label, pr.x, gy); ctx.fillText(label, pr.x, gy);
               ctx.restore();
@@ -7685,18 +7791,21 @@
           }
           if (en.nem) bigMul *= en.nemScale || 1;                                     /* a nemesis grows with every title */
           if (en.giant) bigMul *= en.giant;                                           /* Night Siege's giant night */
+          if (D.dwarves && D.dwarves.kindOf(en.type)) drawEn = function (c2, type, x, y, t, fl, fac, sc) { D.dwarves.draw(c2, en, t, fl, sc); };   /* Dec 4: Night Siege's dwarves */
           var pk = D.hitFx ? D.hitFx.punchOf(en._id) : null;
+          if (en.plague) drawPlagueGlow(en, bigMul);            /* Dec 4: the purple glow, under it */
           if (pk) {
             /* just hit: squashed, and leaning away from the blow (pivot at its feet) */
             ctx.save();
             ctx.translate(en.x + pk.ox, en.y + pk.oy);
             ctx.scale(1 + 0.16 * pk.k, 1 - 0.13 * pk.k);
             ctx.translate(-en.x, -en.y);
-            drawEn(ctx, en.type, en.x, en.y, run.time, en.flash > 0 || pk.k > 0.45, en.facing, bigMul, en._id, undefined, en.plague ? "plague" : null);
+            drawEn(ctx, en.look || en.type, en.x, en.y, run.time, en.flash > 0 || pk.k > 0.45, en.facing, bigMul, en._id, undefined, plagueTint(en));
             ctx.restore();
-          } else drawEn(ctx, en.type, en.x, en.y, run.time, en.flash > 0, en.facing, bigMul, en._id, undefined, en.plague ? "plague" : null);
+          } else drawEn(ctx, en.look || en.type, en.x, en.y, run.time, en.flash > 0, en.facing, bigMul, en._id, undefined, plagueTint(en));
+          if (en.look && en.lord && D.sprites.lastHatAnchor) { var lha = D.sprites.lastHatAnchor(en.x, en.y); en._top = lha ? lha.y : null; }   /* Dec 4: the top of a lord's head, for its bar */
           if (en.crown) drawCrown(en, bigMul);
-          if (en.plague) drawPlagueMark(en);
+          if (en.plague) drawPlagueMark(en, bigMul);
           if (en.raider) drawRaiderMark(en);
           if (en.zz) drawZzz(en);
           if (en.war) drawWarBanner(en);
@@ -7710,31 +7819,18 @@
           if (en.nem) drawNemesis(en);
           if (en.capt) drawCaptain(en);
           /* dust where feet land: every step for bosses, now and then for the pack */
-          if (D.attackFx && D.sprites.footfall && !(D.ENEMIES[en.type] && D.ENEMIES[en.type].fly) && (bigMul > 1 || en._id % 3 === 0) &&
+          if (D.attackFx && D.sprites.footfall && !(D.ENEMIES[en.type] && (D.ENEMIES[en.type].fly || D.ENEMIES[en.type].dwarf)) && (bigMul > 1 || en._id % 3 === 0) &&
               D.sprites.footfall(en.type, run.time, frameStep, en._id)) D.attackFx.dust(en.x, en.y + 2, bigMul > 1);
-          if (en.rival) {
-            /* the rival's partner: a pink ring under it, whose it is and its job level over it, its health */
-            ctx.save();
-            var rvI = run.rival || {}, rvHot = rvI.state === "fight";
-            ctx.globalAlpha = (rvHot ? 0.75 : 0.45) + Math.sin(run.time * (rvHot ? 9 : 4)) * 0.2; ctx.strokeStyle = "#ff5aa8"; ctx.lineWidth = rvHot ? 3 : 2;
-            ctx.beginPath(); ctx.ellipse(en.x, en.y - 2, en.radius + 9, (en.radius + 9) * 0.5, 0, 0, Math.PI * 2); ctx.stroke();
-            ctx.globalAlpha = 1;
-            var rvTop = Math.round(en.y - en.radius * 2 - 30), rvText = "RIVAL  Lv " + (rvI.level || 1);
-            ctx.font = "bold 12px Trebuchet MS, sans-serif"; ctx.textAlign = "center"; ctx.lineWidth = 3;
-            ctx.strokeStyle = "rgba(20,6,16,0.9)"; ctx.fillStyle = "#ff9ad0";
-            ctx.strokeText(rvText, en.x, rvTop); ctx.fillText(rvText, en.x, rvTop);
-            ctx.fillStyle = "rgba(0,0,0,0.65)"; ctx.fillRect(Math.round(en.x - 21), rvTop + 4, 42, 5);
-            ctx.fillStyle = "#ff5aa8"; ctx.fillRect(Math.round(en.x - 21), rvTop + 4, Math.round(42 * clamp(en.hp / Math.max(1, en.maxHp), 0, 1)), 5);
-            ctx.restore();
-          }
           var barW = en.giant ? 60 : (en.crown ? 52 : (en.emperor ? 42 : (en.boss ? 34 : 24)));
           var barH = en.emperor || en.crown ? 6 : (en.boss ? 5 : 4);
           var barY = Math.round(en.y - en.radius * (en.boss && !en.emperor ? 1.25 : 1) - (en.emperor ? 22 : (en.boss ? 20 : 14)));
           if (en.crown) barY = Math.round(en.y - crownPeak(en, bigMul) - 14);
+          if (en.lord && en.look && en._top != null) { barW = 64; barH = 6; barY = Math.round(Math.min(en._top, en.y - 40) - 12); }   /* Dec 4: over a lord's head, not across its face */
           var barX = Math.round(en.x - barW / 2);
           if (en.st) drawEnemyStatus(en, barX, barY);
-          if (en.lv && !en.rival && D.LEVELS) drawEnemyLevel(en, barX, barY, barH);
-          if (!en.rival && (en.emperor || en.crown || en.boss || en.plague || (en.maxHp > 0 && en.hp < en.maxHp))) {
+          if (en.lv && D.LEVELS) drawEnemyLevel(en, barX, barY, barH);
+          if (en.grew > 0) drawFoeGrew(en, barX, barY, barW);              /* Dec 4: it grew from its kills */
+          if ((en.emperor || en.crown || en.boss || en.plague || (en.maxHp > 0 && en.hp < en.maxHp))) {
             ctx.fillStyle = "rgba(0,0,0,0.65)";
             ctx.fillRect(barX, barY, barW, barH);
             ctx.fillStyle = en.plague ? "#b05cff" : (en.emperor || en.crown ? "#ffb040" : (en.boss ? "#ff7a3a" : "#e05050"));
@@ -7769,9 +7865,10 @@
           if (en.lord) {
             ctx.save();
             ctx.fillStyle = "#ffe27a"; ctx.font = "bold 13px Trebuchet MS, sans-serif"; ctx.textAlign = "center"; ctx.lineWidth = 3; ctx.strokeStyle = "rgba(10,8,20,0.85)";
-            var lordLabel = "LORD  " + ((D.ENEMIES[en.type] && D.ENEMIES[en.type].name) || (D.SPECIES[en.type] && D.SPECIES[en.type].name) || en.type);
-            ctx.strokeText(lordLabel, en.x, en.y - en.radius * 2.4 - 22);
-            ctx.fillText(lordLabel, en.x, en.y - en.radius * 2.4 - 22);
+            var lordLabel = "LORD  " + ((en.look && D.lordName && D.lordName(en.look)) || (D.ENEMIES[en.type] && D.ENEMIES[en.type].name) || (D.SPECIES[en.type] && D.SPECIES[en.type].name) || en.type);
+            var lordY = en.look && en._top != null ? barY - 8 : en.y - en.radius * 2.4 - 22;
+            ctx.strokeText(lordLabel, en.x, lordY);
+            ctx.fillText(lordLabel, en.x, lordY);
             ctx.restore();
           }
           if (isCatchableMark(en)) {
@@ -7794,14 +7891,13 @@
         });
       })(enemies[i]);
     }
-    if (run.nest && run.nest.eggs) { run.nest.eggs.forEach(function (g, gi) { enqueue(g[1], 1, function () { drawNestEgg(g, gi); }); }); enqueue(run.nest.y + 60, 3, drawNestLabel);
+    if (run.nest && run.nest.eggs) { run.nest.eggs.forEach(function (g, gi) { enqueue(g[1], 1, function () { drawNestEgg(g, gi); }); }); enqueue(run.nest.y - CASTLE_BACK, 1, drawSiegeCastle);   /* Dec 4: sorted by its base like anyone else: in front of what's behind it, behind what's in front */ enqueue(run.nest.y + 60, 3, drawNestLabel);
       if (run.nest.fences) { run.nest.fences.forEach(function (f, fi) { enqueue(f[1], 1, function () { drawFence(f, fi); }); }); enqueue(run.nest.y + 200, 3, drawFenceLabel); } }
     (run.catches || []).forEach(function (c) { enqueue(c[3], 1, function () { drawCatchSpot(c); }); });
     var nearChest = eTarget === "chest" ? chestInReach() : null;
     (run.spireChests || []).forEach(function (c) { enqueue(c[3], 1, function () { drawSpireChest(c, c === nearChest); }); });
     enqueue(run.my, 2, paintBud);
     enqueue(run.y, 2, paintKeeper);
-    if (run.rival && run.rival.eid != null) enqueue(run.rival.ty, 2, drawRivalKeeper);
     if (run.ally) {
       enqueue(run.ally.y, 2, function () {
         var flash = run.ally.invuln > 0 && Math.floor(run.ally.invuln / D.PLAYER.invulnFlash) % 2 === 0;
@@ -7848,9 +7944,15 @@
         } else if (D.sprites.drawPartner) {
           if (o.burstForm) drawBurstAura(ctx, o.mx, o.my, o.burstForm, o.burstStyle, run.time);
           if (o.shiny) D.sprites.setShiny(true);
-          D.sprites.drawPartner(ctx, o.burstForm || o.form, o.mx, o.my, o.mfacing || 1, o.faint > 0 ? 0.9 : 1, run.time, mFlash, false, o.budMoving && !(o.faint > 0));
-          var oHat = info && info.prof && D.hatShop && D.hatShop.valid ? D.hatShop.valid(info.prof.ht) : null;      /* a friend's hat */
-          if (oHat && D.hats && D.sprites.lastHatAnchor && !(o.faint > 0)) D.hats.draw(ctx, oHat, "p" + o.id, D.sprites.lastHatAnchor(o.mx, o.my), run.time);
+          var oLift = leapLift(o.id);
+          var oWorn = info && info.prof && info.prof.wr && D.store && D.store.validAll && !(o.faint > 0) ? D.store.validAll(info.prof.wr) : null, oWo = { moving: !!o.budMoving, form: o.burstForm || o.form };   /* a friend's wear */
+          if (oWorn && D.wear) D.wear.before(ctx, oWorn, "p" + o.id, run.time, oWo);
+          oozeDraw("p" + o.id, o.mx, o.my - oLift, function () { D.sprites.drawPartner(ctx, o.burstForm || o.form, o.mx, o.my - oLift, o.mfacing || 1, o.faint > 0 ? 0.9 : 1, run.time, mFlash, false, o.budMoving && !(o.faint > 0)); });
+          var oHat = oWorn && oWorn.head, oAn = oWorn && D.sprites.lastHatAnchor ? D.sprites.lastHatAnchor(o.mx, o.my - oLift) : null;
+          if (D.groundFx && !(o.faint > 0)) { var obAn = oAn || (D.sprites.lastHatAnchor ? D.sprites.lastHatAnchor(o.mx, o.my - oLift) : null); if (obAn) D.groundFx.drawBelly(ctx, "p" + o.id, obAn); }
+          if (oWorn && D.wear && oAn) D.wear.after(ctx, oWorn, "p" + o.id, oAn, run.time, oWo);
+          if (oHat && !(D.wear && D.wear.has(oHat)) && D.hats && oAn) D.hats.draw(ctx, oHat, "p" + o.id, oAn, run.time);
+          if (o.stb && !(o.faint > 0)) drawEnemyStatus({ x: o.mx, y: o.my - oLift, radius: Math.max(10, ((D.SPECIES[o.form] || {}).radius || 14) * 1.2), st: o.stb, _id: 11 }, o.mx - 14, o.my - oLift - 46);
           D.sprites.setShiny(false);
           ctx.fillStyle = "rgba(0,0,0,0.55)";
           ctx.fillRect(Math.round(o.mx - 12), Math.round(o.my + 6), 24, 4);
@@ -7858,6 +7960,7 @@
           ctx.fillRect(Math.round(o.mx - 12), Math.round(o.my + 6), Math.round(24 * clamp((o.hp || 0) / (o.maxHp || 1), 0, 1)), 4);
           if (pvpFoe(o)) drawPvpMark(o);
           if (o.bounty) drawBounty(o);
+          if (o.wanted) drawWanted(o);
         }
         if (o.faint > 0 || o.downed) {
           ctx.fillStyle = "rgba(192,160,255,0.9)";
@@ -7870,11 +7973,10 @@
       enqueue(o.y, 2, function () {
         var tFlash = o.keeperInvuln > 0 && Math.floor(o.keeperInvuln / D.PLAYER.invulnFlash) % 2 === 0;
         ctx.save();
-        if (D.sprites.drawKeeper) D.sprites.drawKeeper(ctx, o.x, o.y, o.facing || 1, run.time, tFlash, o.moving && !o.downed, false, o.tdir || "side", info.keeperId || "junior", "ot" + o.id, D.outfits ? D.outfits.of(info.prof) : null);
         ctx.restore();
         if (o.pvpFlag) drawPvpFlag(Math.round(o.x), Math.round(o.y - 66));
         /* their profile name under them (drawn over grass and all: drawNameTags) */
-        nameTags.push({ x: o.x, y: o.y, label: info.name || "Keeper", col: col });
+        nameTags.push({ x: o.x, y: o.y, label: info.name || "Slime", col: col });
       });
     });
     if (run.merchant) {
@@ -7900,6 +8002,7 @@
     }
     actors.sort(function (a, b) { return a.y === b.y ? a.z - b.z : a.y - b.y; });
     for (i = 0; i < actors.length; i++) actors[i].draw();
+    if (D.groundFx) D.groundFx.drawOver(ctx);
     drawLeaves();
     drawBiomeMotes();
     if (run.captureFx) {
@@ -7929,11 +8032,12 @@
     drawAim();
     for (i = 0; i < particles.length; i++) pDraw(particles[i]);
     if (D.attackFx) D.attackFx.draw(ctx);
+    drawFoeShots();
+    drawArcs();
     drawBolts();
     drawLevelFx();
     if (D.hitFx) D.hitFx.draw(ctx);
     drawNameTags();
-    drawHungerBubbles();
     drawDownTimers();
     drawChoosingShields();
     drawVsAim();
@@ -7952,8 +8056,8 @@
     }
     drawBubbles();                                   /* speech bubbles above everything in the world */
     ctx.restore();
-    if (run && state !== "farm" && state !== "title") drawSeasonFx();
-    if (run && run.nest && state !== "farm" && state !== "title") drawNestArrow();
+    if (run && state !== "title") drawSeasonFx();
+    if (run && run.nest && state !== "title") drawNestArrow();
     if (D.weather && run && run.weather && state === "playing") {
       D.weather.draw(ctx, viewW, viewH, run, time, reducedFx);
     }
@@ -8136,12 +8240,6 @@
     if (d.dark > 0.01) wash.push(["#050a2a", 0.46 * d.dark]);
     if (D.seasons.tintStack) D.seasons.tintStack(ctx, viewW, viewH, wash);
     else for (i = 0; i < wash.length; i++) { ctx.fillStyle = D.seasons.rgba(ctx, wash[i][0], wash[i][1]); ctx.fillRect(0, 0, viewW, viewH); }
-    /* the holograms are light: drawn again over the wash so night doesn't dim them (17z33) */
-    if (D.sprites.litKeepers) {
-      ctx.save(); applyWorldCamera(ctx, camX, camY, worldShake[0], worldShake[1]);
-      D.sprites.litKeepers(ctx, d.dark > 0.02 ? d.dark : 0, run.time || 0);
-      ctx.restore();
-    }
     /* 17z33: emotes and pings (emotes.js), bright at night too */
     if (D.emotes) { ctx.save(); applyWorldCamera(ctx, camX, camY, worldShake[0], worldShake[1]); D.emotes.drawWorld(ctx, run, run.time || 0); ctx.restore(); }
     /* and the bright moves (fire, holy, lightning, ice) light the night the same way (17z33) */
@@ -8181,15 +8279,13 @@
     if (!D.audio) return;
     var sc = null, amb = 0, i, e, big = false, t, wid, si, dn;
     if (!run) musicBiome.cur = null;
-    if (state === "title" || state === "keeper" || state === "setup" || state === "egg" || state === "lobby" || state === "join" || state === "cosmetics" || state === "lab" || state === "hatchery") sc = state === "title" ? "title" : "town";
-    else if (state === "farm") sc = "farm";
+    if (state === "title" || state === "keeper" || state === "setup" || state === "egg" || state === "lobby" || state === "join" || state === "cosmetics" || state === "lab") sc = state === "title" ? "title" : "town";
     else if (state === "brawl") sc = "boss";
     else if (state === "shop") sc = "town";
     else if (state === "gameover") sc = "rest";
     else if (!run) sc = null;
     else {
       for (i = 0; i < enemies.length; i++) { e = enemies[i]; if (!e.dead && (e.boss || e.emperor || (e.lord && e.hp < e.maxHp))) { big = true; break; } }
-      if (run.rival && run.rival.state === "fight") big = true;
       if (big) musicBossT = 3; else if (musicBossT > 0) musicBossT -= dt;
       t = seasonTime();
       wid = run.weather && D.weather ? D.weather.canonicalId(run.weather.id) : "clear";
@@ -8438,8 +8534,6 @@
       p = pos(o.x, o.y);
       if (!inside(p, 2)) continue;
       if (o.kind === "heal") square(p, 2, "#7cf0c0");
-      else if (D.FOOD && D.FOOD[o.kind]) square(p, 2, D.FOOD[o.kind].color || "#e85a4a");
-      else if (D.isSeed && D.isSeed(o.kind)) square(p, 2, "#c8e070");
       else square(p, 2, "#ffb0e0");
     }
     /* Custom events (D.minimap.mark) */
@@ -8471,17 +8565,8 @@
     for (i = 0; i < others.length; i++) {
       if (others[i].x == null) continue;
       p = edge(pos(others[i].x, others[i].y), 5);
+      if (others[i].wanted) { g.globalAlpha = 0.6 + 0.4 * pulse; dot(p, 6 + pulse, "#ff5a3a", "#ffe14a"); g.globalAlpha = 1; }
       dot(p, 4, "#6ad0ff", "#ffffff");
-    }
-    /* The rival: pink. Bright while it is on the field; a small dim mark on the rim, direction only,
-     * while it is off in its own range (so you can go looking for it, or keep away). */
-    var scan = D.items && D.items.fxOn("scan");
-    if (run.rival && (run.rival.eid != null || (scan && run.rival.state === "elsewhere"))) { p = edge(pos(run.rival.x, run.rival.y), 6); g.globalAlpha = 0.75 + 0.25 * pulse; dot(p, 4 + pulse, "#ff5aa8", "#ffffff"); g.globalAlpha = 1; }
-    else if (run.rival && run.rival.state === "elsewhere") { p = edge(pos(run.rival.x, run.rival.y), 4); g.globalAlpha = 0.55; dot(p, 2.5, "#ff5aa8", "#2a0f20"); g.globalAlpha = 1; }
-    /* Rival Scan: its job level beside the mark */
-    if (scan && run.rival && (run.rival.eid != null || run.rival.state === "elsewhere") && D.px && D.px.drawText) {
-      p = edge(pos(run.rival.x, run.rival.y), 6);
-      D.px.drawText(g, "LV" + (run.rival.level || 1), Math.max(2, Math.min(p.x - 8, (MINI.size || 150) - 30)), Math.max(2, p.y + (p.y > 20 ? -14 : 8)), 1, "#ffd0ea");
     }
     /* nemeses: a big pulsing mark in their colour, pinned to the edge when off the map */
     var ni, nm2;
@@ -8499,7 +8584,7 @@
     if (D.items && D.items.fxOn("eggsense") && run.horde && run.horde.slots > run.horde.used) {
       var ei, en2;
       for (ei = 0; ei < enemies.length; ei++) {
-        en2 = enemies[ei]; if (!en2 || en2.dead || en2.boss || en2.rival || en2.plague || en2.crown || en2.hd) continue;
+        en2 = enemies[ei]; if (!en2 || en2.dead || en2.boss || en2.plague || en2.crown || en2.hd) continue;
         if (hordeCostOf(en2.type) <= run.horde.slots - run.horde.used && hordeRankOf(en2.type) <= hordeRankOf(run.form)) { p = edge(pos(en2.x, en2.y), 4); dot(p, 2.5, "#ffe24a", "#3a2c00"); }
       }
     }
@@ -8543,7 +8628,7 @@
     tickPvpChip();
     if (run && state !== "title") {
       updateSeason();
-      var mmHide = state === "farm" || state === "brawl";
+      var mmHide = state === "brawl";
       if (el.minimapWrap && el.minimapWrap.hidden !== mmHide) el.minimapWrap.hidden = mmHide;
       if (!mmHide) drawMinimap(false);
     }
@@ -8561,16 +8646,15 @@
     if (el.barXp && el.barXp.parentNode.getAttribute("data-tip") !== jt) el.barXp.parentNode.setAttribute("data-tip", jt);
     if ($("skills-chip") && $("skills-chip").getAttribute("data-tip") !== jt) $("skills-chip").setAttribute("data-tip", jt);
     if ($("stats-chip") && $("stats-chip").getAttribute("data-tip") !== bt) $("stats-chip").setAttribute("data-tip", bt);
-    var fullLow = state !== "playing" && run.fullness < D.CARE.lowFullnessThreshold;
-    setBar(el.barFull, run.fullness / D.CARE.fullnessMax, fullLow, fullLow);
-    setBar(el.barHappy, run.happiness / D.CARE.happinessMax, false, run.happiness < 20);
     if (el.carryRow) el.carryRow.hidden = true;
     if (el.hudBits) el.hudBits.textContent = (run.bits || 0) + " Drops";
     /* 17z33: Night Siege's wood, always in sight next to your Drops (it was only shown standing at a fence spot) */
     var wch = $("hud-wood");
     if (run.nest && run.nest.fences) {
-      if (!wch && el.hudBits) { wch = document.createElement("div"); wch.className = "chip chip-wood"; wch.id = "hud-wood"; el.hudBits.parentNode.insertBefore(wch, el.hudBits.nextSibling); }
-      if (wch) { wch.hidden = false; var wtx = myWood() + " Wood"; if (wch.textContent !== wtx) wch.textContent = wtx; }
+      if (!wch && el.hudBits) { wch = document.createElement("div"); wch.className = "chip chip-wood chip-goo"; wch.id = "hud-wood"; el.hudBits.parentNode.insertBefore(wch, el.hudBits.nextSibling); }
+      if (wch) { wch.hidden = false; var GG = D.SIEGE && D.SIEGE.fence && D.SIEGE.fence.goo, hh = run.nest && run.nest.heat ? (run.nest.heat[missionLocalId] || 0) : 0, wtx = myWood() + " Goo";
+        /* Dec 4: how fast it's coming in: quick while you keep knocking dwarves out, a trickle in a lull */
+        if (GG && GG.perKill != null) { var gEv = Math.max(GG.min, GG.every - GG.perNight * ((D.modesUi && D.modesUi.siegeState && (D.modesUi.siegeState() || {}).survived) || 0)), gSec = Math.round(gEv / (GG.trickle + GG.perKill * hh)); wtx += " \u00b7 +1/" + gSec + "s"; wch.classList.toggle("is-hot", hh >= 2); } if (wch.textContent !== wtx) wch.textContent = wtx; }
     } else if (wch) wch.hidden = true;
     var capT = captureTarget();
     var capOk = !!(capT && captureEligible(capT, false).ok && chargeReadyFor(capT));
@@ -8585,29 +8669,9 @@
       el.hudCapture.classList.toggle("is-ready", !!myCatchInReach());
     }
     renderBagRow();
-    var clock = (D.farm && D.farm.battleClock) ? D.farm.battleClock(run) : { text: formatTime(run.time), overtime: false };
+    var clock = { text: formatTime(run.time), overtime: false };
     el.hudTimer.textContent = clock.text;
     el.hudTimer.classList.toggle("is-overtime", !!clock.overtime);
-    var fc = (D.farm && D.farm.farmCountdown) ? D.farm.farmCountdown(run) : null;
-    if (el.hudFarm && farmOnDemand()) {
-      /* the Ranch button (Nov 20): greyed with an enemy close, a countdown while you stand still */
-      var near = state === "playing" ? farmBlocked() : null;
-      el.hudFarm.hidden = state !== "playing" || isEggForm(run.form);
-      var fg = D.farmGates ? D.farmGates.nearest(run, nestList) : null;      /* 17z33: which way the nearest ranch gate is */
-      el.hudFarm.textContent = !fg ? "Ranch" : (fg.dist <= D.farmGates.CFG.reach ? (near ? "Ranch gate: enemies near" : "Ranch gate: press " + (D.input && D.input.touchMode ? "Act" : "E")) : "Ranch gate " + ARR8[gateOct(fg)] + " " + Math.round(fg.dist / 48));
-      el.hudFarm.classList.toggle("is-warn", !!near && !!fg && fg.dist <= D.farmGates.CFG.reach);
-      el.hudFarm.classList.toggle("is-urgent", !!fg && fg.dist <= D.farmGates.CFG.reach && !near);
-      el.hudFarm.title = "The ranch is through a Ranch gate: one in the middle of the start area, and one at every nest your side has taken over.";
-      if (D.minimap && D.minimap.mark && fg) D.minimap.mark("farmgate", { x: fg.x, y: fg.y, color: "#7cf0c0" });
-    } else if (el.hudFarm) {
-      var showFarmCd = !!(fc && state === "playing");
-      el.hudFarm.hidden = !showFarmCd;
-      if (showFarmCd) {
-        el.hudFarm.textContent = fc.text;
-        el.hudFarm.classList.toggle("is-warn", fc.warn === 15);
-        el.hudFarm.classList.toggle("is-urgent", fc.warn === 5);
-      }
-    }
     if (el.hudWeather) {
       var wsnap = run.weather || (D.weather ? D.weather.snapshot(run) : null);
       var wid = wsnap && wsnap.id;
@@ -8623,7 +8687,7 @@
     }
     updateHudRevive();
     if (el.promptBar && D.input && D.input.applyGlyphs) {
-      el.promptBar.hidden = !(state === "playing" || state === "farm" || state === "shop" || state === "paused" || state === "brawl" || state === "levelup");
+      el.promptBar.hidden = !(state === "playing" || state === "shop" || state === "paused" || state === "brawl" || state === "levelup");
       D.input.applyGlyphs(el.promptBar);
     }
     el.hudLevel.textContent = "Lv " + run.level;
@@ -8659,29 +8723,17 @@
       el.evoStrip.classList.toggle("is-ready", st.ready);
     }
     }
-    var tier = D.happinessTier(run.happiness);
-    var bonus = [];
-    if (missionAuth && D.carePenalty) {
-      /* 17z33: the world logic applies only the hunger / misery penalty (data.js carePenalty), so show exactly that */
-      var cp = isEggForm(run.form) ? null : D.carePenalty(run.fullness, run.happiness);
-      if (cp && cp.speed < 0.995) bonus.push("SPD " + Math.round((cp.speed - 1) * 100) + "%");
-      if (cp && cp.rate < 0.995) bonus.push("ATK SPD " + Math.round((cp.rate - 1) * 100) + "%");
-      if (cp && cp.damage < 0.995) bonus.push("DMG " + Math.round((cp.damage - 1) * 100) + "%");
-      if (cp && cp.hunger > 0) bonus.push(run.fullness <= (D.CARE.starveAt || 10) ? "(starving)" : "(hungry)");
-    } else {
-    if (tier.fireRate > 1) bonus.push("ATK SPD +" + Math.round((tier.fireRate - 1) * 100) + "%");
-    if (tier.extraShots) bonus.push("+" + tier.extraShots + " shot");
-    if (tier.damage > 1) bonus.push("DMG +" + Math.round((tier.damage - 1) * 100) + "%");
-    if (tier.fireRate < 1) bonus.push("ATK SPD " + Math.round((tier.fireRate - 1) * 100) + "%");
-    if (tier.damage < 1) bonus.push("DMG " + Math.round((tier.damage - 1) * 100) + "%");
-    }
-    var ngl = neglectState();
-    /* Hungry/Starving must not appear on the combat HUD — hunger has no battle penalty. */
-    var tags = ngl.tags.filter(function (tag) { return tag !== "Starving" && tag !== "Hungry" && tag !== tier.name; });
+    var ngl = neglectState(), tags = ngl.tags.slice();   /* Dec 4: no happiness, so no mood: only what's going on right now */
     if (run.desperation && run.faint <= 0) tags.push("Desperation");
     if (run.atkBoost > 0) tags.push("Power +" + Math.round(run.atkBoost) + "s");
-    el.moodStrip.dataset.tier = tier.id;
-    el.moodStrip.textContent = "Mood: " + tier.name + (bonus.length ? " — " + bonus.join("  ") : "") + (tags.length ? "  ·  " + tags.join(" · ") : "");
+    var moodTxt = tags.join(" · ");
+    if (el.moodStrip.textContent !== moodTxt) el.moodStrip.textContent = moodTxt;
+    el.moodStrip.hidden = !moodTxt;
+    if (el.lootStrip) {                                                   /* Dec 3: what this run's chests gave you */
+      var lootTxt = lootLine();
+      if (el.lootStrip.textContent !== lootTxt) el.lootStrip.textContent = lootTxt;
+      el.lootStrip.hidden = !lootTxt;
+    }
     el.despBanner.classList.toggle("is-on", run.desperation && state === "playing");
     el.vignette.classList.toggle("is-on", run.desperation && (state === "playing" || state === "levelup"));
     if (el.secretVeil) {
@@ -8718,11 +8770,11 @@
       tags.innerHTML = th;
     }
     function tile(v, l) { return "<div class='pause-tile'><b>" + v + "</b><span>" + l + "</span></div>"; }
-    if (tiles) tiles.innerHTML = tile(run.level || 1, "Job level") + tile(run.keeperLevel || 1, "Base level") + tile(run.kills || 0, "KOs") + tile(run.bits || 0, "Drops") + (run.rival ? tile(run.rival.wins + " \u2013 " + run.rival.losses, "vs " + run.rival.name + " (Lv " + run.rival.level + ")") : "");
+    if (tiles) tiles.innerHTML = tile(run.level || 1, "Job level") + tile(run.keeperLevel || 1, "Base level") + tile(run.kills || 0, "KOs") + tile(run.bits || 0, "Drops");
     function meter(label, v, cls, note) {
       return "<div class='pause-meter'><span>" + label + "</span><div class='pause-track'><i class='" + cls + "' style='width:" + Math.round(clamp(v, 0, 100)) + "%'></i></div><b>" + Math.round(v) + (note ? " <small>" + note + "</small>" : "") + "</b></div>";
     }
-    var html = meter("Fullness", run.fullness, "is-food", "") + meter("Happiness", run.happiness, "is-joy", D.happinessTier(run.happiness).name + (run.desperation ? ", desperate" : ""));
+    var html = run.desperation ? "<div class='pause-small'>Desperate!</div>" : "";
     if (!debug) rules = [];
     else if (!rules.length) html += "<div class='ok'>Final form reached.</div>";
     else html += "<div class='evo-list-label'>Possible next forms (debug)</div>";
@@ -8737,7 +8789,7 @@
         (secret ? " <span class='no'>???</span>" : " — " + st.parts.map(function (p) { return "<span class='" + (p.ok ? "ok" : "no") + "'>" + p.label + (p.ok ? " ✓" : "") + "</span>"; }).join(" · ") +
         (st.ready ? " <span class='ok'>READY</span>" : "")) + "</div>";
     }
-    html += "<div class='pause-small'>Meals " + (run.foodEaten || 0) + "  \u00b7  Care mistakes " + (run.careMistakes || 0) + "  \u00b7  Faints " + (run.faints || 0) + "</div>";
+    html += "<div class='pause-small'>Care mistakes " + (run.careMistakes || 0) + "  \u00b7  Faints " + (run.faints || 0) + "</div>";
     el.pauseCare.innerHTML = html;
     if (D.pauseSheet) D.pauseSheet.render($("pause-sheet"), run);   /* 17z33: the cheat sheet (pause-sheet.js) */
     renderPauseExtra();
@@ -8837,9 +8889,9 @@
     if (!grid || !D.cosmetics) return;
     var bitsEl = $("cosmetics-bits");
     if (bitsEl) bitsEl.textContent = D.cosmetics.currencyName() + " " + D.cosmetics.bits();
-    var html = "", kinds = ["outfit", "title", "slimepod", "farm"], ki, list, i, it, owned, eq, cls, price;
+    var html = "", kinds = ["title", "slimepod"], ki, list, i, it, owned, eq, cls, price;
     for (ki = 0; ki < kinds.length; ki++) {
-      html += "<h3 class='cosmetics-kind'>" + (kinds[ki] === "slimepod" ? "Slimepod" : kinds[ki] === "farm" ? "Ranch backdrop" : kinds[ki] === "outfit" ? "Keeper outfit" : "Titles") + "</h3>";
+      html += "<h3 class='cosmetics-kind'>" + (kinds[ki] === "slimepod" ? "Slimepod" : "Titles") + "</h3>";
       html += "<div class='cosmetics-row'>";
       list = D.cosmetics.catalog({ kind: kinds[ki] });
       for (i = 0; i < list.length; i++) {
@@ -8847,10 +8899,9 @@
         owned = D.cosmetics.isUnlocked(it.id);
         eq = D.cosmetics.equipped(it.kind) === it.id;
         cls = "cosmetics-card" + (owned ? " is-owned" : "") + (eq ? " is-equipped" : "") + (it.legendary ? " is-legendary" : "");
-        price = it.legendary ? (owned ? "Found" : "Not for sale") : it.earn ? (owned ? "Earned" : "\ud83d\udd12 " + it.earn) : it.rank ? (owned ? "Earned" : "Keeper Rank " + it.rank) : (it.price ? (it.price + " Goo Coins") : "Free");
+        price = it.legendary ? (owned ? "Found" : "Not for sale") : it.earn ? (owned ? "Earned" : "\ud83d\udd12 " + it.earn) : it.rank ? (owned ? "Earned" : "Rank " + it.rank) : (it.price ? (it.price + " Goo Coins") : "Free");
         html += "<button type='button' class='" + cls + "' data-cid='" + it.id + "'>";
-        if (it.kind === "outfit") html += "<canvas class='cos-prev' width='60' height='72' data-outfit='" + it.id + "'></canvas>";
-        else if (it.col) html += "<i class='cos-dv' style='--a:" + it.col[0] + ";--b:" + it.col[1] + "'></i>";
+        if (it.col) html += "<i class='cos-dv' style='--a:" + it.col[0] + ";--b:" + it.col[1] + "'></i>";
         html += "<strong>" + it.name + "</strong>";
         html += "<span class='sub'>" + it.desc + "</span>";
         html += "<span class='cosmetics-price'>" + price + (eq ? " · Equipped" : (owned && !it.legendary ? " · Equip" : "")) + "</span>";
@@ -8859,12 +8910,6 @@
       html += "</div>";
     }
     grid.innerHTML = html;
-    /* 17z33: each outfit on your own keeper */
-    Array.prototype.forEach.call(grid.querySelectorAll("canvas.cos-prev"), function (cv) {
-      var c = cv.getContext("2d"); c.imageSmoothingEnabled = false;
-      try { c.save(); c.translate(30, 68); c.scale(0.78, 0.78); D.sprites.drawKeeper(c, 0, 0, 1, 0, false, false, false, "down", selectedKeeper || "junior", null, cv.getAttribute("data-outfit")); c.restore(); } catch (e) {}
-      if (!D.cosmetics.isUnlocked(cv.getAttribute("data-outfit"))) cv.classList.add("is-locked");
-    });
     var btns = grid.querySelectorAll(".cosmetics-card"), b;
     for (i = 0; i < btns.length; i++) {
       btns[i].addEventListener("click", function (ev) {
@@ -8876,7 +8921,7 @@
         } else if (rec.earn) {
           showNoticeToast("Earned, not sold: " + rec.earn);
         } else if (rec.rank) {
-          showNoticeToast("Reach Keeper Rank " + rec.rank + " to earn this.");
+          showNoticeToast("Reach Rank " + rec.rank + " to earn this.");
         } else if (!rec.legendary) {
           var r = D.cosmetics.buyAndEquip(id);
           if (!r.ok && r.reason === "broke") showNoticeToast("Need " + rec.price + " Goo Coins");
@@ -8990,7 +9035,7 @@
       row.appendChild(btn);
     });
     var who = D.profile && D.profile.name && D.profile.name(), sub = row.parentNode && row.parentNode.querySelector(".sub");
-    if (sub) sub.textContent = (who ? who + ", pick" : "Pick") + " your projection: how you appear in the Mire.";
+    if (sub) sub.textContent = (who ? who + ", pick" : "Pick") + " your egg.";
     paintKeeperPreviews();
   }
 
@@ -9039,7 +9084,7 @@
     var row = el.eggRow || $("egg-row");
     if (!row) return;
     row.innerHTML = "";
-    var list = (D.EGGS || []).slice();
+    var list = pickerEggs();
     list.forEach(function (egg) {
       var unlocked = isEggUnlocked(egg);
       var btn = document.createElement("button");
@@ -9119,7 +9164,7 @@
     var row = el.eggRow || $("egg-row");
     if (!row || !D.sprites || !D.sprites.drawEgg) return;
     var cards = row.querySelectorAll(".egg-card");
-    var eggs = D.EGGS || [];
+    var eggs = pickerEggs();
     var i, cv, c, id, def, frame, unlockedEggs, pick, size, scale;
     unlockedEggs = eggs.filter(isEggUnlocked);
     for (i = 0; i < cards.length; i++) {
@@ -9157,38 +9202,38 @@
   }
 
   function resolveEggPick() {
-    var eggs = D.EGGS || [];
+    var eggs = pickerEggs();
     var unlocked = eggs.filter(isEggUnlocked);
-    if (selectedEgg === "hatchery" && D.hatchery && D.hatchery.ready() && !online()) return "hatchery";
     if (selectedEgg === "random") {
-      /* a random egg is a surprise all the way down: any line at all, locked or not, and any shell */
+      /* a random egg: any one you have opened (Dec 2: eggs are earned now, so not the locked ones), and any shell */
       if (D.sprites.rollEggPattern) D.sprites.rollEggPattern();
-      if (!eggs.length) return "plub";
-      return eggs[(Math.random() * eggs.length) | 0].id;
+      if (!unlocked.length) return "clear";
+      return lineFromEgg(unlocked[(Math.random() * unlocked.length) | 0].id);
     }
     var i;
+    seedFor = null;
     for (i = 0; i < eggs.length; i++) {
-      if (eggs[i].id === selectedEgg && isEggUnlocked(eggs[i])) return selectedEgg;
+      if (eggs[i].id === selectedEgg && isEggUnlocked(eggs[i])) return lineFromEgg(selectedEgg);
+      /* Dec 3: a locked egg, picked with one of its Element Seeds (lab.js): the seed is used when the run starts */
+      if (eggs[i].id === selectedEgg && eggs[i].element && !eggs[i].premium && D.lab && D.lab.seedCount && D.lab.seedCount(eggs[i].element) > 0) { seedFor = eggs[i].element; return lineFromEgg(selectedEgg); }
     }
-    return unlocked.length ? unlocked[0].id : "plub";
+    return unlocked.length ? lineFromEgg(unlocked[0].id) : "clear";
   }
 
-  function modeDef(id) { var l = (D.MODES && D.MODES.list) || [], i; for (i = 0; i < l.length; i++) if (l[i].id === id) return l[i]; return null; }
+  function modeDef(id) { var l = (D.MODES && D.MODES.list) || [], i; if (D.MODES && D.MODES.off && D.MODES.off[id]) return null; for (i = 0; i < l.length; i++) if (l[i].id === id) return l[i]; return null; }   /* Dec 2: a mode on hold (MODES.off) cannot be picked */
   function guestNow() { return !!(D.online && D.online.isGuest && D.online.isGuest()); }
+  var seedFor = null;
   function confirmEggAndStart() {
     if (D.titleScene && D.titleScene.blockStart && D.titleScene.blockStart()) { sfx("ui"); return; }
     var line = resolveEggPick();
+    if (seedFor && D.lab && D.lab.useSeed && D.lab.useSeed(seedFor)) {
+      showNoticeToast("Used a " + D.lab.seedName(seedFor) + ": this run starts as " + (((D.CLEAR || {}).names || {})[seedFor] || seedFor) + "." + (D.lab.seedCount(seedFor) ? " " + D.lab.seedCount(seedFor) + " left." : ""));
+      seedFor = null;
+    }
     selectedStarter = line;
     persistSettings();
     /* Online: picking an egg leads to the lobby (or straight into a game
      * that is already running) instead of a solo run. */
-    if (line === "hatchery") {
-      /* it is spent the moment the run starts */
-      var spec = D.hatchery.take();
-      selectedEgg = (spec && spec.line) || "plub"; selectedStarter = selectedEgg; persistSettings();
-      if (spec) { startRun(spec.line || "plub", selectedKeeper, spec); return; }
-      line = resolveEggPick();
-    }
     if (D.online && D.online.interceptStart && D.online.interceptStart(line, selectedKeeper)) return;
     startRun(line, selectedKeeper);
   }
@@ -9296,8 +9341,7 @@
     var picked = D.pickEvolution ? D.pickEvolution(run.form, stats) : null;
     var lines = [], i, b, st, nm;
     lines.push("From " + ((D.SPECIES[run.form] && D.SPECIES[run.form].name) || run.form) +
-      "  lv" + run.level + " meals " + run.foodEaten + " joy " + Math.round(run.happiness) +
-      " mostFood=" + ((D.uniqueMostFood && D.uniqueMostFood(run.foodCounts)) || "—"));
+      "  lv" + run.level);
     for (i = 0; i < list.length; i++) {
       b = list[i];
       st = evoStatus(b);
@@ -9326,25 +9370,12 @@
     }
     if (missionAuth && !missionAuth.allowDebugIntents) return;
     if (!debug || !run || run.ended) return;
-    if (name === "bits" || name === "shop" || name === "capture" || name === "charge" || name === "farm" || name === "overtime" || name === "healorb" || name === "farmdue" || name === "weatherEclipse" || name === "weatherMeteor" || name === "weatherRain" || name === "weatherStorm" || name === "weatherClear") {
+    if (name === "bits" || name === "shop" || name === "capture" || name === "charge" || name === "overtime" || name === "healorb" || name === "weatherEclipse" || name === "weatherMeteor" || name === "weatherRain" || name === "weatherStorm" || name === "weatherClear") {
       /* allowed from shop, ranch, or playing */
-    } else if (state !== "playing" && name !== "hp" && state !== "farm") return;
+    } else if (state !== "playing" && name !== "hp") return;
     if (name === "xp") {
       run.xp += run.xpNext;
       tryLevel();
-    } else if (name === "food") {
-      var kinds = ["meat", "fish", "berry"];
-      var fk = kinds[(run.foodEaten || 0) % 3];
-      addToBag(fk, 3);
-      addFloat(run.x, run.y - 28, "Bagged " + fk, "#e85a4a");
-    } else if (name === "feed") {
-      run.fullness = D.CARE.fullnessMax;
-      run.foodEaten += 5;
-      addFloat(run.mx, run.my - 28, "+5 meals", "#e85a4a");
-      checkEvolution();
-    } else if (name === "happy") {
-      run.happiness = D.CARE.happinessMax;
-      checkEvolution();
     } else if (name === "hp") {
       run.hp = run.maxHp;
       run.keeperHp = run.keeperMaxHp;
@@ -9363,8 +9394,6 @@
       if (!rule) return;
       cond = rule.conditions || rule;
       if (cond.minLevel) { run.level = Math.max(run.level, cond.minLevel); run.xpNext = xpNeeded(run.level); }
-      if (cond.minFood) run.foodEaten = Math.max(run.foodEaten, cond.minFood);
-      if (cond.minHappiness) run.happiness = Math.max(run.happiness, cond.minHappiness);
       run.fullness = D.CARE.fullnessMax;
       if (cond.minHpRatio) run.hp = Math.max(run.hp, run.maxHp * cond.minHpRatio + 1);
       run.faint = 0;
@@ -9393,17 +9422,12 @@
       addFloat(run.x, run.y - 28, "Capture charge filled", "#6ad0ff");
     } else if (name === "brawl") {
       startBrawl();
-    } else if (name === "farm") {
-      startFarm({ scheduled: false });
     } else if (name === "overtime") {
       var limit = (D.BATTLE_CFG && D.BATTLE_CFG.duration) || 600;
       run.time = Math.max(run.time, limit + 8);
       addFloat(run.x, run.y - 28, "Overtime", "#ff6060");
     } else if (name === "healorb") {
       spawnOrb("heal", run.x + 40, run.y - 10, 1);
-    } else if (name === "farmdue") {
-      var next = (D.farm && D.farm.nextAt) ? D.farm.nextAt(run) : 180;
-      run.time = Math.max(0, next - 16);
     } else if (name === "weatherEclipse") {
       forceWeather("eclipse");
     } else if (name === "weatherMeteor") {
@@ -9492,8 +9516,8 @@
     fpsFrames += 1;
     fpsAccum += dt;
     if (fpsAccum >= 1) { fps = fpsFrames / fpsAccum; fpsFrames = 0; fpsAccum = 0; }
-    if (feedMenu.open) tickFeedMenu();
     tickEvoOffer(dt);
+    tickElemOffer();
     tickDna(dt);
     tickBiome(dt);
     tickWarAudio(dt);
@@ -9501,8 +9525,9 @@
     tickMoveBar();
     tickBubbles(dt);
     tickLevelWindow(dt);
-    tickLevelFx(state === "playing" || state === "farm" ? dt : 0);
+    tickLevelFx(state === "playing" ? dt : 0);
     tickBolts(state === "playing" ? dt : 0);
+    tickFoeMoves(state === "playing" ? dt : 0);
     tickMusic(dt);
     tickAllyChip();
     tickShiny(dt);
@@ -9514,11 +9539,6 @@
     if (D.modesUi) D.modesUi.tick(dt);
     if (D.inventoryUi) D.inventoryUi.tick();
     if (D.warUi) D.warUi.tick(dt);
-    /* 17z33: the ranch's yard, painted ahead of time: only once the run has settled (not on top of its
-     * start-up loading), 2 ms on a frame with time to spare; a machine that never has one still gets it done,
-     * 1 ms a frame, so walking in never paints the whole yard at once */
-    if (state === "playing" && D.farm && D.farm.prewarm && run && (run.time || 0) > 8 && (dt < 0.02 || run.time > 25)) D.farm.prewarm(dt < 0.02 ? 2 : 1);
-    if (D.farmTrain) D.farmTrain.tick();
     if (D.chat) D.chat.tick(dt);
     if (state === "playing" && run) forecastTick();
     tickStats();
@@ -9534,12 +9554,9 @@
       if (!held) updatePlaying(dt);
     } else if (state === "brawl" && D.brawl && D.brawl.update) {
       D.brawl.update(dt);
-    } else if (state === "farm" && D.farm && D.farm.update) {
-      D.farm.update(dt);
-      stepWorldAway(dt);
     } else {
       D.input.poll();
-      if (run && !run.ended && missionAuth && online() && (state === "levelup" || state === "paused" || (state === "shop" && shopReturnState !== "farm") || state === "evolution")) onlineIdle(dt);
+      if (run && !run.ended && missionAuth && online() && (state === "levelup" || state === "paused" || state === "shop" || state === "evolution")) onlineIdle(dt);
     }
     if (state === "evolution") {
       evoTimer -= dt;
@@ -9554,7 +9571,7 @@
       if (state === "playing" && !held) updateFx(dt);
     }
     if (noticeToastTimer > 0 && state !== "playing") tickNoticeToast(dt);
-    if (run && (state === "playing" || state === "levelup" || state === "paused" || state === "evolution" || state === "farm" || state === "shop")) updateHud();
+    if (run && (state === "playing" || state === "levelup" || state === "paused" || state === "evolution" || state === "shop")) updateHud();
     draw();
     if (D.perfHud && D.perfHud.isOn()) D.perfHud.frame(now, performance.now() - workT0);
     requestAnimationFrame(frame);
@@ -9595,7 +9612,8 @@
     resize();
   }
   function perfTick(rawDt) {
-    if (state !== "playing" && state !== "farm") { PERF.acc = PERF.n = 0; return; }
+    var ts = touchSimple(); if (ts !== PERF.touch) { PERF.touch = ts; resize(); }   /* Dec 4: switching to or from touch changes the drawing size */
+    if (state !== "playing") { PERF.acc = PERF.n = 0; return; }
     if (PERF.soft && !PERF.told && state === "playing") {
       PERF.told = true;
       showNoticeToast("This browser is drawing without your graphics card, so the game is running in low detail. Pause > Graphics help shows how to turn it on.");
@@ -9608,7 +9626,7 @@
     if (PERF.n < 90) return;
     var avg = (PERF.acc / PERF.n) * 1000;
     PERF.acc = PERF.n = 0;
-    if (avg > PERF.slowMs) {
+    if (avg > (touchSimple() ? 24 : PERF.slowMs)) {                  /* Dec 4: on a phone, step down sooner (below ~42 fps) */
       PERF.fastRuns = 0;
       PERF.slowRuns += 1;
       if (PERF.slowRuns >= 2 && PERF.i < PERF.floor) {
@@ -9633,7 +9651,7 @@
   function resize() {
     viewW = window.innerWidth;
     viewH = window.innerHeight;
-    var dpr = Math.min(window.devicePixelRatio || 1, 2) * PERF.q;
+    var dpr = Math.min(window.devicePixelRatio || 1, touchSimple() ? 1.5 : 2) * PERF.q;   /* Dec 4: a phone draws 1.5x at most: pixel art doesn't need more, and the GPU does far less */
     canvas.width = Math.max(1, Math.floor(viewW * dpr));
     canvas.height = Math.max(1, Math.floor(viewH * dpr));
     canvas.style.width = viewW + "px";
@@ -9653,7 +9671,7 @@
   }
 
   function stampHudIcons() {
-    var map = { hp: "bar-label-hp", xp: "bar-label-xp", food: "bar-label-food", joy: "bar-label-joy" };
+    var map = { hp: "bar-label-hp", xp: "bar-label-xp", };
     var name, node, ico, img;
     for (name in map) {
       node = $(map[name]) || document.querySelector('[data-ico="' + name + '"]');
@@ -9706,15 +9724,12 @@
       barHp: $("bar-hp"),
       carryRow: $("carry-row"),
       barXp: $("bar-xp"),
-      barFull: $("bar-full"),
-      barHappy: $("bar-happy"),
       hudTimer: $("hud-timer"),
       minimap: $("minimap"),
       minimapWrap: $("minimap-wrap"),
       hudSeason: $("hud-season"),
       hudSeasonYear: $("hud-season-year"),
       hudSeasonName: $("hud-season-name"),
-      hudFarm: $("hud-farm"),
       hudWeather: $("hud-weather"),
       promptBar: $("prompt-bar"),
       farmScreen: $("farm-screen"),
@@ -9730,6 +9745,7 @@
       pauseExtra: $("pause-extra"),
       evoStrip: $("evo-strip"),
       moodStrip: $("mood-strip"),
+      lootStrip: $("loot-strip"),
       despBanner: $("desperation-banner"),
       vignette: $("vignette"),
       title: $("title-screen"),
@@ -9804,20 +9820,10 @@
 
     D.input.on("confirm", function () {
       if (state === "brawl" && D.brawl) { D.brawl.confirm(); return; }
-      if (state === "farm" && D.farm) { D.farm.interact(); return; }
       confirmMenu();
     });
     D.input.on("back", function () {
-      if (feedMenu.open) { closeFeedMenu(); return; }
       if (state === "brawl" && D.brawl) { D.brawl.back(); return; }
-      if (state === "farm" && D.farm) {
-        /* 17z33: Esc closes what's open; you leave by the WORLD gate */
-        if (statsUi.open) { toggleStats(false); return; }
-        if (skillsUi && skillsUi.open) { toggleSkills(false); return; }
-        if (D.inventoryUi && D.inventoryUi.isOpen()) { D.inventoryUi.toggle(false); return; }
-        showNoticeToast("To leave, walk to the WORLD gate at the bottom of the ranch and press " + (kh("interact").replace(/[\[\]\s]/g, "") || "E") + "."); noticeToastTimer = 3;
-        return;
-      }
       if (state === "paused") setState("playing");
       else if (state === "shop") closeShop();
       else if (state === "keeper") { if (D.online && D.online.cancelSetup) D.online.cancelSetup(); setState("title"); }
@@ -9829,20 +9835,19 @@
       if (state === "brawl" && D.brawl) { D.brawl.togglePause(); return; }
       /* 17z33 (Isaac): Escape with the skill cards up closes them (and drops the shield) instead of pausing */
       if (state === "playing" && levelWin.t > 0 && skillsUi.open) { toggleSkills(false); return; }
-      if (state === "farm") return;
       togglePause();
     });
     D.input.on("nav", function (dir) {
       if (state === "brawl" && D.brawl) { D.brawl.nav(dir); return; }
-      if (state !== "playing" && state !== "farm") focusMenu(dir);   /* at the ranch the keys only walk: the buttons are for the mouse */
+      if (state !== "playing") focusMenu(dir);
     });
     D.input.on("zoom", function (z) {
-      if (state !== "playing" && state !== "farm") return;
+      if (state !== "playing") return;
       showNoticeToast("Zoom " + Math.round(z.zoom * 100) + "%" + (z.sharp ? "  \u00b7  pixel-sharp" : "  \u00b7  wide view (a little soft)"));
       noticeToastTimer = 1.2;
     });
     D.input.on("capture", function () { if (state === "playing") tryCapture(); });
-    D.input.on("useMedicine", function () { if (state === "farm") useMedicine(); else if (state === "playing") doBurst(); });
+    D.input.on("useMedicine", function () { if (state === "playing" && !(skillsUi.open && D.REROLL && D.REROLL.on && run && (statPickOn() || (run.skillPoints > 0 && run.skillOffer && run.skillOffer.length)))) doBurst(); });   /* Dec 4: R rerolls while the level-up cards are open */
     if ($("burst-chip")) $("burst-chip").addEventListener("click", function () { doBurst(); });
     /* E is the one interact key: the shop, a pylon or cache, a slime you can
      * catch, a DNA partner, in that order, whichever is in reach. (C and J
@@ -9850,9 +9855,7 @@
     D.input.on("interact", function () { interactNow(); });
     function interactNow() {
       var ct;
-      if (state === "farm" && D.farm) { D.farm.interact(); return; }
       if (state !== "playing") return;
-      if (enterGate()) return;                                   /* a ranch gate in reach (17z33) */
       if (merchantInRange()) { openShop(); return; }
       if (nestRepairInRange()) { tryNestRepair(); return; }      /* Night Siege: rebuild a smashed egg */
       var fsp = fenceSpotInRange(); if (fsp >= 0) { startFenceBuild(fsp); return; }   /* Night Siege: hold to put up a fence */
@@ -9862,15 +9865,14 @@
       if (!dnaBox && dnaMate()) { dnaAsk(); return; }
       if (!missionAuth) { ct = captureTarget(); if (ct) tryCapture({ enemy: ct }); }
     }
-    D.input.on("feed", function () { toggleFeedMenu(); });
 
     /* ---- controller: the buttons a run needs, and steering the small windows ---- */
     function padPopup() {
-      if (state !== "playing" && state !== "farm") return null;
+      if (state !== "playing") return null;
       var b;
       if (dnaBox && (b = $("dna-box")) && !b.hidden) return b;
+      if (elemOfferShown() && (b = $("elem-offer")) && !b.hidden) return b;
       if (evoOfferShown() && (b = $("evo-offer")) && !b.hidden) return b;
-      if (feedMenu.open && (b = $("feed-menu")) && !b.hidden) return b;
       if ((b = $("skills-panel")) && !b.hidden) return b;
       if ((b = $("stats-panel")) && !b.hidden) return b;
       return null;
@@ -9894,7 +9896,6 @@
       if (!box) return;
       if (box.id === "dna-box") dnaPick(-1);
       else if (box.id === "evo-offer") answerEvoOffer(false);
-      else if (box.id === "feed-menu") closeFeedMenu();
       else if (box.id === "skills-panel") toggleSkills(false);
       else if (box.id === "stats-panel") toggleStats(false);
     }
@@ -9913,14 +9914,12 @@
     });
     D.input.on("back", function () {
       var box;
-      if (!padActive() || !(box = padPopup()) || box.id === "feed-menu") return;   /* the feed menu already closes on back */
+      if (!padActive() || !(box = padPopup())) return;
       padClose(box);
     });
     D.input.on("padButton", function (b) {
       if (state !== "playing") return;
-      if (b === "lb") toggleFeedMenu();
-      else if (b === "rb") doBurst();
-      else if (b === "lt") askFarm();
+      if (b === "rb") doBurst();
       else if (b === "select") { if (skillsActive()) toggleSkills(); }
       else if (b === "r3") { if (statsActive()) toggleStats(); }
       else if (b === "l3") togglePvp();
@@ -9937,8 +9936,6 @@
     D.hud = {
       act: function (what) {
         if (what === "burst") doBurst();
-        else if (what === "farm") askFarm();
-        else if (what === "feed") toggleFeedMenu();
         else if (what === "skills") { if (skillsActive()) toggleSkills(); }
         else if (what === "stats") { if (statsActive()) toggleStats(); }
         else if (what === "inv") { if (D.inventoryUi) D.inventoryUi.toggle(); }
@@ -9954,12 +9951,9 @@
         o.burstPct = run.burstLeft > 0 ? Math.round(100 * run.burstLeft / ((D.BURST && D.BURST.time) || 1)) : Math.floor(run.burst || 0);
         o.burstLive = run.burstLeft > 0;
         o.burstOn = !!D.BURST && !o.egg;
-        o.farmOn = false;                                                        /* 17z33: the ranch is a gate you walk to */
-        o.farmGoing = farmGo ? Math.max(0, farmGo.left) : 0;
-        o.act = (D.farmGates && D.farmGates.inReach(run, nestList) && !o.egg) ? "Ranch" : merchantInRange() ? "Shop" : nestRepairInRange() ? "Fix egg" : fenceSpotInRange() >= 0 ? "Build" : usableProp() ? "Use" : null;
+        o.act = merchantInRange() ? "Shop" : nestRepairInRange() ? "Fix egg" : fenceSpotInRange() >= 0 ? "Build" : usableProp() ? "Use" : null;
         if (!o.act) { ct = captureTarget(); if (ct && chargeReadyFor(ct)) o.act = "Catch"; }
         if (!o.act && !dnaBox && dnaMate()) o.act = "DNA";
-        o.feedOn = false;                                                        /* feeding is at the ranch */
         o.down = !!(run.downed || run.faint > 0);
         o.pvp = !!D.PVP;
         o.pvpUp = !!run.pvpFlag;
@@ -9979,6 +9973,10 @@
       if (ev.repeat || state !== "playing") return;
       var tg = ev.target && ev.target.tagName;
       if (tg === "INPUT" || tg === "TEXTAREA") return;
+      if (!dnaBox && skillsUi.open && (ev.key === "r" || ev.key === "R") && run && (statPickOn() || (run.skillPoints > 0 && run.skillOffer && run.skillOffer.length)) && D.REROLL && D.REROLL.on) { doReroll(); ev.preventDefault(); ev.stopImmediatePropagation(); return; }
+      if (!dnaBox && skillsUi.open && statPickOn() && STAT_KEYS.indexOf(ev.key) >= 0 && run.statOffer[STAT_KEYS.indexOf(ev.key)]) {   /* Dec 4: the stat picks */
+        pickStat(run.statOffer[STAT_KEYS.indexOf(ev.key)]); ev.preventDefault(); ev.stopImmediatePropagation(); return;
+      }
       if (!dnaBox && skillsUi.open && skillsUi.cards && ev.key >= "1" && ev.key <= "9" && skillsUi.cards[+ev.key - 1]) {
         addSkill(skillsUi.cards[+ev.key - 1]); ev.preventDefault(); ev.stopImmediatePropagation(); return;
       }
@@ -9995,6 +9993,13 @@
       D.perfHud.toggle();
     });
     window.addEventListener("keydown", function (ev) {
+      if (!elemOfferShown() || ev.repeat || !/^[1-9]$/.test(ev.key)) return;
+      if (ev.target && /INPUT|TEXTAREA/.test(ev.target.tagName || "")) return;
+      if (run.branchOffer) { if (ev.key === "1" || ev.key === "2") { pickBranch(ev.key === "1" ? "stay" : "go"); ev.preventDefault(); ev.stopPropagation(); } return; }
+      var els = (D.CLEAR && D.CLEAR.elements) || [], k = +ev.key - 1;
+      if (els[k]) { pickElement(els[k]); ev.preventDefault(); ev.stopPropagation(); }
+    }, true);
+    window.addEventListener("keydown", function (ev) {
       if (!evoOfferShown() || ev.repeat) return;
       if (ev.key === "y" || ev.key === "Y") answerEvoOffer(true);
       else if (ev.key === "n" || ev.key === "N") answerEvoOffer(false);
@@ -10004,12 +10009,6 @@
       if (ev.target && /INPUT|TEXTAREA/.test(ev.target.tagName || "")) return;
       if (statsActive()) toggleStats();
     });
-    window.addEventListener("keydown", function (ev) {
-      if (ev.repeat || !(ev.key === "g" || ev.key === "G")) return;
-      if (ev.target && /INPUT|TEXTAREA/.test(ev.target.tagName || "")) return;
-      askFarm();
-    });
-    if ($("hud-farm")) $("hud-farm").addEventListener("click", function () { askFarm(); });
     /* 17z33: Report a bug (bug-report.js) */
     ["btn-pause-bug", "btn-go-bug"].forEach(function (id) { if ($(id)) $(id).addEventListener("click", function () { if (D.bugReport) D.bugReport.open(); }); });
     if ($("hud-emote")) $("hud-emote").addEventListener("click", function () { if (D.emotes) D.emotes.open(); });
@@ -10019,6 +10018,14 @@
       togglePvp();
     });
     if ($("hud-pvp")) $("hud-pvp").addEventListener("click", function () { togglePvp(); });
+    /* Dec 4: Z: choose your element from what your Clear Slime has soaked up */
+    window.addEventListener("keydown", function (ev) {
+      if (ev.repeat || debug || ev.key !== "z") return;
+      if (ev.target && /INPUT|TEXTAREA/.test(ev.target.tagName || "")) return;
+      openElementMenu();
+    });
+    if ($("soak-chip")) $("soak-chip").addEventListener("click", function () { openElementMenu(); });
+    if ($("elem-offer-later")) $("elem-offer-later").addEventListener("click", function () { declineElement(); });
     window.addEventListener("keydown", function (ev) {
       if (ev.repeat || !(ev.key === "k" || ev.key === "K")) return;
       if (ev.target && /INPUT|TEXTAREA/.test(ev.target.tagName || "")) return;
@@ -10030,13 +10037,6 @@
     if ($("stats-close")) $("stats-close").addEventListener("click", function () { toggleStats(false); });
     if ($("btn-evo-yes")) $("btn-evo-yes").addEventListener("click", function () { answerEvoOffer(true); });
     if ($("btn-evo-no")) $("btn-evo-no").addEventListener("click", function () { answerEvoOffer(false); });
-    D.input.on("slot", function (i) {
-      if (feedMenu.open) { feedPick(i); return; }
-      if (state === "farm" && D.farm) D.farm.selectSlot(i);
-    });
-    D.input.on("slotDelta", function (dir) {
-      if (state === "farm" && D.farm) D.farm.scrollSlot(dir);
-    });
     D.input.on("menu", function () {
       if (state === "playing") setState("paused");
       else if (state === "paused") setState("playing");
@@ -10048,40 +10048,6 @@
         el.promptBar.setAttribute("data-source", D.input.lastSource);
       }
     });
-
-    if (D.farm && D.farm.install) {
-      D.farm.install({
-        sfx: sfx,
-        getRun: function () { return run; },
-        setState: setState,
-        warn: function (mark, left) {
-          var msg = mark <= 5 ? "Ranch visit in 5 seconds!" : "Ranch visit in 15 seconds";
-          showNoticeToast(msg);
-          if (el.hudFarm) {
-            el.hudFarm.hidden = false;
-            el.hudFarm.textContent = "Ranch in 00:" + (mark < 10 ? "0" : "") + mark;
-            el.hudFarm.classList.toggle("is-warn", mark === 15);
-            el.hudFarm.classList.toggle("is-urgent", mark === 5);
-          }
-        },
-        float: function (x, y, text, color) {
-          addFloat(x, y, text, color);
-          if (state === "farm") showNoticeToast(text);
-        },
-        useItem: useBagItem,
-        openShop: openShop,
-        getBank: function () { return (save && save.vault) || []; },
-        act: function (intent) { return missionAuth ? missionAuth.act(intent) : { ok: false, reason: "no-auth" }; },
-        hasAuth: function () { return !!missionAuth; },
-        getAuth: function () { return missionAuth; },
-        localId: function () { return missionLocalId; },
-        onReturn: function (reason) {
-          applyPendingBoost();
-          if (state === "farm" || (D.farm && !D.farm.isActive())) setState("playing");
-          updateHud();
-        }
-      });
-    }
 
     if (D.brawl && D.brawl.install) {
       D.brawl.install({
@@ -10226,11 +10192,7 @@
     /* Debug keys: F food, H happy, X xp, E meet evo, K hurt, U hide panel */
     window.addEventListener("keydown", function (ev) {
       if (!debug) return;
-      if (state === "farm" && ("eEfF123456789".indexOf(ev.key) >= 0 || ev.key === "Tab")) return;
       if (ev.key === "u" || ev.key === "U") { setCleanHud(!cleanHud); return; }
-      if (ev.key === "F") debugAction("food");
-      if (ev.key === "G") debugAction("feed");
-      if (ev.key === "H") debugAction("happy");
       if (ev.key === "X") debugAction("xp");
       if (ev.key === "E") debugAction("evo");
       if (ev.key === "y" || ev.key === "Y") debugAction("hatch");
@@ -10248,7 +10210,6 @@
       if (ev.key === "v" || ev.key === "V") debugAction("capture");
       if (ev.key === "n" || ev.key === "N") debugAction("charge");
       if (ev.key === "j" || ev.key === "J") debugAction("brawl");
-      if (ev.key === "I") debugAction("farm");
       if (ev.key === "L") debugAction("overtime");
       if (ev.key === "T") debugAction("healorb");
       if (ev.key === "Z") debugAction("farmdue");
@@ -10314,7 +10275,6 @@
     endRun: function () { endRun(); },
     dropRun: function () { run = null; missionAuth = null; D.missionAuth = null; },
     pushEvents: function (list) { if (list && list.length) Array.prototype.push.apply(missionEvents, list); },
-    startFarm: function () { return startFarm({ scheduled: true, fromAuth: true }); },
     selected: function () { return { keeper: selectedKeeper, egg: selectedEgg, starter: selectedStarter }; },
     isDebug: function () { return debug; }
   };
@@ -10329,11 +10289,11 @@
   /* for the profile card */
   D.setKeeper = function (id) { if (isKnownKeeper(id)) selectedKeeper = id; };
   D.saveInfo = function () {
-    var n = 0, i, list = D.EGGS || [];
-    for (i = 0; i < list.length; i++) if (list[i].starter || save.eggUnlocks[list[i].id]) n += 1;
+    var n = 0, i, list = pickerEggs();
+    for (i = 0; i < list.length; i++) if (eggState(list[i]).open) n += 1;
     var mt = {}, k;
     for (k in (save.memories || {})) if (save.memories[k] && save.memories[k].tier) mt[k] = save.memories[k].tier;
-    return { eggs: n, eggsTotal: list.length, bestTime: save.bestTime || 0, bestForm: save.bestForm || "", memTiers: mt, trophies: (save.trophies || []).length, rivalWins: (save.hub && save.hub.rivalWins) || 0 };
+    return { eggs: n, eggsTotal: list.length, bestTime: save.bestTime || 0, bestForm: save.bestForm || "", memTiers: mt };
   };
   D.getState = function () { return state; };
   D.localSimId = function () { return missionLocalId; };
@@ -10349,9 +10309,6 @@
   D.simAct = function (intent) { if (!missionAuth || !intent) return null; intent.id = missionLocalId; return missionAuth.act(intent); };
   D.startBrawl = startBrawl;
   D.maybeStartBrawl = maybeStartBrawl;
-  D.startFarm = startFarm;
-  D.openFarm = startFarm;
-  D.maybeStartFarm = maybeStartFarm;
   D.resumeAfterIntermission = resumeAfterIntermission;
   D.ensureSession = ensureSession;
   D.getSession = function () { return run && run.session; };
@@ -10361,19 +10318,17 @@
   D.getSelectedEgg = function () { return selectedEgg; };
   /* what js/hub.js reads and sets: the same choices the old menus made */
   function menuEggs() {
-    var list = D.EGGS || [], out = [], i, d, st, firstOpen = null;
+    var list = pickerEggs(), out = [], i, d, st, firstOpen = null, kinds, FL = D.FLAVORS || {};
     for (i = 0; i < list.length; i++) {
       d = list[i]; st = eggState(d);
       if (st.open && !firstOpen) firstOpen = d;
-      out.push({ id: d.id, name: d.name, frame: d.frame, locked: !st.open, hatch: d.hatch,
-        blurb: st.open ? (d.blurb || "") : "Locked. Raise one to Knight in the Hatchery to open this line." });
+      kinds = (d.siblings || []).map(function (s) { var x = eggDefOf(s); return x && x.flavor && FL[x.flavor] ? FL[x.flavor] : null; }).filter(Boolean);
+      out.push({ id: d.id, name: d.name, frame: d.frame, locked: !st.open, hatch: d.hatch, kinds: kinds.length, element: d.element || null, premium: d.premium || null, seedCore: !!d.seedCore,
+        seeds: !st.open && d.element && !d.premium && D.lab && D.lab.seedCount ? D.lab.seedCount(d.element) : 0,
+        blurb: st.open ? (kinds.length > 1 ? "Hatches one of " + kinds.length + " " + (d.element || "") + " slimes, at random: " + kinds.map(function (f) { return f.name + " (" + f.says + ")"; }).join(", ") + "." : (d.blurb || ""))
+          : "Locked. Start as a Clear Slime and take " + (((D.CLEAR || {}).names || {})[d.element] || "this element") + " at level 5 to open it for good." });
     }
-    /* your Hatchery partner, once it has hatched: one run, instead of an egg (not online) */
-    var hs = D.hatchery && !online() ? D.hatchery.state() : null;
-    if (hs && hs.ready) out.unshift({ id: "hatchery", name: (D.SPECIES[hs.egg.form] && D.SPECIES[hs.egg.form].name) || hs.egg.form, hatchery: true, form: hs.egg.form, frame: firstOpen ? firstOpen.frame : "egg_08", locked: false,
-      scale: [0.95, 0.9, 0.8, 0.55][hs.egg.stage - 1] || 0.7,
-      blurb: "From your Hatchery: a " + D.rank(D.hatchery.rules.STAGES[hs.egg.stage]) + ", job level " + (D.hatchery.rules.CFG.level[hs.egg.stage - 1] || 1) + ". One run only. When it falls it is gone, and a new egg takes its place." });
-    out.push({ id: "random", name: "Random egg", frame: firstOpen ? firstOpen.frame : "egg_08", random: true, locked: false, blurb: "A surprise: any egg in the game, even ones you haven't opened." });
+    out.push({ id: "random", name: "Random egg", frame: firstOpen ? firstOpen.frame : "egg_08", random: true, locked: false, blurb: "A surprise: any egg you have opened." });
     return out;
   }
   D.menu = { focus: function () { focusMenu(); },
@@ -10390,7 +10345,7 @@
     eggFrame: function () { var l = menuEggs(), i; for (i = 0; i < l.length; i++) if (l[i].id === selectedEgg) return l[i].frame; return l.length ? l[0].frame : "egg_08"; },
     cpu: function () { return selectedCpuBots; },
     mode: function () { return selectedMode; },
-    modes: function () { return (D.MODES && D.MODES.list) || []; },
+    modes: function () { return (D.MODES && (D.MODES.shown || D.MODES.list)) || []; },
     setMode: function (id) { if (modeDef(id)) { selectedMode = id; persistSettings(); } return selectedMode; },
     setCpu: function (n) { return setCpuBots(n); },
     cpuMax: function () { return (D.BRAWL_CFG && D.BRAWL_CFG.botCountMax != null) ? D.BRAWL_CFG.botCountMax : 5; },
@@ -10403,11 +10358,9 @@
     },
     memoryText: memoryText,
     gear: function () { return D.items ? D.items.summary() : []; },
-    trophies: trophyList,
     info: function () {
       var i = D.saveInfo(), h = save.hub || {};
-      return { eggs: i.eggs, eggsTotal: i.eggsTotal, eggsSeen: h.eggsSeen == null ? i.eggs : h.eggsSeen, bits: D.cosmetics && D.cosmetics.bits ? D.cosmetics.bits() : 0,
-        rival: h.lastRival || null, rivalWins: h.rivalWins || 0, rivalLosses: h.rivalLosses || 0 };
+      return { eggs: i.eggs, eggsTotal: i.eggsTotal, eggsSeen: h.eggsSeen == null ? i.eggs : h.eggsSeen, bits: D.cosmetics && D.cosmetics.bits ? D.cosmetics.bits() : 0 };
     }
   };
   D.setSelectedEgg = function (id) { selectedEgg = id; };
@@ -10463,12 +10416,6 @@
       while (left > 0) {
         n = Math.min(0.05, left);
         D.brawl.update(n);
-        left -= n;
-      }
-    } else if (state === "farm" && D.farm && D.farm.update) {
-      while (left > 0) {
-        n = Math.min(0.05, left);
-        D.farm.update(n);
         left -= n;
       }
     }

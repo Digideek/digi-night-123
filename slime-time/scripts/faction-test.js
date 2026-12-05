@@ -80,7 +80,7 @@ ok(!sim._trusts(p, f.a), "turn on a biome and its trust drains until it is hosti
 const tf = sim._trustOf(p, f.b);
 sim.time += F.fadeAfter + 40; sim._facT = 0; sim._updateFactions(1);
 ok(sim._trustOf(p, f.b) < tf, "trust you stop earning fades (" + tf + " → " + sim._trustOf(p, f.b) + ")");
-ok(sim._factionOf({ type: typeOf(f.a), plague: {} }) === null && sim._factionOf({ type: "x", rival: true }) === null, "infected slimes and the rival belong to nobody: always hostile");
+ok(sim._factionOf({ type: typeOf(f.a), plague: {} }) === null, "infected slimes belong to nobody: always hostile");
 
 console.log(failed ? failed + " failed" : "all passed");
 process.exit(failed ? 1 : 0);

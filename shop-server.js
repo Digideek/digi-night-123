@@ -1,4 +1,4 @@
-/* The hat shop, real money (Dec 1). Part of host-game.js, only where accounts are on.
+/* The Shop, real money (Dec 1): accessories and skins. Part of host-game.js, only where accounts are on.
  *
  *   POST /api/shop/catalog    { token? }         -> { ok, live, currency, items: [{ id, cents }], owned: [ids] }
  *   POST /api/shop/checkout   { token, item }    -> { ok, url }     the buyer is sent to Stripe's own payment page
@@ -6,22 +6,22 @@
  *
  * How a purchase goes:
  *   1. A signed-in player presses Buy. We ask Stripe for a Checkout page for that ONE item at OUR price
- *      (slime-time/js/hat-shop-data.js) and send the player there. No card detail ever touches this server.
+ *      (slime-time/js/store-catalog.js) and send the player there. No card detail ever touches this server.
  *   2. Stripe calls /api/shop/webhook when the payment is complete. We check Stripe's signature on the message,
- *      then write the item into the account's file (`owned`). That, and only that, is what makes a hat theirs.
- *   3. The player lands back on the game; it asks /catalog and finds the hat in `owned`.
+ *      then write the item into the account's file (`owned`). That, and only that, is what makes it theirs.
+ *   3. The player lands back on the game; it asks /catalog and finds it in `owned`.
  *
  * To switch it on (HOSTING.md): set STRIPE_SECRET_KEY and STRIPE_WEBHOOK_SECRET on the host, and in the Stripe
  * dashboard add a webhook to https://<the game>/api/shop/webhook for "checkout.session.completed" (and
- * "checkout.session.async_payment_succeeded"). Without both keys the shop shows the hats but sells nothing.
- * Refunds are made in the Stripe dashboard; a "charge.refunded" message takes the hat back.
+ * "checkout.session.async_payment_succeeded"). Without both keys the shop shows what there is but sells nothing.
+ * Refunds are made in the Stripe dashboard; a "charge.refunded" message takes the item back.
  */
 "use strict";
 var fs = require("fs");
 var path = require("path");
 var crypto = require("crypto");
 var https = require("https");
-var CATALOG = require("./slime-time/js/hat-shop-data.js");
+var CATALOG = require("./slime-time/js/store-catalog.js");
 
 var MAX_BODY = 256 * 1024, TOLERANCE = 5 * 60;
 var accounts = null;
@@ -69,7 +69,7 @@ function baseUrl(req) {
   var host = String(h["x-forwarded-host"] || h.host || "").split(",")[0].trim();
   return /^[A-Za-z0-9.:\-\[\]]+$/.test(host) ? proto + "://" + host : "";
 }
-/* the payment is in: the hat is theirs. Safe to be told twice. */
+/* the payment is in: it is theirs. Safe to be told twice. */
 function grant(key, itemId, ref) {
   var acc, f;
   if (!/^[a-z0-9+_-]+$/.test(String(key || "")) || !CATALOG.byId[itemId]) return false;
@@ -101,8 +101,8 @@ var OPS = {
   },
   checkout: function (b, req) {
     var acc = accounts._byToken(b.token), it = CATALOG.byId[String(b.item || "")], base = baseUrl(req), form;
-    if (!acc) return Promise.resolve([401, { reason: "Sign in to buy a hat." }]);
-    if (!it) return Promise.resolve([400, { reason: "No such hat." }]);
+    if (!acc) return Promise.resolve([401, { reason: "Sign in to buy." }]);
+    if (!it) return Promise.resolve([400, { reason: "That is not for sale." }]);
     if (acc.owned && acc.owned[it.id]) return Promise.resolve([409, { reason: "You already own that one." }]);
     if (!live()) return Promise.resolve([503, { reason: "The shop is not open yet." }]);
     if (!base) return Promise.resolve([400, { reason: "Bad request" }]);

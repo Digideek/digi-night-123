@@ -7,7 +7,7 @@ from PIL import Image
 import make_slimes as M, looks as L
 from multiprocessing import Pool
 SP=json.load(open(sys.argv[1])); GAME=sys.argv[2]; OUT=os.path.join(GAME,"assets","sprites","atlases-slimes")
-ELMAP={"fire":"fire","ice":"ice","water":"water","nature":"earth","beast":"earth","wind":"wind","machine":"lightning","slime":"poison","dark":"dark","holy":"light"}
+ELMAP={"fire":"fire","ice":"ice","water":"water","nature":"earth","beast":"earth","wind":"wind","machine":"lightning","slime":"poison","dark":"dark","holy":"light","clear":"clear","magma":"magma"}
 ELDER="oldglop"   # the guide: an old mossy slime with white brows and a moustache
 VARS=[("",0,False,None),("_d",0,True,None),("_c",1,False,None),("_cd",1,True,None),("_s",0,False,"sherbet")]     # _s: the swirled look (make_slimes.py SWIRLS)
 def save_sheet(atlas,path):
@@ -34,6 +34,7 @@ def one(id_):
     lk=L.LOOKS[body]; ov={k:v for k,v in lk[4].items() if k!="EYES"}
     rec=None
     for suf,gl,db,sw in VARS:
+        if el=="clear": gl,db,sw=1,False,None                  # the Clear Slime is always plain see-through, in all five files
         L.setlook({'glass':gl,'debris':db,'elder':elder,'eyes':SP[id_].get('eyes'),'mouth':SP[id_].get('mouth'),'swirl':sw},ov)
         M.GEOM["tiny"]=dict(M.GEOM["tiny"]); M.FACE["tiny"]=dict(M.FACE["tiny"])
         M.GEOM["tiny"]["a"]=min(11.0,M.GEOM["tiny"]["a"]*1.25); M.GEOM["tiny"]["h"]*=1.3; M.FACE["tiny"]["mt"]=.70
@@ -42,21 +43,33 @@ def one(id_):
         fr=[M.render(el,size,rar,"idle",f,dec) for f in range(16)]
         if rec is None:
             M.render(el,size,rar,"idle",0,dec); bh,bw=M.LAST_BOX
-        fr+=[M.render(el,size,rar,"walk",f,dec) for f in range(13)]
+        fr+=[M.render(el,size,rar,"walk",f,dec) for f in range(M.WALK_N)]
         W,H=M.frame_size(size); n=len(fr)
-        atlas=np.zeros((H,n*(W+1)-1,4),np.uint8)
-        for i,im in enumerate(fr): atlas[:,i*(W+1):i*(W+1)+W]=im
+        cols=(n+1)//2                                   # two rows, so the widest sheet stays about 4000 across
+        atlas=np.zeros((2*H+1,cols*(W+1)-1,4),np.uint8)
+        for i,im in enumerate(fr): atlas[(i//cols)*(H+1):(i//cols)*(H+1)+H,(i%cols)*(W+1):(i%cols)*(W+1)+W]=im
         save_sheet(atlas,os.path.join(OUT,id_+suf+".png"))
         if rec is None:
-            rec={"image":"assets/sprites/atlases-slimes/"+id_+".png","w":W,"h":H,"idle":16,"walk":13,"fps":16,"cols":n,"rows":1,"gap":1,"bh":bh+1,"bw":bw,"sv":1,
+            rec={"image":"assets/sprites/atlases-slimes/"+id_+".png","w":W,"h":H,"idle":16,"walk":M.WALK_N,"fps":16,"wfps":M.WALK_FPS,"cols":cols,"rows":2,"gap":1,"bh":bh+1,"bw":bw,"sv":1,
                  **({"hd":M.HD[size]} if M.HD.get(size,1)>1 else {}),      # hd: how many sheet pixels per unit (2 = a fine-detail sheet)
                  "slime":{"element":el,"size":size,"rarity":rar,"body":lk[1]}}
     return id_,rec
 if __name__=="__main__":
     os.makedirs(OUT,exist_ok=True)
-    with Pool(4) as p: res=dict(p.map(one,list(SP),chunksize=4))
-    idx={k:res[k] for k in SP}      # the order of species.json is the order the game lists them in
     p_=os.path.join(GAME,"js","up-atlas-index.js"); lines=open(p_).read().split("\n"); out=[]
+    if len(sys.argv)>3:             # build_game.py <species.json> <game_dir> id,id : redraw only these, keep the rest of the index
+        only=[k for k in sys.argv[3].split(",") if k in SP]; old={}
+        for ln in lines:
+            if ln.startswith("  global.UP_ATLAS_INDEX = "): old=json.loads(ln[len("  global.UP_ATLAS_INDEX = "):].rstrip().rstrip(";"))
+        res=dict(old); res.update(dict(one(k) for k in only))
+    else:
+        with Pool(4) as p: res=dict(p.map(one,list(SP),chunksize=4))
+    idx={k:res[k] for k in SP if k in res}      # the order of species.json is the order the game lists them in
+    # Dec 3: sheets drawn by their own scripts (the Metal line, metal_line.py, "custom") are not in species.json: keep them
+    for ln in lines:
+        if ln.startswith("  global.UP_ATLAS_INDEX = "):
+            for k,v in json.loads(ln[len("  global.UP_ATLAS_INDEX = "):].rstrip().rstrip(";")).items():
+                if v.get("custom") and k not in idx: idx[k]=v
     for ln in lines:
         if ln.startswith("  global.UP_ATLAS_INDEX = "):
             out.append("  /* Slime Time: one original slime sheet set per creature, drawn by scripts/art/slimes/build_game.py. Five sheets each:")

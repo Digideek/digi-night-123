@@ -2,7 +2,7 @@
 """Slime sprite generator (original art, drawn pixel by pixel from the Slime Art Bible).
 Usage: make_slimes.py <out_dir>
 Writes <out_dir>/atlases-slimes/<id>.png + .json (same single-row layout as atlases-up-all:
-16 idle frames then 13 walk frames, 1px gap), slimes-manifest.json and preview images."""
+16 idle frames then 26 walk frames (WALK_N), 1px gap), slimes-manifest.json and preview images."""
 import sys, os, json, math, random
 import numpy as np
 from PIL import Image, ImageDraw
@@ -30,6 +30,8 @@ PAL = {
  "ice":      ["2a4a78","7fb4e6","b4dcf8","dcf1ff","ffffff","ffffff","8fd0ff","c8fbff"],
  "light":    ["8a6412","e6c45a","fff1b8","fffbe6","ffffff","ffc83a","ffffff","ffe27a"],
  "dark":     ["0a0612","1c1030","2e1c4a","4a2f72","8a6ac0","e66bff","7a2a8a","ff5ae0"],
+ "magma":    ["120402","2e0c06","441208","6a1c0c","ff8a2a","ff5a10","ffb030","ffe070"],   # Dec 2: fire's heavy branch, dark crust with glowing seams
+ "clear":    ["56647c","9fb2c8","cfdcea","eef4fa","ffffff","c2d0e2","ffffff","ffffff"],   # the Clear Slime (data.js CLEAR): no element, plain glass
 }
 GEOM = {  # canvas, half-width a, height h
  "tiny":     dict(W=32,H=32,a=8.0, h=9.0),
@@ -98,28 +100,46 @@ def eyes_for(kind,size,rar):
 FACE = { # eye-top t, half gap px, mouth t
  "standard":dict(et=.76,gap=2,mt=.50), "giant":dict(et=.78,gap=4,mt=.52), "tiny":dict(et=0,gap=0,mt=.5)}
 
+# Walking (Dec 2, Isaac: "add a bunch of frames... maybe double it"): 26 frames, twice what there was, played twice
+# as fast, so one hop takes as long as before and is twice as smooth. HOP_T: where in the cycle the crouch ends, the
+# slime leaves the ground, lands, and is at its flattest (sprites.js HOP carries the body through the same beats).
+WALK_N=26; WALK_FPS=36; HOP_T=(0.13,0.22,0.72,0.80)
 def geom_for(size, anim, f):
     g=dict(GEOM[size]); a,h=g["a"],g["h"]; lift=0.0; ar=al=a; dx=0
+    lean=0.0; tap=0.0; fde=0.0; fdx=0        # lean: top carried sideways (per unit of height); tap: + narrow top, - narrow foot; fde, fdx: where the face sits
     if anim=="idle":
         s=0.055*math.sin(2*math.pi*f/16)
         ar=al=a*(1+s*0.6); h=h*(1-s)
-    elif size=="giant":      # ooze: front edge pushes out, back edge catches up
-        p=f/13.0
-        ar=a*(1+0.10*math.sin(2*math.pi*p)); al=a*(1+0.10*math.sin(2*math.pi*p-2.4))
-        h=h*(1-0.07*math.sin(2*math.pi*p-1.0)); dx=round(1.5*math.sin(2*math.pi*p-0.6))
+    elif size=="giant":      # too heavy to jump: it gathers itself, heaves its top forward and lets the rest roll after
+        p=f/float(WALK_N); w=2*math.pi*p
+        ar=a*(1+0.10*math.sin(w)); al=a*(1+0.10*math.sin(w-2.4))
+        h=h*(1-0.13*math.sin(w-1.0)); dx=round(1.5*math.sin(w-0.6))
+        lean=0.10*math.sin(w-0.2); tap=0.14*math.sin(w-1.6)
+        fde=0.022*math.sin(w-2.0); fdx=1 if math.sin(w-0.2)>0.35 else 0
         ar=min(ar,22.5); al=min(al,22.5)
-    else:                    # bounce
-        p=f/13.0; H=7.0 if size=="tiny" else 6.0
-        H=max(3.0,min(H,g["H"]-2-h-(10.5 if size=="tiny" else 4.5)))
-        if p<0.15: s=0.24*(p/0.15)
-        elif p<0.25: s=0.24-0.42*((p-0.15)/0.10)
-        elif p<0.80:
-            u=(p-0.25)/0.55; lift=H*math.sin(math.pi*u); s=-0.18*abs(math.cos(math.pi*u))
-        elif p<0.92: s=0.26*math.sin(math.pi*min(1,(p-0.80)/0.12)*0.5+0.0)
-        else: s=0.26*(1-(p-0.92)/0.08)
-        ar=al=a*(1+s*0.75); h=h*(1-s)
-    lim=g["W"]/2-1.0-abs(dx); ar=min(ar,lim); al=min(al,lim)
-    g.update(ar=ar,al=al,hh=h,lift=lift,dx=dx); return g
+    else:                    # a real hop (Dec 2): crouch, spring off leaning forward, hang, drop, flatten, wobble
+        p=f/float(WALK_N); H=7.0 if size=="tiny" else 6.0
+        H=max(3.0,min(H,g["H"]-2-h*1.16-(10.5 if size=="tiny" else 1.5)))
+        A0,A1,A2,A3=HOP_T                       # crouch ends, in the air, lands, flat ends
+        if p<A0:                                # gather: sink and spread, tipping back a touch
+            u=p/A0; e=u*u*(3-2*u); s=0.26*e; lean=-0.06*e; tap=-0.10*e
+        elif p<A1:                              # spring: shoot up tall and thin, top thrown forward
+            u=(p-A0)/(A1-A0); e=u*u*(3-2*u); s=0.26-0.50*e; lean=-0.06+0.22*e; tap=-0.10+0.30*e
+        elif p<A2:                              # in the air
+            u=(p-A1)/(A2-A1); lift=H*math.sin(math.pi*u)
+            s=-0.24*abs(math.cos(math.pi*u))**1.3+0.05*math.sin(math.pi*u)      # long going up and coming down, round at the top
+            lean=0.16*math.cos(math.pi*u)*(1.0 if u<.5 else 0.45)               # forward on the way up, nearly upright coming down
+            tap=0.20*math.cos(math.pi*u)                                        # tail drawn in under it going up, belly first coming down
+            fde=0.05*math.cos(math.pi*u)*-1                                     # its face is left a little behind the body
+        elif p<A3:                              # hits the ground and flattens
+            u=(p-A2)/(A3-A2); e=math.sin(math.pi*0.5*u); s=-0.24+0.56*e; tap=-0.20+0.06*e; fde=0.05-0.11*e
+        else:                                   # and wobbles back to itself
+            u=(p-A3)/(1-A3); dmp=(1-u)**1.5; s=0.32*dmp*math.cos(2*math.pi*1.25*u); tap=-0.14*dmp*math.cos(2*math.pi*1.25*u)
+            lean=0.05*dmp*math.sin(2*math.pi*1.25*u); fde=-0.06*dmp*math.cos(2*math.pi*1.25*u)
+        fdx=1 if (A1+0.06<=p<A2-0.10 and size!="tiny") else 0
+        ar=al=a*(1+s*(0.75 if s>0 else 0.5)); h=h*(1-s)
+    lim=g["W"]/2-1.0-abs(dx)-abs(lean)*h*0.55; ar=min(ar,lim); al=min(al,lim)
+    g.update(ar=ar,al=al,hh=h,lift=lift,dx=dx,lean=lean,tap=tap,fde=fde,fdx=fdx); return g
 
 def stamp(img, mask, x, y, rows, cmap, need_mask=True):
     for j,row in enumerate(rows):
@@ -131,6 +151,8 @@ def stamp(img, mask, x, y, rows, cmap, need_mask=True):
 
 def make_decor(el, size, rar, rng):
     """interior decorations anchored in body units -> list of dict(nx,t,kind,k)"""
+    if el=="magma": el="fire"                      # magma carries fire's embers inside its crust
+    if el=="clear": return []                      # the Clear Slime carries nothing inside it
     area={"tiny":1,"standard":3,"giant":8}[size]
     def pts(n, tmin=.08, tmax=.9, xr=.85):
         out=[]; tries=0
@@ -287,8 +309,12 @@ def render(el,size,rar,anim,f,decor):
     cl=Wl//2+g["dx"]; Gl=Hl-1               # the coarse grid the small details are placed on
     if K>1: g=dict(g); g.update(ar=g["ar"]*K,al=g["al"]*K,hh=g["hh"]*K,lift=g["lift"]*K,a=g["a"]*K)
     c=cl*K; G=H-1
-    ys,xs=np.mgrid[0:H,0:W]; px=xs+.5-c; py=ys+.5
+    ys,xs=np.mgrid[0:H,0:W]; py=ys+.5
+    LEAN=g.get("lean",0.0); TAP=g.get("tap",0.0)
+    px=xs+.5-c-LEAN*np.maximum(0,G-g["lift"]-py)
     nx=np.where(px>=0,px/g["ar"],px/g["al"]); t=(G-g["lift"]-py)/g["hh"]
+    if TAP: nx=nx*(1+TAP*(np.clip(t,0,1)-0.45))
+    fa=f if anim=="idle" else int(f*13/WALK_N)        # the little things inside tick at the old pace, however many walk frames there are
     body=shape(nx,t,size)
     mask=body.copy()
     stalks=[]
@@ -367,10 +393,10 @@ def render(el,size,rar,anim,f,decor):
             det[y,x,:3]=colr; det[y,x,3]=255
             if on and K>1: onmask[y,x]=True
     def anchor(nxv,tv):
-        return int(math.floor(cl+nxv*(g["ar"] if nxv>=0 else g["al"])/K)), int(math.floor(Gl-(g["lift"]+tv*g["hh"])/K))
+        return int(math.floor(cl+(nxv*(g["ar"] if nxv>=0 else g["al"])/(1+TAP*(min(1,max(0,tv))-0.45))+LEAN*tv*g["hh"])/K)), int(math.floor(Gl-(g["lift"]+tv*g["hh"])/K))
     # legendary glowing core
     if rar=="legendary":
-        rc=({"tiny":1.6,"standard":2.8,"giant":5.2}[size]+0.5*math.sin(2*math.pi*f/(16 if anim=="idle" else 13)))*K
+        rc=({"tiny":1.6,"standard":2.8,"giant":5.2}[size]+0.5*math.sin(2*math.pi*f/(16 if anim=="idle" else WALK_N)))*K
         ycore=G-g["lift"]-{"tiny":.30,"standard":.25,"giant":.27}[size]*g["hh"]
         r=np.sqrt(px**2+(py-ycore)**2)
         img[...,:3]=np.where((inner&(r<rc+1.1*K))[...,None],GL if size!="tiny" else LI,img[...,:3])
@@ -380,7 +406,7 @@ def render(el,size,rar,anim,f,decor):
     # swirled slimes: marbled bands in place of the one body colour (shading, outline and face as usual)
     if OPT.get("swirl") in SWIRLS:
         sw_=SWIRLS[OPT["swirl"]]; ton=np.array([swirl_tones(c_) for c_ in sw_["cols"]],np.uint8)
-        idx=swirl_index(nx,t,f/(16.0 if anim=="idle" else 13.0),len(sw_["cols"]),sw_["bands"])
+        idx=swirl_index(nx,t,f/(16.0 if anim=="idle" else float(WALK_N)),len(sw_["cols"]),sw_["bands"])
         rgb=img[...,:3].astype(int); code=rgb[...,0]*65536+rgb[...,1]*256+rgb[...,2]
         for k_,tone in enumerate((SH,BA,LI)):
             hit=mask&(code==tone[0]*65536+tone[1]*256+tone[2])
@@ -391,7 +417,7 @@ def render(el,size,rar,anim,f,decor):
     for it in decor:
         x,y=anchor(it["nx"],it["t"]); k=it["k"]; kind=it["kind"]
         if kind=="fire":
-            y-=((f+k*3)//4)%3
+            y-=((fa+k*3)//4)%3
             put(x,y,AC); 
             if k%2==0: put(x,y-1,AC2)
         elif kind=="water":
@@ -409,22 +435,22 @@ def render(el,size,rar,anim,f,decor):
             if k%2: sw=[(3-a_,b_) for a_,b_ in sw]
             for dx_,dy_ in sw: put(x+dx_-1,y+dy_-1,AC)
         elif kind=="lightning":
-            if ((f//3)+k)%4==0: continue
-            cc=AC2 if ((f//2)+k)%3==0 else AC
+            if ((fa//3)+k)%4==0: continue
+            cc=AC2 if ((fa//2)+k)%3==0 else AC
             for dx_,dy_ in it["path"]: put(x+dx_,y+dy_-2,cc)
         elif kind=="poison":
-            ln=2+((f//4)+k)%3
+            ln=2+((fa//4)+k)%3
             for j in range(ln): put(x,y+j,LI)
             put(x,y+ln,GL); put(x,y-1,AC)
         elif kind=="ice":
             put(x,y,AC); 
             if k%2==0: put(x+1,y+1,AC2); put(x-1,y+1,AC2)
         elif kind=="light":
-            if ((f//4)+k)%2==0:
+            if ((fa//4)+k)%2==0:
                 for dx_,dy_ in((0,-1),(-1,0),(1,0),(0,1)): put(x+dx_,y+dy_,AC)
             put(x,y,AC2)
         elif kind=="dark":
-            put(x,y,LI if ((f//5)+k)%2 else BA)
+            put(x,y,LI if ((fa//5)+k)%2 else BA)
         elif kind=="swirl":
             sw=[(1,0),(2,0),(3,1),(3,2),(2,3),(1,3),(0,2),(1,1)] if size!="tiny" else [(1,0),(2,0),(0,1),(2,1),(1,2)]
             if k%2: sw=[(3-a_,b_) for a_,b_ in sw]
@@ -438,10 +464,10 @@ def render(el,size,rar,anim,f,decor):
                 ph=2*math.pi*f/16+k*2.1+it["nx"]*5
                 x+=int(round(amp*.8*math.sin(ph))); y+=int(round(amp*.6*math.cos(ph*1.0+1.0)))
             elif size=="giant":
-                ph=2*math.pi*f/13+k*1.7
+                ph=2*math.pi*f/WALK_N+k*1.7
                 x+=int(round(amp*1.2*math.sin(ph-1.0))); y+=int(round(amp*.5*math.cos(ph)))
             else:
-                ph=2*math.pi*f/13
+                ph=2*math.pi*f/WALK_N
                 y+=int(round(amp*1.2*math.sin(ph-0.9+k*.5))); x+=int(round(amp*.7*math.sin(ph*1.0+k*2.3)))
             stamp(det,inner_lo,x-len(rows[0])//2,y-len(rows)//2,rows,DEBRIS_COL)
         elif kind=="shard":
@@ -478,7 +504,7 @@ def render(el,size,rar,anim,f,decor):
     # face
     cm={"D":INK,"W":(255,255,255),"A":CORE if el!="dark" else (255,255,255),"S":tuple(int(v*.45) for v in OUT),"G":SH if el!="dark" else (255,255,255)}
     if el=="dark": cm["W"]=(255,255,255)
-    cc=cl
+    cc=cl+g.get("fdx",0)+int(round(LEAN*FACE[size]["et"]*g["hh"]/K))        # the face rides with the lean, and looks where it is going
     if size=="tiny":
         for (x0,st,side) in stalks:
             inn = 2 if side<0 else 1; outc = 1 if side<0 else 2
@@ -492,7 +518,7 @@ def render(el,size,rar,anim,f,decor):
         rows=EYES.get((size,rar)) if style in(None,"multi") else LEG[(size,style)]
         if style=="multi": rows=EYES[(size,"rare")]
         if style in(None,"multi") and eyes_for(OPT.get("eyes"),size,rar): rows=eyes_for(OPT.get("eyes"),size,rar)
-        w=len(rows[0]); ey=int(round(Gl-(g["lift"]+et*g["hh"])/K))
+        w=len(rows[0]); et=et+g.get("fde",0.0); ey=int(round(Gl-(g["lift"]+et*g["hh"])/K))
         if style in("star","slit"): gap=2 if size=="standard" else 3
         if OPT.get("eyes")=="star" and style is None: gap=3
         if w>=3 and style is None and size=="standard": gap=2
@@ -552,13 +578,13 @@ def render(el,size,rar,anim,f,decor):
         for k,sx in enumerate({"tiny":[.5],"standard":[-.5,.45],"giant":[-.6,.1,.6]}[size]):
             x=int(cc+sx*g["ar"]/K); ty=top_at(x)
             if ty is None: continue
-            r=2+int((f*0.45+k*2.3)%4); 
+            r=2+int((fa*0.45+k*2.3)%4); 
             if ty-r-1<1: continue
             oput(x,ty-r,LI); oput(x+1,ty-r,LI); oput(x,ty-r-1,GL); oput(x+1,ty-r-1,LI)
     if el=="light":
         for k,(sx,sy) in enumerate({"tiny":[(-12,-10),(11,-6)],"standard":[(-13,-17),(13,-12),(11,-22)],"giant":[(-21,-30),(21,-22),(14,-36),(-17,-40)]}[size]):
             x=cc+sx; y=Gl+sy-int(g["lift"]/K*.5)
-            if ((f//3)+k)%3!=0:
+            if ((fa//3)+k)%3!=0:
                 for dx_,dy_ in((0,-1),(-1,0),(1,0),(0,1)): oput(x+dx_,y+dy_,AC)
             oput(x,y,(255,255,255))
     if K>1:
@@ -623,14 +649,14 @@ def build(out,hook=None,suffix=""):
                 name=STEMS[el][ri]+SUFFIX[size]; sid=name.lower()
                 body=hook(el,size,rar) if hook else 'gumdrop'
                 rng=random.Random(sid); decor=make_decor(el,size,rar,rng)
-                fr=[render(el,size,rar,"idle",f,decor) for f in range(16)]+[render(el,size,rar,"walk",f,decor) for f in range(13)]
+                fr=[render(el,size,rar,"idle",f,decor) for f in range(16)]+[render(el,size,rar,"walk",f,decor) for f in range(WALK_N)]
                 W=GEOM[size]["W"]; H=GEOM[size]["H"]; n=len(fr)
                 atlas=np.zeros((H,n*(W+1)-1,4),np.uint8); rects=[]
                 for i,im in enumerate(fr):
                     atlas[:,i*(W+1):i*(W+1)+W]=im; rects.append(dict(x=i*(W+1),y=0,w=W,h=H))
                 fid=sid+suffix
                 Image.fromarray(atlas,"RGBA").save(os.path.join(ad,fid+".png"))
-                json.dump(dict(id=fid,image=fid+".png",frameWidth=W,frameHeight=H,idle=16,walk=13,fps=16,cols=n,rows=1,
+                json.dump(dict(id=fid,image=fid+".png",frameWidth=W,frameHeight=H,idle=16,walk=WALK_N,fps=16,cols=n,rows=1,
                     atlasWidth=atlas.shape[1],atlasHeight=H,frames=dict(idle=rects[:16],walk=rects[16:])),open(os.path.join(ad,fid+".json"),"w"))
                 roster.append(dict(id=sid,name=name,element=el,size=size,rarity=rar,body=body,atlas="atlases-slimes/"+fid+".png"))
                 stills[sid]=fr[0]; anims[sid]=fr
@@ -652,13 +678,17 @@ def sheet(roster,stills,path,els,scale=3,bg=(38,44,58)):
         img.paste(im,(x,y),im); dr.text((8+ci*cw+6,22+ri*ch+48*scale+2),r["name"],fill=(235,235,240))
     img.save(path)
 
+# Dec 2: magma (fire's heavy branch) takes fire's settings wherever a table is keyed by element; its colours are its own (PAL)
+for _n,_v in list(globals().items()):
+    if isinstance(_v,dict) and "fire" in _v and "dark" in _v and "magma" not in _v: _v["magma"]=_v["fire"]
+
 if __name__=="__main__":
     out=sys.argv[1]; roster,stills,anims=build(out)
     sheet(roster,stills,os.path.join(out,"preview-slimes.png"),ELEMENTS)
     for i in range(0,9,3): sheet(roster,stills,os.path.join(out,"preview-slimes-%d.png"%(i//3+1)),ELEMENTS[i:i+3],scale=4)
     # animated sample: every element, standard, bounce + giant ooze
     frames=[]
-    for f in range(13):
+    for f in range(WALK_N):
         can=Image.new("RGB",(9*70+10,2*4*48//2+150),(38,44,58))
         for i,el in enumerate(ELEMENTS):
             for j,(size,rar,yy) in enumerate([("standard","rare",0),("giant","legendary",110)]):

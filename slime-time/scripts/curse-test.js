@@ -21,9 +21,9 @@ function fresh(curses) {
   return { sim, a };
 }
 const type = Object.keys(D.ENEMIES).find(k => !D.ENEMIES[k].boss && D.ENEMIES[k].stageDisplay === "Young (Knight)");
-const A = fresh(null), B = fresh(["swift", "tough", "fierce", "glass", "hungry", "nofarm", "closed", "bogus"]);
+const A = fresh(null), B = fresh(["swift", "tough", "fierce", "glass", "closed", "bogus"]);
 ok(A.sim.curses === null, "no curses by default");
-ok(B.sim.curses.length === 7 && B.sim.curses.indexOf("bogus") < 0, "unknown curses are dropped");
+ok(B.sim.curses.length === 5 && B.sim.curses.indexOf("bogus") < 0, "unknown curses are dropped");
 const ea = A.sim.spawnEnemy(type, { x: 300, y: 0, keepType: true }), eb = B.sim.spawnEnemy(type, { x: 300, y: 0, keepType: true });
 ok(eb.maxHp > ea.maxHp * 1.35, "Thick Hides: more health (" + Math.round(ea.maxHp) + " -> " + Math.round(eb.maxHp) + ")");
 ok(eb.spdMul >= ea.spdMul * 1.24, "Swift Foes: faster");
@@ -33,12 +33,10 @@ ok(sa && sb && sb.allyMaxHp < sa.allyMaxHp * 0.75, "Glass Partner: less max heal
 const s2 = B.sim._stats(B.sim.players[0]); ok(s2.allyMaxHp === sb.allyMaxHp, "Glass applies once (cached stats)");
 A.sim._updateCare(A.sim.players[0], 10); B.sim._updateCare(B.sim.players[0], 10);
 ok(80 - B.sim.players[0].fullness > (80 - A.sim.players[0].fullness) * 1.9, "Bottomless Belly: hunger twice as fast");
-const fr = B.a.progression ? B.a.progression.act({ type: "farm.enter", id: "local" }) : null;
-ok(fr && !fr.ok && /closed/.test(fr.reason), "No Ranch: the ranch says no");
 B.sim.time = 1000; B.sim._updateMerchant(); ok(!B.sim.merchant, "Closed Shop: no merchant");
-ok(B.sim.snapshot(true).curses.length === 7 && A.sim.snapshot(true).curses === null, "curses ride in the snapshot");
+ok(B.sim.snapshot(true).curses.length === 5 && A.sim.snapshot(true).curses === null, "curses ride in the snapshot");
 /* the pay */
-ok(Math.abs(D.curses.bonus(["swift", "nofarm"]) - 0.4) < 1e-9, "bonus adds up");
+ok(Math.abs(D.curses.bonus(["swift", "glass"]) - (D.curses.bonus(["swift"]) + D.curses.bonus(["glass"]))) < 1e-9, "bonus adds up");
 ok(D.curses.forRun("versus") === null && D.curses.forRun("duel") === null, "never in Versus or a Duel");
 D.curses.set(["glass"]); ok(D.curses.forRun("open")[0] === "glass", "picks are remembered for the next run");
 console.log(failed ? failed + " FAILED" : "curse-test: all ok");

@@ -20,6 +20,11 @@
       go: "The rift is open {dir} and the land is turning to Glitch. Beat the Surge Lord to push it back. {left} left!",
       won: "The Surge Lord is beaten! The Gloom pulls back and the land goes home: {back} areas handed back.",
       lost: "Too late: the Gloom keeps the {held} areas it took." },
+    blight: { icon: "☣", color: "#b05cff", title: "BLIGHT FALL!",
+      warn: "Something infected is falling out of the sky {dir}, in {t}. Its blight spreads fast and poisons the land it crosses. Drop your fights and team up.",
+      go: "The Brood Mother has landed {dir} with her brood. The blight is spreading, and the land is turning. Wipe out every infected slime!",
+      won: "The blight is gone: every last infected slime wiped out, and {back} areas of land given back. You saved the world, together.",
+      lost: "The blight is still out there." },
     rampage: { icon: "✸", color: "#ff7040", title: "An Emperor on the rampage!",
       warn: "Something huge is coming {dir}. An Emperor on the rampage shows in {t}. Team up and bring it down.",
       go: "The rampaging Emperor is here, {dir}. Bring it down before it moves on ({left})!",
@@ -72,7 +77,9 @@
     html = '<span class="wev-icon">' + K.icon + '</span><b>' + (cur.name || K.title) + '</b>' +
       '<span class="wev-dir">' + w.arrow + ' ' + w.tiles + '</span>' +
       '<span class="wev-time">' + (cur.phase === "warn" ? "in " : "") + clock(left) + '</span>';
-    if (cur.phase === "live") html += '<span class="wev-hp"><span style="width:' + Math.max(0, Math.min(100, cur.hp)) + '%"></span></span>';
+    if (cur.phase === "live" && cur.blight) html = '<span class="wev-icon">' + K.icon + '</span><b>' + (cur.name || K.title) + '</b><span class="wev-dir">' + w.arrow + ' ' + w.tiles + '</span>' +
+      '<span class="wev-blight" title="Infected slimes left to wipe out, and areas of land turned to the Blight">\u2623 ' + cur.blight.n + ' infected \u00b7 ' + cur.blight.land + ' land</span>';
+    else if (cur.phase === "live") html += '<span class="wev-hp"><span style="width:' + Math.max(0, Math.min(100, cur.hp)) + '%"></span></span>';
     if (html !== lastHtml) { chip.innerHTML = html; lastHtml = html; }
     chip.hidden = false;
   }
@@ -88,10 +95,10 @@
     if (!run) return;
     var K = KIND[e.kind] || KIND.outbreak, w, pay, txt, st;
     if (e.type === "wev.warn" || e.type === "wev.start" || e.type === "wev.state") {
-      cur = { kind: e.kind, name: e.name, x: e.x, y: e.y, left: e.left, phase: e.phase, hp: e.hp, n: e.n, at: Date.now() };
+      cur = { kind: e.kind, name: e.name, x: e.x, y: e.y, left: e.left, phase: e.phase, hp: e.hp, n: e.n, at: Date.now(), blight: e.blight || null };
       mark(e);
       w = where(run, e.x, e.y);
-      if (e.type === "wev.warn") { show(e.kind, K.title, fill(K.warn, { dir: w.text, t: clock(e.left) }), 11000); sound("rival"); }
+      if (e.type === "wev.warn") { show(e.kind, K.title, fill(K.warn, { dir: w.text, t: clock(e.left) }), 11000); sound("sting"); }
       if (e.type === "wev.start") { show(e.kind, K.title, fill(K.go, { dir: w.text, left: clock(e.left) }) + (e.bossType ? " (" + spName(e.bossType) + ")" : ""), 8000); sound("thunder"); }
       paintChip(run);
       return;
@@ -102,8 +109,8 @@
       pay = myPay(e, run);
       txt = fill(e.won ? K.won : K.lost, { back: e.back || 0, held: e.held || 0 });
       if (e.won && pay) txt += " You get " + pay.xp + " XP and " + pay.bits + " bits" + (pay.full ? "." : " (half, for not making it there).");
-      if (e.won && pay && e.crew > 1) txt += " Crew bonus: " + e.crew + " keepers came, +" + Math.round(100 * Math.min(D.WORLD_EVENTS.together.crewMax, D.WORLD_EVENTS.together.crew * (e.crew - 1))) + "% for everyone.";
-      show(e.kind, e.won ? "Victory!" : (e.kind === "outbreak" ? "It got away" : "Time's up"), txt, 10000, !!e.won);
+      if (e.won && pay && e.crew > 1) txt += " Crew bonus: " + e.crew + " players came, +" + Math.round(100 * Math.min(D.WORLD_EVENTS.together.crewMax, D.WORLD_EVENTS.together.crew * (e.crew - 1))) + "% for everyone.";
+      show(e.kind, e.won ? "Victory!" : (e.kind === "blight" ? "Overrun" : e.kind === "outbreak" ? "It got away" : "Time's up"), txt, 10000, !!e.won);
       sound(e.won ? "base" : "dead");
       if (e.won && pay && D.profile) {
         if (D.profile.bump) D.profile.bump("wevWins");

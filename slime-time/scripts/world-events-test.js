@@ -114,6 +114,7 @@ function firstWarn(players, seed) {
   for (let i = 0; i < 3600; i++) { sm.time += 1; sm._updateWev(1); if (sm.events.some(e => e.type === "wev.warn")) return { sm, at: sm.time - t0 }; }
   return { sm, at: null };
 }
+const kinds0 = C.kinds; C.kinds = kinds0.filter(k => k !== "blight");   /* b178: Blight Fall has its own test (rally-test.js) and isn't over when one boss falls */
 const solo = firstWarn(["local"], 21), duo = firstWarn(["local", "g1"], 21);
 ok(solo.at === null, "alone (with the rare roll set aside), nothing comes in an hour: solo stays rare");
 ok(duo.at !== null && duo.at >= T.first[0] - C.warn && duo.at <= T.first[1], "with a friend, the first event comes " + duo.at + " s after they're together (" + T.first[0] / 60 + " to " + T.first[1] / 60 + " minutes)");

@@ -35,8 +35,6 @@
     pad.id = "touch-pad"; pad.hidden = true;
     pad.appendChild(btn("tp-burst", "tp-big", '<i class="tp-ring"></i><b id="tp-burst-name">WARP</b><span id="tp-burst-pct">0%</span>', "burst"));
     pad.appendChild(btn("tp-act", "tp-mid tp-act", '<b id="tp-act-name">Act</b>', "interact"));
-    pad.appendChild(btn("tp-feed", "tp-mid tp-feed", '<b>Feed</b>', "feed"));
-    pad.appendChild(btn("tp-farm", "tp-mid tp-farm", '<b id="tp-farm-name">Ranch</b>', "farm"));
     host.appendChild(pad);
 
     var m = document.createElement("button");
@@ -115,7 +113,7 @@
     if (!show) { if (sheetOpen && !(info && info.on)) toggleSheet(false); return; }
     var pct = Math.max(0, Math.min(100, info.burstPct || 0));
     var nm = (info.burstName || "Warp");
-    sig = [info.burstOn, pct, nm, info.burstLive, info.act, info.farmOn, info.farmGoing > 0 ? info.farmGoing.toFixed(1) : 0, info.feedOn, info.down].join("|");
+    sig = [info.burstOn, pct, nm, info.burstLive, info.act, info.down].join("|");
     if (sig !== lastSig) {
       lastSig = sig;
       $("tp-burst").hidden = !info.burstOn;
@@ -126,10 +124,6 @@
       $("tp-burst-pct").textContent = info.burstLive ? "GO!" : pct >= 100 ? "READY" : pct + "%";
       $("tp-act").hidden = !info.act;
       $("tp-act-name").textContent = info.act || "";
-      $("tp-feed").hidden = !info.feedOn;
-      $("tp-farm").hidden = !info.farmOn;
-      $("tp-farm-name").textContent = info.farmGoing > 0 ? info.farmGoing.toFixed(1) + "s" : "Ranch";
-      $("tp-farm").classList.toggle("is-going", info.farmGoing > 0);
       pad.classList.toggle("is-down", !!info.down);
     }
     /* a dot on the menu button when there are points to spend */

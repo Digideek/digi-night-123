@@ -16,8 +16,8 @@ assert.strictEqual(R.at(2700).rank, 10, "rank 10 at 2700");
 var top = R.at(1e9); assert.strictEqual(top.rank, C.max); assert.ok(top.max);
 assert.strictEqual(R.at(1e9).title, "Legend of the Night");
 
-var pay = R.pay({ time: 480, kills: 150, form: "t_knight", _rankBoss: 1, rival: { wins: 1 } });
-assert.strictEqual(pay.total, 80 + 37 + 50 + 30 + 40);
+var pay = R.pay({ time: 480, kills: 150, form: "t_knight", _rankBoss: 1 });
+assert.strictEqual(pay.total, 80 + 37 + 50 + 30);
 assert.strictEqual(R.pay({ time: 30, kills: 0, form: "t_seedling" }).total, 5, "a short run still pays a little");
 
 var bits0 = D.cosmetics.bits();

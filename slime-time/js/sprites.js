@@ -102,6 +102,9 @@
     var meta = OFFICIAL_MANIFEST[id] || {};
     var nativeH = (official[id] && official[id].bodyH) || meta.bodyH || (src ? src.height : 64);
     var nativeW = src ? src.width : 64;
+    /* Dec 3: a sheet drawn with room round it for what sticks out (the Metal line's stacks and cogs, metal_line.py)
+       is judged by its body, not its whole frame, or the phone cap below shrinks it for its empty margins */
+    var A0 = atlasIndex[id]; if (A0 && A0.custom && A0.bw) nativeW = A0.bw;
     var target = HEIGHT_TARGETS[id];
     var base;
     if (target) {
@@ -180,6 +183,12 @@
   var TINTS = { plague: { wash: "rgba(126, 34, 206, 0.26)", dark: "rgba(36, 0, 72, 0.14)" } };
   var tintCache = typeof Map !== "undefined" ? new Map() : null;
   function tintCanvas(src, name) {
+    /* Dec 4: "plague:<type>:<id>": that slime's own infected look (js/infected-look.js) */
+    if (name && name.indexOf("plague:") === 0) {
+      var IL = global.DBH && global.DBH.infectedLook, bits = name.split(":");
+      if (IL) return IL.frame(src, IL.variant(bits[1], +bits[2]));
+      name = "plague";
+    }
     var T = TINTS[name], per, out, m;
     if (!T || !tintCache || !src || !src.width) return src;
     per = tintCache.get(src);
@@ -196,7 +205,10 @@
     return out;
   }
 
+  /* Dec 4: sheets that were exact copies of another were deleted; js/sheet-same.js says which file to load instead */
   function loadImage(src) {
+    var same = global.SHEET_SAME;
+    if (same && same[src]) src = same[src];
     return new Promise(function (resolve, reject) {
       var img = new Image();
       img.onload = function () { resolve(img); };
@@ -221,9 +233,9 @@
       rec = atlasIndex[id];
       if (!rec || !rec.bh) continue;
       OFFICIAL_MANIFEST[id] = { idle: rec.idle, walk: rec.walk, scale: 1, fps: rec.fps || 16, bodyH: rec.bh, bodyW: rec.bw };
-      if (!rec.sv) continue;
+      if (!rec.sv || rec.custom) continue;                      /* Dec 3: the paid lines (gold, gummy, metal) have one look, so no copies of it */
       for (k = 0; k < sufs.length; k++) {
-        v = { image: String(rec.image).replace(/\.png$/, sufs[k] + ".png"), w: rec.w, h: rec.h, idle: rec.idle, walk: rec.walk, fps: rec.fps, cols: rec.cols, rows: rec.rows, gap: rec.gap, bh: rec.bh, bw: rec.bw, lookOf: id };
+        v = { image: String(rec.image).replace(/\.png$/, sufs[k] + ".png"), w: rec.w, h: rec.h, idle: rec.idle, walk: rec.walk, fps: rec.fps, wfps: rec.wfps, cols: rec.cols, rows: rec.rows, gap: rec.gap, bh: rec.bh, bw: rec.bw, lookOf: id };
         add[id + "~" + sufs[k]] = v;
       }
     }
@@ -233,7 +245,7 @@
    * lives and every player sees the same one. No seed (a portrait, a menu, your partner) = the solid look. */
   function slimeLook(id, seed) {
     var rec = atlasIndex[id], P = global.SLIME_SPAWN, h, i, s, a, b, clear, deb, vid;
-    if (seed == null || !rec || !rec.sv || !P) return id;
+    if (seed == null || !rec || !rec.sv || rec.custom || !P) return id;
     if (typeof seed === "number") h = Math.imul((seed | 0) ^ 0x9e3779b9, 0x85ebca6b);
     else { s = String(seed); h = 2166136261; for (i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); }
     h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12; h = Math.imul(h, 0x297a2d39); h ^= h >>> 15;
@@ -294,6 +306,7 @@
     if (!off.idle.length && off.walk.length) off.idle = off.walk.slice();
     off.bodyH = meta0.bodyH || off.bodyH || fh;
     off.fps = rec.fps || meta0.fps || 16;
+    off.wfps = rec.wfps || 0;        /* the walk frames' own pace, when the sheet has more of them (26 at 36 a second) */
     off.scale = meta0.scale || 1;
     off.ready = !!(off.idle[0]);
     ensureHeight(id);
@@ -739,17 +752,6 @@
     "..KTtTK..",
     "...KKK..."
   ];
-  var MEAT = [
-    "..KKK.....",
-    ".KRRRK....",
-    "KRWRRRK...",
-    "KRRRRDKCK.",
-    "KRRRDKCCHK",
-    ".KRDKCCCK.",
-    "..KKCCCK..",
-    "...KCCK...",
-    "....KK...."
-  ];
   var TOY = [
     "...KKK...",
     "..KMMMK..",
@@ -890,6 +892,77 @@
       ".KKKKKKKKKK.",
       "............"
     ],
+    /* Dec 3: the home upgrades in Old Glop's shop */
+    homeWall: [
+      "............",
+      "............",
+      "..KKK..KKK..",
+      ".KLLGK.KLLGK",
+      ".KLGGKKKLGGK",
+      "KKGGgKLLKGgK",
+      "KLLGgKLGGKgK",
+      "KLGGgKGGgKgK",
+      "KGGgggGGggKK",
+      "KGgggggggggK",
+      ".KKKKKKKKKK.",
+      "............"
+    ],
+    homeTurret: [
+      "............",
+      "....KKKK....",
+      "...KLLGGK...",
+      "..KLLGGGGK..",
+      "..KGGKKGGK..",
+      "..KGGKKGgK..",
+      "...KGGGgK...",
+      "...KSSSsK...",
+      "...KSsSsK...",
+      "..KSSSSSsK..",
+      "..KKKKKKKK..",
+      "............"
+    ],
+    homeGuard: [
+      "............",
+      "..KKKKKKKK..",
+      "..KBBBBBUK..",
+      "..KBUUBBBK..",
+      "..KBBWWBBK..",
+      "..KBWWWWBK..",
+      "..KBBWWBbK..",
+      "...KBBBbK...",
+      "...KBBbbK...",
+      "....KBbK....",
+      ".....KK.....",
+      "............"
+    ],
+    homeHeart: [
+      "............",
+      ".....KK.....",
+      "....KGGK....",
+      "...KGLLGK...",
+      "..KGLGGGGK..",
+      ".KKKKKKKKKK.",
+      "..KCRCRCCK..",
+      "..KRRRRRCK..",
+      "..KRRRRRCK..",
+      "..KCRRRCCK..",
+      "..KCCRCCCK..",
+      "..KKKKKKKK.."
+    ],
+    homeLand: [
+      "............",
+      "...KK..KK...",
+      "..KLLKKLGK..",
+      "..KLGGKGGK..",
+      "...KGGKGK...",
+      "....KKGK....",
+      ".....KEK....",
+      ".....KEK....",
+      "..KKKKEKKK..",
+      ".KNNNNNNNNK.",
+      "KNnNNnNNnNNK",
+      "KKKKKKKKKKKK"
+    ],
     sprintBoots: [
       "............",
       "...KKKK.....",
@@ -904,48 +977,6 @@
       "..KKKKKKKKK.",
       "............"
     ],
-    meatPack: [
-      "............",
-      "...KKKKK....",
-      "..KRRRRRK...",
-      ".KRWRRRDK...",
-      ".KRRRRRDK...",
-      "..KRDKKCK...",
-      "...KKCCCK...",
-      "....KCCK....",
-      ".....KK.....",
-      "............",
-      "............",
-      "............"
-    ],
-    fishPack: [
-      "............",
-      "......KK....",
-      "....KUBBK...",
-      "...KUWUBK...",
-      "..KUUUUBK...",
-      ".KBUUUBK....",
-      ".KBUBK......",
-      "..KKK.......",
-      "............",
-      "............",
-      "............",
-      "............"
-    ],
-    berryPack: [
-      "............",
-      "....KK.KK...",
-      "...KMMKMKK..",
-      "..KMWMMMRK..",
-      "..KMMMMMRK..",
-      "...KMMMRK...",
-      "....KEEK....",
-      ".....EK.....",
-      "............",
-      "............",
-      "............",
-      "............"
-    ],
     medicine: [
       "............",
       "...KKKKK....",
@@ -957,20 +988,6 @@
       "..KSSSSK....",
       "...KKKK.....",
       "............",
-      "............",
-      "............"
-    ],
-    joyToy: [
-      "............",
-      "...KKKK.....",
-      "..KYYYYK....",
-      ".KYWYYWYK...",
-      ".KYYYYYYK...",
-      ".KYKYYKYK...",
-      ".KYYYYYYK...",
-      "..KYKKYK....",
-      "...KYYK.....",
-      "....KK......",
       "............",
       "............"
     ],
@@ -1340,98 +1357,6 @@
     "...KKKKKKKKKK...",
     "................"
   ];
-  var KEEPER_IDLE0 = [
-    "......KKKK........",
-    ".....KnnnnK.......",
-    "....KnKWWKWK......",
-    "....KnKUUKUK......",
-    "....KnnWHHnK......",
-    ".....KnnnnK.......",
-    "......KCCK........",
-    ".....KODDOK.......",
-    "....KOoYYoOK......",
-    "....KOOOOoK.......",
-    "...KOoK.KOoK......",
-    "...KYK..KOOK......",
-    "....KK..KCCK......",
-    "......K.K.K.......",
-    "......KK.KK.......",
-    "......K...K......."
-  ];
-  var KEEPER_IDLE1 = [
-    "......KKKK........",
-    ".....KnnnnK.......",
-    "....KnKWWKWK......",
-    "....KnKUUKUK......",
-    "....KnnWHHnK......",
-    ".....KnnnnK.......",
-    "......KCCK........",
-    ".....KODDOK.......",
-    "....KOoYYoOK......",
-    "....KOOOOoK.......",
-    "...KOoK.KOoK......",
-    "...KYK..KOOK......",
-    "....KK..KCCK......",
-    "......KK.K........",
-    "......K...K.......",
-    ".................."
-  ];
-  var KEEPER_WALK0 = [
-    "......KKKK........",
-    ".....KnnnnK.......",
-    "....KnKWWKWK......",
-    "....KnKUUKUK......",
-    "....KnnWHHnK......",
-    ".....KnnnnK.......",
-    "......KCCK........",
-    ".....KODDOK.......",
-    "....KOoYYoOK......",
-    "....KOOOOoK.......",
-    "...KOoK.KOoK......",
-    "...KYK..KOOK......",
-    "....KK..KCCKK.....",
-    "......K.K...K.....",
-    "......KK..........",
-    ".................."
-  ];
-  var KEEPER_WALK1 = [
-    "......KKKK........",
-    ".....KnnnnK.......",
-    "....KnKWWKWK......",
-    "....KnKUUKUK......",
-    "....KnnWHHnK......",
-    ".....KnnnnK.......",
-    "......KCCK........",
-    ".....KODDOK.......",
-    "....KOoYYoOK......",
-    "....KOOOOoK.......",
-    "...KOoK.KOoK......",
-    "...KYK..KOK.......",
-    "....KK.KCCK.......",
-    ".....K.K..KK......",
-    "..........K.......",
-    ".................."
-  ];
-  var FISH = [
-    "..KKKK......",
-    ".KUUUUK.....",
-    "KUWUUbUKKK..",
-    "KUUUUUUbWK..",
-    ".KUbUUbUK...",
-    "..KKUKKK....",
-    "....KK......"
-  ];
-  var BERRY = [
-    "....KK......",
-    "...KGgK.....",
-    "..KKGGKK....",
-    ".KMMWMMK....",
-    "KMWMMPPMK...",
-    "KMMPPPPMK...",
-    ".KMPPpPK....",
-    "..KMMMKK....",
-    "...KKK......"
-  ];
   var SWEAT = [
     ".KW.",
     "KWWK",
@@ -1598,6 +1523,29 @@
    * already bounce, and nudging them a pixel or two several times a second
    * on top of that read as shaking. Only still-frame slime hop.) */
   var WALK_FEEL = { rate: 1.12, hop: 0, stillHop: 4, lean: 0, stillLean: 0, squash: 0, stillSquash: 0.08 };
+  /* Dec 2 (Isaac: "it doesn't look like I'm moving... like it's floating across the screen"): the walk frames only
+   * rise a few pixels, all the frame has room for. So the whole body is also carried through a real hop, in step
+   * with those frames: it crouches, springs, stretches in the air, and flattens as it lands. Big slimes are too
+   * heavy to jump: they heave and roll instead. `up` is screen pixels at normal size. Set on: false for the old look. */
+  var HOP = { on: true, up: 12, stretch: 0.03, crouch: 0.03, land: 0.05, shade: 0.3,
+              t: [0.13, 0.22, 0.72, 0.80],        /* crouch ends, leaves the ground, lands, flattest: the same beats the frames are drawn to (make_slimes.py HOP_T) */
+              big: { up: 4, wave: 0.03 } };
+  /* where a walking slime is in its hop, from the same clock that picks its frame.
+   * The frames carry the shape (26 of them: crouch, lean, stretch, flatten, wobble); this carries the height,
+   * which a frame has no room for, and a touch more squash.  -> { air 0..1 height, sx, sy body squash } */
+  function hopAt(wk, n, big) {
+    var p = ((wk.tt * wk.fps) / Math.max(1, n)) % 1, u, s = 0, air = 0, T = HOP.t;
+    if (big) {
+      s = Math.sin(2 * Math.PI * p - 1.0);
+      return { air: Math.max(0, Math.sin(2 * Math.PI * p - 2.2)) * 0.9, sy: 1 - HOP.big.wave * s, sx: 1 + HOP.big.wave * s };
+    }
+    if (p < T[0]) s = HOP.crouch * (p / T[0]);
+    else if (p < T[1]) s = HOP.crouch - (HOP.crouch + HOP.stretch) * ((p - T[0]) / (T[1] - T[0]));
+    else if (p < T[2]) { u = (p - T[1]) / (T[2] - T[1]); air = Math.sin(Math.PI * u); s = -HOP.stretch * Math.abs(Math.cos(Math.PI * u)); }
+    else if (p < T[3]) s = -HOP.stretch + (HOP.land + HOP.stretch) * ((p - T[2]) / (T[3] - T[2]));
+    else s = HOP.land * Math.pow(1 - (p - T[3]) / (1 - T[3]), 2);
+    return { air: air, sx: 1 + s * 0.8, sy: 1 - s };
+  }
 
   function walkInfo(id, t, moving, fly, phase, pace) {
     var off = official[id], cat, n, fps, still, cyc, tt;
@@ -1606,17 +1554,30 @@
     else if (off && off.idle && off.idle[0]) { n = off.idle.length; still = true; }
     else { cat = catalogOf(id); n = (cat.walk || cat.idle || [0]).length; still = n <= 2; }
     fps = (off && off.fps) || 8;
+    if (off && off.wfps && (moving || fly) && !still) fps = off.wfps;      /* the walk frames' own pace (26 of them at 36 a second) */
     if (moving && !fly) fps *= WALK_FEEL.rate * (pace || 1);
     cyc = still ? 2.3 * (pace || 1) : fps / Math.max(1, n);
     return { tt: tt, fps: fps, still: still, cyc: cyc, steps: tt * cyc * 2 };
   }
 
+  /* how far through its hop a walking slime is at time t, 0..1 (0 = starting to crouch) */
+  function hopPhase(id, t, pace) {
+    var w = walkInfo(id, t, true, false, 0, pace), off = official[id];
+    if (!off || !off.walk || !off.walk.length || w.still) return 0;
+    return ((w.tt * w.fps) / off.walk.length) % 1;
+  }
   /* true on the frame a foot comes down (for dust) */
   function footfall(id, t, dt, phase, pace) {
-    var w = walkInfo(id, t, true, false, phase, pace);
+    var w = walkInfo(id, t, true, false, phase, pace), off = official[id], n, a, b;
+    if (HOP.on && !w.still && off && off.walk && off.walk.length) {      /* once a hop, as it lands */
+      n = off.walk.length; a = (w.tt * w.fps) / n; b = ((w.tt - (dt || 0.016)) * w.fps) / n;
+      return Math.floor(a - HOP.t[2]) !== Math.floor(b - HOP.t[2]);
+    }
     return Math.floor(w.steps) !== Math.floor(w.steps - (dt || 0.016) * w.cyc * 2);
   }
 
+  var FRAME_FILTER = {};
+  function den0(id) { return sheetDensity(id); }
   function drawCreature(ctx, id, x, y, facing, scale, t, flash, desperation, moving, phase, pace, tint) {
     if (!speciesReady(id) && atlasRec(id)) {
       loadAtlas(id);
@@ -1639,6 +1600,7 @@
      * typical idle frame, never one caught mid-blink (17z33) */
     if (!t && !moving) fi = stillFrame(id, anim);
     var sheet = getSheet(slimeLook(id, phase), anim, fi, flash);
+    if (FRAME_FILTER[id]) sheet = FRAME_FILTER[id](sheet, den0(id), anim, fi) || sheet;         /* Dec 3: a frame drawn another way for a moment (gummy-hatch.js) */
     if (tint && !flash) sheet = tintCanvas(sheet, tint);
     var stride = moving && !fly && wk.still;
     var air = stride ? Math.abs(Math.sin(wk.steps * Math.PI * 0.5)) : 0;
@@ -1648,7 +1610,13 @@
      * half the scale: `smul` is the scale the same slime would have had on a plain sheet, for anything sized by it */
     var den = sheetDensity(id), smul = mul * den;
     var spread = isOff ? Math.max(0.7, sheet.width / den / 64) : (cat.spread || 1);
-    shadow(ctx, x, y, spread * Math.min(smul, 2) * 0.55 * (1 - air * (wk.still ? 0.16 : 0.07)), desperation ? 0.5 : 0.32);
+    var hop = null, arec, hopBig = false;
+    if (HOP.on && moving && !fly && !wk.still && isOff && !/^egg/.test(id)) {
+      arec = atlasRec(id);
+      var hopBig = !!(arec && (arec.slime ? arec.slime.size === "giant" : arec.w / den >= 44));
+      hop = hopAt(wk, official[id].walk.length, hopBig);
+    }
+    shadow(ctx, x, y, spread * Math.min(smul, 2) * 0.55 * (1 - air * (wk.still ? 0.16 : 0.07)) * (hop ? 1 - hop.air * HOP.shade : 1), (desperation ? 0.5 : 0.32) * (hop ? 1 - hop.air * 0.3 : 1));
     if (desperation) {
       var pulse = 1 + Math.sin((t || 0) * 9) * 0.14;
       ctx.save();
@@ -1679,6 +1647,10 @@
       squashX *= sq; squashY /= sq;
       bob -= air * (wk.still ? WALK_FEEL.stillHop : WALK_FEEL.hop) * Math.min(smul, 1.6);
     }
+    if (hop) {
+      squashX *= hop.sx; squashY *= hop.sy;
+      bob -= hop.air * (hopBig ? HOP.big.up : HOP.up) * Math.min(Math.max(smul, 0.8), 1.8);
+    }
     lastDraw.sheet = sheet; lastDraw.mul = mul; lastDraw.den = den; lastDraw.bob = bob; lastDraw.sy = squashY; lastDraw.sx = squashX; lastDraw.face = facing < 0 ? -1 : 1;
     ctx.translate(Math.round(x), Math.round(y + bob));
     ctx.scale((facing < 0 ? -1 : 1) * mul * squashX, mul * squashY);
@@ -1691,6 +1663,7 @@
   }
 
   function drawEnemy(ctx, type, x, y, t, flash, facing, scale, phase, pace, tint) {
+    var DW = global.DBH && global.DBH.dwarves; if (DW && DW.kindOf(type) && DW.drawType(ctx, type, x, y, scale)) return;   /* Dec 4: a dwarf (dwarves.js) */
     drawCreature(ctx, type, x, y, facing, scale || 1, t, flash, false, true, phase, pace, tint);
   }
 
@@ -1722,10 +1695,25 @@
     var need = 3, run, widest = 0;
     for (y = 0; y < h; y++) { run = 0; for (x = 0; x < w; x++) { if (on(x, y)) { run++; if (run > widest) widest = run; } else run = 0; } }
     need = Math.max(3, Math.round(widest * 0.25));              /* a quarter as wide as the body at its widest: feelers, horns and sparks are thinner than that */
-    for (y = 0; y < h && top < 0; y++) { run = 0; for (x = 0; x < w; x++) { if (on(x, y)) { run++; if (run >= need) { top = y; break; } } else run = 0; } }
+    /* Dec 3: climb from the body's widest row while each row above still has a solid run, so a thing floating over
+     * it (a Goldie's drop, coins, a crown of drops) is never taken for its head */
+    var wrow = 0, wbest = -1, rowRun;
+    for (y = 0; y < h; y++) { rowRun = 0; run = 0; for (x = 0; x < w; x++) { if (on(x, y)) { run++; if (run > rowRun) rowRun = run; } else run = 0; } if (rowRun > wbest) { wbest = rowRun; wrow = y; } }
+    function solid(yy) { var rr = 0, xx; for (xx = 0; xx < w; xx++) { if (on(xx, yy)) { rr++; if (rr >= need) return true; } else rr = 0; } return false; }
+    top = wrow; while (top > 0 && solid(top - 1)) top--;
     if (top < 0) top = a.top;
     a.top = top;
     for (y = h - 1; y > top; y--) { for (x = 0; x < w; x++) if (on(x, y)) { bot = y; break; } if (bot) break; }
+    a.bh = Math.max(2, bot - top);                              /* Dec 3: the body's height, for face wear (wear.js) */
+    /* Dec 3: its eyes, for glasses and the like (wear.js): the middle row of the dark pixels inside the body (not
+     * its outline: a dark pixel with body all round it) in the upper part of it, above where a mouth would be */
+    (function () {
+      var ys = [], yy, xx, i0, lum;
+      function dark(px, py) { i0 = (py * w + px) * 4; lum = d[i0] * 0.3 + d[i0 + 1] * 0.59 + d[i0 + 2] * 0.11; return d[i0 + 3] > 200 && lum < 55; }
+      for (yy = top + 2; yy < top + (bot - top) * 0.55; yy++) for (xx = 2; xx < w - 2; xx++)
+        if (dark(xx, yy) && on(xx - 2, yy) && on(xx + 2, yy) && on(xx, yy - 2) && on(xx, yy + 2)) ys.push(yy);
+      if (ys.length >= 4) { ys.sort(function (p, q) { return p - q; }); a.eye = ys[ys.length >> 1] - top; }
+    })();
     depth = Math.max(2, Math.round((bot - top) * 0.2));
     row = Math.min(h - 1, top + depth);
     /* the head at that depth: the run of body that the middle of the frame sits in */
@@ -1765,7 +1753,9 @@
     sx = sx || 1; sy = sy || 1;
     an = headAnchor(lastDraw.sheet) || { cx: 0, w: lastDraw.sheet.width * 0.6, tilt: 0 }; fc = lastDraw.face || 1; qx = (lastDraw.sx || 1) * sx;
     return { x: Math.round(x) + fc * an.cx * lastDraw.mul * qx, y: Math.round(y) + (lastDraw.bob - (lastDraw.sheet.height - (an.top != null ? an.top : headRow(lastDraw.sheet)) - 5 * lastDraw.den) * lastDraw.mul * lastDraw.sy) * sy,
-      w: an.w * lastDraw.mul * qx, head: an.w / (lastDraw.den || 1), tilt: fc * an.tilt, px: lastDraw.mul, den: lastDraw.den, sx: qx, sy: lastDraw.sy * sy };
+      w: an.w * lastDraw.mul * qx, head: an.w / (lastDraw.den || 1), tilt: fc * an.tilt, px: lastDraw.mul, den: lastDraw.den, sx: qx, sy: lastDraw.sy * sy,
+      bh: (an.bh || 0) * lastDraw.mul * lastDraw.sy * sy, face: fc,
+      eye: an.eye != null ? an.eye * lastDraw.mul * lastDraw.sy * sy : null };
   }
   /* how far above its feet the top of a Crowned slime's body is on screen, and how wide the body is */
   function crownedBox(type, scale) {
@@ -1815,9 +1805,6 @@
     }
     if (kind === "xp") itemSheets[key] = bake(frame ? XP1 : XP0, false);
     else if (kind === "bits") itemSheets[key] = getIcon("bits") || bake(TOY, false);
-    else if (kind === "meat") itemSheets[key] = bake(MEAT, false);
-    else if (kind === "fish") itemSheets[key] = bake(FISH, false);
-    else if (kind === "berry") itemSheets[key] = bake(BERRY, false);
     else itemSheets[key] = bake(TOY, false);
     return itemSheets[key];
   }
@@ -1854,7 +1841,6 @@
   }
 
   function drawXpOrb(ctx, x, y, t) { drawItem(ctx, "xp", x, y, t); }
-  function drawMeat(ctx, x, y, t) { drawItem(ctx, "meat", x, y, t); }
   function drawFish(ctx, x, y, t) { drawItem(ctx, "fish", x, y, t); }
   function drawBerry(ctx, x, y, t) { drawItem(ctx, "berry", x, y, t); }
   function drawToy(ctx, x, y, t) { drawItem(ctx, "toy", x, y, t); }
@@ -2222,421 +2208,18 @@
     ctx.restore();
   }
 
-  var KEEPER_SET = { idle: [KEEPER_IDLE0, KEEPER_IDLE1], walk: [KEEPER_WALK0, KEEPER_WALK1], spread: 0.85 };
-
-  /* The playable characters are eight hologram projections of a keeper on
-   * the other side of the screen: one slim figure, told apart by colour
-   * alone. Drawn by scripts/art/make_keepers.py: 40x56 frames, six-step walk
-   * in each view. (The earlier blob ghosts: that script with --ghosts.)
-   * (The human keepers are still in that script's KEEPERS table, and the old
-   * the old reference art frames in assets/, but neither is offered.) */
-  /* The projections have no names of their own: the player's profile name is the
-   * character's name. `name` here is only the colour, shown on the select screen. */
+  /* Dec 2 (Isaac: "cut them for good"): the hologram is gone. Its pictures, its nine colours' sheets, the mist it
+   * stood on, its glow, its smoke and everything that drew it used to be here (about 480 lines), and
+   * assets/sprites/frames/keepers/. What is left is the list of its old colour ids, because old saves and
+   * rooms still carry one, and calls that now do nothing. */
   var KEEPER_IDS = [
-    { id: "byte", name: "Cyan", blurb: "", glow: "#3ad8f0" },
-    { id: "glim", name: "Pink", blurb: "", glow: "#ff6ab8" },
-    { id: "zap", name: "Lime", blurb: "", glow: "#9be83a" },
-    { id: "ember", name: "Amber", blurb: "", glow: "#ff9a2a" },
-    { id: "nyx", name: "Violet", blurb: "", glow: "#9a6af0" },
-    { id: "null", name: "White", blurb: "", glow: "#e8ecf4" },
-    { id: "rune", name: "Red", blurb: "", glow: "#ff5a4a" },
-    { id: "echo", name: "Blue", blurb: "", glow: "#4a8aff" },
-    /* 17z33: a reward for one of the testers. Secret: not on the picker until it's unlocked on this
-     * device (unlockKeeper). Black, broad-shouldered, a forward cap and a cigarette (drawSmoke). */
-    { id: "smoke", name: "Black", blurb: "", glow: "#8a94a8", secret: true, faint: true }
+    { id: "byte", name: "Cyan" }, { id: "glim", name: "Pink" }, { id: "zap", name: "Lime" }, { id: "ember", name: "Amber" },
+    { id: "nyx", name: "Violet" }, { id: "null", name: "White" }, { id: "rune", name: "Red" }, { id: "echo", name: "Blue" }
   ];
-  /* where the cigarette's tip is in each frame (scripts/art/holo4.py TIPS), in frame pixels */
-  var SMOKE_TIPS = {"down":{"idle":[[41,31],[41,29],[41,29],[41,31]],"walk":[[41,29],[41,29],[41,28],[41,28],[41,29],[41,29],[41,31],[41,31]]},"side":{"idle":[[47,30],[47,29],[47,29],[47,30]],"walk":[[47,29],[47,29],[47,27],[47,27],[47,29],[47,29],[47,30],[47,30]]}};
-  function secretOpen(id) { try { return !!(global.localStorage && global.localStorage.getItem("dbh_secret_" + id)); } catch (e) { return false; } }
-  function unlockKeeper(id) { try { global.localStorage.setItem("dbh_secret_" + id, "1"); } catch (e) {} }
-  /* Nov 20 (scripts/art/holo3.py): an eight-frame walk (contact, down, passing, up, twice) and a
-   * four-frame breathing idle in each view */
-  var KEEPER_FRAME_DIRS = { down: { idle: 4, walk: 8 }, up: { idle: 4, walk: 8 }, side: { idle: 4, walk: 8 } };
-  var keeperPacks = {};
-  var keeperReady = false;
-
-  function emptyKeeperPack() {
-    return { down: { idle: [], walk: [] }, up: { idle: [], walk: [] }, side: { idle: [], walk: [] } };
-  }
-
-  function loadOneKeeper(id) {
-    var pack = emptyKeeperPack();
-    var jobs = [];
-    function queue(d, an, count) {
-      var i;
-      for (i = 0; i < count; i++) {
-        (function (dir2, an2, idx) {
-          var path = "assets/sprites/frames/keepers/" + id + "/" + dir2 + "_" + an2 + "_" + idx + ".png";
-          jobs.push(loadImage(path).then(function (img) {
-            var c = canvasFromImage(img);
-            pack[dir2][an2][idx] = c;
-            pack[dir2][an2][idx + "_flash"] = flashCanvas(c);
-          }));
-        })(d, an, i);
-      }
-    }
-    var dir;
-    for (dir in KEEPER_FRAME_DIRS) {
-      queue(dir, "idle", KEEPER_FRAME_DIRS[dir].idle);
-      queue(dir, "walk", KEEPER_FRAME_DIRS[dir].walk);
-    }
-    return Promise.all(jobs).then(function () {
-      keeperPacks[id] = pack;
-      return true;
-    });
-  }
-
-  function loadKeeperSprites() {
-    return Promise.all(KEEPER_IDS.map(function (t) { return loadOneKeeper(t.id); })).then(function () {
-      keeperReady = true;
-      return true;
-    }).catch(function (err) {
-      console.warn("Keeper frames failed to load, using baked fallback:", err);
-      keeperReady = KEEPER_IDS.some(function (t) { return !!keeperPacks[t.id]; });
-    });
-  }
-
-  function getKeeperFrame(keeperId, dir, anim, fi, flash) {
-    var art = keeperPacks[keeperId] || keeperPacks[KEEPER_IDS[0].id];
-    if (!art) return null;
-    var pack = art[dir] || art.side;
-    var frames = pack[anim] || pack.idle;
-    if (!frames || !frames.length) return null;
-    var idx = ((fi % frames.length) + frames.length) % frames.length, fr = flash ? (frames[idx + "_flash"] || frames[idx]) : frames[idx];
-    if (fr) fr.__n = frames.length;
-    return fr;
-  }
-
-  function getKeeperList() { return KEEPER_IDS.filter(function (t) { return !t.secret || secretOpen(t.id); }); }
-
-  function hasKeeper(id) { return !!(id && keeperPacks[id]); }
-
-  function getKeeperSheet(anim, fi, flash) {
-    var frames = KEEPER_SET[anim] || KEEPER_SET.idle;
-    var idx = ((fi % frames.length) + frames.length) % frames.length;
-    var key = "keeper:" + anim + ":" + idx + ":" + (flash ? 1 : 0);
-    if (!sheets[key]) sheets[key] = bake(frames[idx], !!flash);
-    return sheets[key];
-  }
-
-  /* ---------- how a projection moves and shimmers (Nov 20; 17z33: it glides on mist, no steps) ----------
-   * The walk is driven by distance, not the clock: one full cycle (two steps) per KEEPER_STRIDE px,
-   * so the feet keep pace with the ground at any speed and stop mid-step when you stop. Each
-   * projection (keyed by the caller) keeps its own phase, the way it last faced and when it turned.
-   * On top of the frames: a soft glow in its own colour, a scan band rising through it now and then,
-   * a lean into the walk, a quick squash on a turn, and a sliced glitch when it is hit.
-   * D.sprites.onKeeperStep(key, x, y, dir) is called as each foot lands (game.js: dust, ripples). */
-  var KEEPER_STRIDE = 56, keeperState = {}, glowCache = {};
-  function keeperFaint(id) { for (var i = 0; i < KEEPER_IDS.length; i++) if (KEEPER_IDS[i].id === id) return !!KEEPER_IDS[i].faint; return false; }
-  function keeperGlowCol(id) { if (outCol) return outCol; for (var i = 0; i < KEEPER_IDS.length; i++) if (KEEPER_IDS[i].id === id) return KEEPER_IDS[i].glow; return "#7cf0ff"; }
-  function keeperGlow(sheet, id, key) {
-    var k = key, c, g;
-    if (glowCache[k]) return glowCache[k];
-    if (typeof document === "undefined") return null;
-    c = document.createElement("canvas"); c.width = sheet.width + 16; c.height = sheet.height + 16;
-    g = c.getContext("2d");
-    g.shadowColor = keeperGlowCol(id); g.shadowBlur = 5; g.shadowOffsetX = 2000;
-    g.drawImage(sheet, 8 - 2000, 8);
-    glowCache[k] = c;
-    return c;
-  }
-  function stepKeeperState(key, x, y, facing, moving, t) {
-    var S = keeperState[key], dx, dy, d, prev, cyc;
-    if (!S) S = keeperState[key] = { x: x, y: y, dist: 0, f: facing, turnT: -9, lastT: t, lastFoot: -1 };
-    dx = x - S.x; dy = y - S.y; d = Math.sqrt(dx * dx + dy * dy);
-    if (t < S.lastT - 0.5) { S.turnT = -9; S.trail = []; }      /* build 51: a new run restarts the clock, so forget the old turn (it made the
-                                                                   projection huge, shrinking back as the new clock caught up) */
-    if (d > 80 || t < S.lastT - 0.5) d = 0;                       /* a teleport or a new run: no stride */
-    S.x = x; S.y = y; S.lastT = t;
-    if (moving) S.dist += d;
-    if (facing !== S.f) { S.f = facing; S.turnT = t; }
-    cyc = S.dist / KEEPER_STRIDE;
-    prev = S.lastFoot;
-    S.foot = Math.floor(cyc * 2 + 0.25);                           /* a foot lands at frames 2 and 6 of 8 */
-    S.landed = moving && prev >= 0 && S.foot !== prev;
-    S.lastFoot = S.foot;
-    return S;
-  }
-  /* 17z33: an outfit (outfits.js) recolours the projection and dresses each frame */
-  var outCol = null;
-  function drawKeeper(ctx, x, y, facing, t, flash, moving, evoReady, tdir, keeperId, key, outfit) {
-    if (global.DBH && global.DBH.DIRECT && global.DBH.DIRECT.on) return;      /* Dec 1: no projection any more: you are the slime (data.js DIRECT) */
-    var O = global.DBH && global.DBH.outfits;
-    outCol = outfit && O ? O.col(outfit) : null;
-    try { drawKeeperIn(ctx, x, y, facing, t, flash, moving, evoReady, tdir, keeperId, key, outfit && O ? outfit : null); } finally { outCol = null; }
-  }
-  function drawKeeperIn(ctx, x, y, facing, t, flash, moving, evoReady, tdir, keeperId, key, outfit) {
-    var anim = moving ? "walk" : "idle";
-    var S = key ? stepKeeperState(key, x, y, facing, moving, t || 0) : null;
-    /* 17z33: a projection glides (no steps): its "walk" frames are a float, played by the clock */
-    var fi = moving ? Math.floor((t || 0) * 8) : animFrame(t, false, false, 2.6);
-    var dir = (tdir === "up" || tdir === "down" || tdir === "side") ? tdir : "side";
-    var sheet = keeperReady ? getKeeperFrame(keeperId, dir, anim, fi, false) : null;
-    var usedNew = !!sheet;
-    if (!sheet) sheet = getKeeperSheet(anim, fi, flash);
-    if (usedNew && outfit) sheet = global.DBH.outfits.dress(sheet, outfit);
-    var SP = global.DBH && global.DBH.sprites;
-    /* 17z33: the legless frames (scripts/art/holo4.py, 60 x 84) are shown 1:1 */
-    var holo4 = usedNew && sheet.width >= 60;
-    /* menus and portraits (no key) were laid out for the old 56-px figure: fit the new one to them */
-    var mul = usedNew ? (holo4 && !key ? 0.72 : 1) : 1.45;
-    var spread = usedNew ? 0.8 : KEEPER_SET.spread * mul;
-    /* 17z33: the projection lights the ground round it in its own colour, a soft pool that breathes */
-    if (holoIn(usedNew, sheet, key)) holoPool(ctx, x, y, keeperGlowCol(keeperId), t || 0, keeperFaint(keeperId));
-    shadow(ctx, x, y, spread * (moving ? 0.95 : 1), 0.3);
-    if (evoReady) {
-      var pulse = 1 + Math.sin((t || 0) * 10) * 0.15;
-      ctx.save();
-      ctx.globalCompositeOperation = "lighter";
-      ctx.globalAlpha = 0.45 + Math.sin((t || 0) * 12) * 0.15;
-      ctx.fillStyle = "#ffd24a";
-      ctx.beginPath();
-      ctx.ellipse(Math.round(x + (facing < 0 ? -8 : 8) * mul), Math.round(y - 12 * (usedNew ? 1 : mul)), 9 * pulse, 9 * pulse, 0, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.restore();
-    }
-    var flip = (!usedNew || dir === "side") && facing < 0;
-    var turn = S ? Math.max(0, Math.min(1, 1 - ((t || 0) - S.turnT) / 0.14)) : 0;  /* a quick squash on a turn (never more than one full squash) */
-    var squashX = (flash ? 1.08 : 1) * (1 - turn * 0.22), squashY = (flash ? 0.94 : 1) * (1 + turn * 0.06);
-    var lean = moving && dir === "side" ? 0.09 : 0;                                    /* leaning into the glide */
-    var seed = (key ? String(key).length * 1.7 : 0) + (x * 0.013);
-    var bob = usedNew ? Math.sin((t || 0) * 2.1 + seed) * 0.9 : Math.sin((t || 0) * 5) * (moving ? 0 : 1) * mul;   /* a slow hover */
-    var ox = Math.round(-sheet.width / 2), oy = Math.round(-sheet.height + (holo4 ? 6 : 4));
-    var mistK = holo4 ? mul : 1;
-    if (holo4) drawHoloTrail(ctx, S, x, y, sheet, ox, oy, flip, mul, keeperId, t || 0);
-    /* the odd flicker a projection has (rare, brief) */
-    var fl = Math.sin((t || 0) * 13.7 + (x * 0.01)) * Math.sin((t || 0) * 3.1);
-    var alpha = fl > 0.97 ? 0.72 : 1;
-    ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    ctx.translate(Math.round(x), Math.round(y + bob));
-    if (lean) ctx.rotate(lean * (flip ? -1 : 1));
-    ctx.scale((flip ? -1 : 1) * mul * squashX, mul * squashY);
-    /* remembered so litKeepers can draw it again as light, after the night wash */
-    if (S && holo4) S.lit = { sheet: sheet, x: Math.round(x), y: Math.round(y + bob), py: y, lean: lean * (flip ? -1 : 1), sx: (flip ? -1 : 1) * mul * squashX, sy: mul * squashY, ox: ox, oy: oy, col: keeperGlowCol(keeperId), faint: keeperFaint(keeperId) };
-    if (usedNew) {
-      var gl = keeperGlow(sheet, keeperId, (outfit || "") + keeperId + "|" + dir + "|" + anim + "|" + (((fi % sheet.__n) + sheet.__n) % sheet.__n || 0) + "|" + sheet.width);
-      if (gl) { ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = (keeperFaint(keeperId) ? 0.12 : 0.38) + Math.sin((t || 0) * 2.2) * 0.08; ctx.drawImage(gl, ox - 8, oy - 8); ctx.restore(); }
-    }
-    ctx.globalAlpha = alpha;
-    if (flash && usedNew) {
-      /* hit: the projection tears into slices that jump sideways, then settles */
-      var k, sl = 4, h = sheet.height / sl, jit = Math.floor((t || 0) * 30);
-      for (k = 0; k < sl; k++) {
-        var sx = ((k + jit) % 3 - 1) * 2;
-        ctx.drawImage(sheet, 0, k * h, sheet.width, h, ox + sx, oy + k * h, sheet.width, h);
-      }
-      ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = 0.45;
-      ctx.drawImage(getKeeperFrame(keeperId, dir, anim, fi, true) || sheet, ox, oy);
-    } else {
-      ctx.drawImage(sheet, ox, oy);
-    }
-    if (usedNew && !flash && key) {
-      /* 17z33: bright scanlines scrolling slowly down through it (four baked phases of the frame's own
-         shape, so they never spill outside it); held still with reduced effects */
-      var sv = holoScan(sheet, (global.DBH && global.DBH.reducedFx) ? 0 : Math.floor((t || 0) * 7 + seed * 3));
-      if (sv) { ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = keeperFaint(keeperId) ? 0.08 : 0.2; ctx.drawImage(sv, ox, oy); ctx.restore(); }
-    }
-    if (usedNew && !flash) {
-      /* a scan band rising through it every few seconds */
-      var per = 3.2, ph = (((t || 0) + (x * 0.003)) % per) / per;
-      if (ph < 0.4) {
-        var by = oy + sheet.height * (1 - ph / 0.4) - 4;
-        ctx.save();
-        ctx.beginPath(); ctx.rect(ox, by, sheet.width, 4); ctx.clip();
-        ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = 0.5;
-        ctx.drawImage(sheet, ox, oy);
-        ctx.restore();
-      }
-    }
-    ctx.restore();
-    if (holo4) drawHoloMist(ctx, x, y + bob, t || 0, keeperGlowCol(keeperId), moving, facing, dir, seed, mistK);
-    if (holo4 && keeperId === "smoke") drawSmoke(ctx, x, y + bob, t || 0, dir, anim, fi, flip, mul, ox, oy, seed, facing, moving);
-  }
-  /* 17z33: a projection is light, so the night wash shouldn't dim it. After the wash, game.js calls this
-   * (in world space) and every projection drawn this frame is drawn again, added on top, with its pool
-   * on the ground; a = how dark it is. Each one is then forgotten until it is drawn again. */
-  function litKeepers(ctx, a, t) {
-    var k, L;
-    for (k in keeperState) {
-      L = keeperState[k].lit;
-      if (!L) continue;
-      keeperState[k].lit = null;
-      if (a < 0.02) continue;
-      holoPool(ctx, L.x, L.py, L.col, t || 0, L.faint, a);
-      ctx.save();
-      ctx.globalCompositeOperation = "lighter";
-      ctx.globalAlpha = a * (L.faint ? 0.25 : 0.55);
-      ctx.imageSmoothingEnabled = false;
-      ctx.translate(L.x, L.y);
-      if (L.lean) ctx.rotate(L.lean);
-      ctx.scale(L.sx, L.sy);
-      ctx.drawImage(L.sheet, L.ox, L.oy);
-      ctx.restore();
-    }
-  }
-  function holoIn(usedNew, sheet, key) { return usedNew && sheet.width >= 60 && !!key; }   /* in the world, not a menu */
-  var poolCv = {};
-  function holoPool(ctx, x, y, col, t, faint, k) {
-    var c = poolCv[col], g, gr;
-    if (!c) {
-      if (typeof document === "undefined") return;
-      c = document.createElement("canvas"); c.width = c.height = 64; g = c.getContext("2d");
-      gr = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-      gr.addColorStop(0, col); gr.addColorStop(0.35, rgbaOf(col, 0.55)); gr.addColorStop(1, rgbaOf(col, 0));
-      g.fillStyle = gr; g.fillRect(0, 0, 64, 64);
-      poolCv[col] = c;
-    }
-    ctx.save();
-    ctx.globalCompositeOperation = "lighter";
-    ctx.imageSmoothingEnabled = true;
-    ctx.globalAlpha = ((faint ? 0.14 : 0.34) + Math.sin(t * 1.7) * 0.05) * (k == null ? 1 : k);
-    ctx.drawImage(c, Math.round(x - 46), Math.round(y - 15), 92, 30);
-    ctx.globalAlpha *= 0.7;
-    ctx.drawImage(c, Math.round(x - 20), Math.round(y - 7), 40, 14);           /* brighter right under it */
-    ctx.restore();
-  }
-  function rgbaOf(hex, a) { var n = parseInt(hex.slice(1), 16); return "rgba(" + ((n >> 16) & 255) + "," + ((n >> 8) & 255) + "," + (n & 255) + "," + a + ")"; }
-  /* the frame's shape with every 4th row lit, in four phases; kept on the frame's canvas */
-  function holoScan(sheet, step) {
-    var arr = sheet.__scan, i, c, g, y;
-    if (!arr) {
-      if (typeof document === "undefined") return null;
-      arr = sheet.__scan = [];
-      for (i = 0; i < 4; i++) {
-        c = document.createElement("canvas"); c.width = sheet.width; c.height = sheet.height; g = c.getContext("2d");
-        g.drawImage(sheet, 0, 0);
-        g.globalCompositeOperation = "source-in"; g.fillStyle = "#ffffff";
-        for (y = i; y < sheet.height; y += 4) g.fillRect(0, y, sheet.width, 1);
-        arr.push(c);
-      }
-    }
-    return arr[((step % 4) + 4) % 4];
-  }
-  /* ---------- the mist a projection is made of below the waist (17z33) ----------
-   * motes in its colour drift down from the waist and spread, fading before the ground; moving, they
-   * stream out behind it. And a glide leaves a short trail: faint copies where it just was. */
-  function drawHoloMist(ctx, x, y, t, col, moving, facing, dir, seed, k0) {
-    k0 = k0 || 1;
-    var k, n = 30, ph, mx, my, a, sz, back = moving ? (dir === "side" ? -facing : 0) : 0, up = moving && dir === "up" ? 1 : (moving && dir === "down" ? -1 : 0);
-    var top = -25, bot = -2, rows, ry, f, hw, jx, fl;
-    ctx.save();
-    ctx.globalCompositeOperation = "lighter";
-    ctx.fillStyle = col;
-    /* where the legs would be: a faint column of scanlines, tapering to the ring, flickering and
-     * slipping sideways, so a body is still sensed down there, coming apart */
-    rows = Math.round((bot - top) / 1.5);
-    for (k = 0; k < rows; k++) {
-      f = k / rows; ry = y + (top + k * 1.5) * k0;
-      hw = (7 - 3.5 * f) * k0;
-      fl = Math.sin(t * 23 + k * 1.7 + seed * 5) * Math.sin(t * 7.1 + k * 0.9);
-      jx = (fl > 0.82 ? (fl - 0.82) * 30 : 0) * (k % 2 ? 1 : -1) * k0 + back * f * 6 * k0;
-      a = (0.22 - 0.14 * f) * (0.75 + 0.25 * Math.sin(t * 13 + k));
-      if (a <= 0.02) continue;
-      ctx.globalAlpha = a;
-      ctx.fillRect(x - hw + jx, ry, hw * 2, Math.max(1, 0.75 * k0));
-    }
-    /* a few bright glitch slices sliding across it */
-    for (k = 0; k < 3; k++) {
-      ph = ((t * (0.7 + k * 0.23) + k * 0.37 + seed) % 1 + 1) % 1;
-      fl = Math.sin(t * (17 + k * 5) + k * 3 + seed * 7);
-      if (fl < 0.2) continue;
-      ry = y + (top + ph * (bot - top)) * k0;
-      hw = (6 - 3 * ph) * k0;
-      jx = Math.sin(t * 31 + k * 2.3) * 4 * k0;
-      ctx.globalAlpha = 0.35 + 0.35 * fl;
-      ctx.fillRect(x - hw + jx, ry, hw * 2 * (0.5 + 0.5 * Math.abs(Math.sin(t * 9 + k))), Math.max(1, 1.1 * k0));
-    }
-    /* sparkles: motes drift down from the waist and spread, fading before the ground; moving, they
-     * stream out behind it; a few twinkle bright white */
-    for (k = 0; k < n; k++) {
-      ph = ((t * (moving ? 0.9 : 0.5) + k / n + seed * 0.37) % 1 + 1) % 1;
-      mx = x + (Math.sin(k * 2.39 + t * 1.3) * (3 + ph * 8) + back * ph * 15) * k0;
-      my = y + (top + 1 + ph * 22 + up * ph * 7) * k0;
-      a = (1 - ph * 0.85) * (0.6 + 0.4 * Math.sin(k * 5.1 + t * 9));
-      if (a <= 0.04) continue;
-      sz = (k % 5 === 0 ? 2 : (k % 3 === 0 ? 1.5 : 1)) * Math.max(1, k0);
-      ctx.globalAlpha = a;
-      ctx.fillStyle = (k % 7 === 0 && Math.sin(t * 11 + k) > 0.3) ? "#ffffff" : col;
-      ctx.fillRect(Math.round(mx * 2) / 2, Math.round(my * 2) / 2, sz, sz);
-    }
-    /* 17z33: and a few pixels come loose from the mist and float up past the body, slowing and fading,
-       as if the projection were shedding data (none with reduced effects) */
-    if (!(global.DBH && global.DBH.reducedFx)) for (k = 0; k < 10; k++) {
-      ph = ((t * 0.32 + k / 10 + seed * 0.61) % 1 + 1) % 1;
-      mx = x + (Math.sin(k * 3.7 + seed) * (6 + ph * 5) + Math.sin(t * 1.9 + k) * 2 * ph - back * ph * 10) * k0;
-      my = y + (top + 6 - Math.sqrt(ph) * 62) * k0;
-      a = Math.min(1, ph * 6) * (1 - ph) * 0.75;
-      if (a <= 0.04) continue;
-      ctx.globalAlpha = a;
-      ctx.fillStyle = k % 4 === 0 ? "#ffffff" : col;
-      ctx.fillRect(Math.round(mx), Math.round(my), Math.max(1, Math.round(k0 * (k % 3 === 0 ? 2 : 1))), Math.max(1, Math.round(k0 * (k % 3 === 0 ? 2 : 1))));
-    }
-    ctx.restore();
-  }
-  /* the cigarette (17z33): the tip glows a dull red; every few seconds he takes a drag (the tip flares
-   * bright), then breathes out a puff of pixel smoke that curls up and drifts off; in between a thin
-   * wisp rises from the tip. All of it in world space, so the smoke rises whichever way he faces. */
-  function drawSmoke(ctx, x, y, t, dir, anim, fi, flip, mul, ox, oy, seed, facing, moving) {
-    var T = SMOKE_TIPS[dir] && SMOKE_TIPS[dir][anim], tip, n, tx, ty, per = 7, ph, flare, k, a, q, sx, sy, r, back, sz;
-    ph = ((t + seed * 3.1) % per + per) % per;
-    flare = ph < 0.9 ? ph / 0.9 : (ph < 1.3 ? 1 : (ph < 1.7 ? 1 - (ph - 1.3) / 0.4 : 0));
-    back = dir === "side" ? -facing : 0;
-    if (T) {
-      n = T.length; tip = T[((fi % n) + n) % n];
-      tx = x + (tip[0] + ox) * mul * (flip ? -1 : 1); ty = y + (tip[1] + oy) * mul;
-    } else { tx = x; ty = y - 50 * mul; }                                    /* seen from behind: the smoke comes up past the head */
-    ctx.save();
-    if (T) {
-      /* the tip: a dull ember, flaring on the drag */
-      ctx.globalCompositeOperation = "lighter";
-      ctx.globalAlpha = 0.25 + 0.55 * flare; ctx.fillStyle = "#ff3a1a";
-      r = (1.5 + 2.5 * flare) * mul; ctx.beginPath(); ctx.arc(tx, ty, r, 0, Math.PI * 2); ctx.fill();
-      if (flare > 0.3) { ctx.globalAlpha = 0.25 * flare; ctx.beginPath(); ctx.arc(tx, ty, r * 2, 0, Math.PI * 2); ctx.fill(); }
-      ctx.globalCompositeOperation = "source-over"; ctx.globalAlpha = 1;
-      ctx.fillStyle = flare > 0.4 ? "#ffb04a" : "#d8301a"; ctx.fillRect(Math.round(tx - 1 * mul), Math.round(ty - 1 * mul), Math.max(1, Math.round(2 * mul)), Math.max(1, Math.round(2 * mul)));
-      if (flare > 0.6) { ctx.fillStyle = "#fff0c0"; ctx.fillRect(Math.round(tx - 0.5 * mul), Math.round(ty - 0.5 * mul), Math.max(1, Math.round(mul)), Math.max(1, Math.round(mul))); }
-    }
-    /* the puff he breathes out after the drag */
-    if (ph > 1.4 && ph < 4.2) {
-      q = (ph - 1.4) / 2.8;
-      for (k = 0; k < 9; k++) {
-        var kq = q - k * 0.035; if (kq <= 0) continue;
-        sx = tx - (T ? 3 * mul * (flip ? -1 : 1) : 0) + (Math.sin(k * 1.9 + t * 1.6) * (2 + kq * 9) + back * kq * 12 + (moving ? back * kq * 10 : 0)) * mul;
-        sy = ty - (kq * 26 + k * 1.2) * mul;
-        a = (1 - kq) * 0.55; sz = Math.max(1, Math.round((1 + kq * 3 + (k % 3)) * mul));
-        if (a <= 0.02) continue;
-        ctx.globalAlpha = a; ctx.fillStyle = k % 2 ? "#c8ccd4" : "#9aa0ac";
-        ctx.fillRect(Math.round(sx - sz / 2), Math.round(sy - sz / 2), sz, sz);
-      }
-    }
-    /* a thin wisp off the tip the rest of the time */
-    if (T) for (k = 0; k < 4; k++) {
-      q = ((t * 0.45 + k / 4 + seed) % 1 + 1) % 1;
-      sx = tx + (Math.sin(t * 2.3 + k * 2.1) * (1 + q * 3) + back * q * 4) * mul; sy = ty - (2 + q * 14) * mul;
-      ctx.globalAlpha = (1 - q) * 0.35 * (1 - flare); ctx.fillStyle = "#b8bcc6";
-      ctx.fillRect(Math.round(sx), Math.round(sy), Math.max(1, Math.round(mul)), Math.max(1, Math.round(mul)));
-    }
-    ctx.restore();
-  }
-  function drawHoloTrail(ctx, S, x, y, sheet, ox, oy, flip, mul, id, t) {
-    if (!S) return;
-    var tr = S.trail || (S.trail = []), last = tr[tr.length - 1], i, p, a;
-    if (!last || Math.abs(last.x - x) + Math.abs(last.y - y) > 3 || t - last.t > 0.2) { tr.push({ x: x, y: y, t: t }); if (tr.length > 6) tr.shift(); }
-    ctx.save();
-    ctx.imageSmoothingEnabled = false;
-    ctx.globalCompositeOperation = "lighter";
-    for (i = 0; i < tr.length - 1; i++) {
-      p = tr[i];
-      a = 0.16 * (1 - (t - p.t) / 0.35) * ((i + 1) / tr.length);
-      if (a <= 0.01 || (Math.abs(p.x - x) + Math.abs(p.y - y)) < 2) continue;
-      ctx.globalAlpha = a;
-      ctx.save(); ctx.translate(Math.round(p.x), Math.round(p.y)); ctx.scale((flip ? -1 : 1) * mul, mul);
-      ctx.drawImage(sheet, ox, oy, sheet.width, Math.round(sheet.height * 0.72), ox, oy, sheet.width, Math.round(sheet.height * 0.72));   /* the upper body only: the mist has no afterimage */
-      ctx.restore();
-    }
-    ctx.restore();
-  }
+  function getKeeperList() { return KEEPER_IDS; }
+  function hasKeeper(id) { for (var i = 0; i < KEEPER_IDS.length; i++) if (KEEPER_IDS[i].id === id) return true; return false; }
+  function drawKeeper() {}
+  function litKeepers() {}
 
   function drawSweat(ctx, x, y, t) {
     var c = sheets["sweat"];
@@ -2672,8 +2255,6 @@
     decorCanvas(0); decorCanvas(1); decorCanvas(2);
     itemCanvas("xp", 0); itemCanvas("xp", 1); itemCanvas("meat", 0); itemCanvas("toy", 0);
     for (id in ICO) getIcon(id);
-    getKeeperSheet("idle", 0, false); getKeeperSheet("idle", 1, false);
-    getKeeperSheet("walk", 0, false); getKeeperSheet("walk", 1, true);
     itemCanvas("fish", 0); itemCanvas("berry", 0);
     sheets["sweat"] = bake(SWEAT, false);
   }
@@ -2700,6 +2281,7 @@
     visualHeight: visualHeight,
     visualWidth: visualWidth,
     drawPartner: drawPartner,
+    frameFilter: FRAME_FILTER,
     drawKeeper: drawKeeper,
     drawSweat: drawSweat,
     drawFish: drawFish,
@@ -2710,7 +2292,6 @@
     crownedBox: crownedBox,
     drawSilhouette: drawSilhouette,
     drawXpOrb: drawXpOrb,
-    drawMeat: drawMeat,
     drawToy: drawToy,
     drawHeal: drawHeal,
     drawDecor: drawDecor,
@@ -2735,25 +2316,18 @@
     speciesReady: speciesReady,
     ensureHeight: ensureHeight,
     footfall: footfall,
+    hopPhase: hopPhase,
     atlasRec: atlasRec,
     slimeLook: slimeLook,
-    loadKeeper: loadKeeperSprites,
-    keeperReady: function () { return keeperReady; },
+    loadKeeper: function () { return Promise.resolve(); },
+    keeperReady: function () { return true; },
     loadEggs: loadEggSprites,
     eggReady: function () { return eggReady; },
     drawEgg: drawEgg,
     rollEggPattern: rollEggPattern,
     eggFrameAt: eggFrameAt,
     getKeeperList: getKeeperList,
-    unlockKeeper: unlockKeeper,
-    keeperSecretOpen: secretOpen,
     hasKeeper: hasKeeper,
-    drawLegacyKeeper: function (ctx, x, y, facing, t, flash, moving, evoReady) {
-      var ready = keeperReady;
-      keeperReady = false;
-      drawKeeper(ctx, x, y, facing, t, flash, moving, evoReady, "side");
-      keeperReady = ready;
-    },
     forms: FORMS,
     foes: FOES
   };

@@ -14,7 +14,7 @@
   "use strict";
   var D = (global.DBH = global.DBH || {});
   function seasonLen() { return (D.SEASONS_CFG && D.SEASONS_CFG.lengthSec) || 486; }
-  var LIST = [], BY = {}, CATS = ["Growth", "Combat", "Turf War", "Rival", "Survival", "World", "Ranch", "Collection", "Together", "Mastery"];
+  var LIST = [], BY = {}, CATS = ["Growth", "Combat", "Turf War", "Survival", "World", "Collection", "Together", "Mastery"];
   function add(cat, id, name, text, tier, extra) {
     var b = { id: id, cat: cat, name: name, text: text, tier: tier || 1 }, k;
     if (extra) for (k in extra) b[k] = extra[k];
@@ -38,18 +38,19 @@
   add("Growth", "fastc", "Early Bloomer", "Reach Baron before the first summer (about 8 minutes)", 2);
   add("Growth", "fastu", "Prodigy", "Reach King before the first fall (about 16 minutes)", 3);
   add("Growth", "fastm", "Surge morph", "Reach Emperor before the first winter (about 24 minutes)", 4);
-  add("Growth", "hold", "Not Yet", "Tell a partner to wait when it is ready to morph", 1);
-  ladder("Growth", "holds", function (n) { return "Hold a partner back " + n + " times"; }, [[10, "hd10", "Patience", 2], [50, "hd50", "Star Spray", 3]]);
+  add("Growth", "hold", "Not Yet", "Tell a slime to wait when it is ready to morph", 1);
+  ladder("Growth", "holds", function (n) { return "Hold a slime back " + n + " times"; }, [[10, "hd10", "Patience", 2], [50, "hd50", "Star Spray", 3]]);
   add("Growth", "lucky", "Against the Odds", "Have luck bend a morph into something it should not have been", 3, S);
-  add("Growth", "shiny", "One in a Thousand", "Have a partner turn shiny", 3);
-  ladder("Growth", "shinies", function (n) { return "Have " + n + " partners turn shiny"; }, [[3, "sh3", "Glitter", 4], [10, "sh10", "Prism", 4]]);
+  add("Growth", "shiny", "One in a Thousand", "Have a slime turn shiny", 3);
+  add("Growth", "facet", "Hidden Facet", "Find the form nobody talks about", 4, S);
+  ladder("Growth", "shinies", function (n) { return "Have " + n + " slimes turn shiny"; }, [[3, "sh3", "Glitter", 4], [10, "sh10", "Prism", 4]]);
   add("Growth", "jl10", "Apprentice", "Reach job level 10 in a run", 1);
   add("Growth", "jl25", "Adept", "Reach job level 25 in a run", 2);
   add("Growth", "jl50", "Master", "Reach job level 50 in a run", 3);
   add("Growth", "jl75", "Grandmaster", "Reach job level 75 in a run", 4);
-  add("Growth", "bl10", "Level Head", "Reach base level 10 in a run", 1);
-  add("Growth", "bl25", "Seasoned", "Reach base level 25 in a run", 2);
-  add("Growth", "bl50", "Sage", "Reach base level 50 in a run", 3);
+  add("Growth", "bl10", "Level Head", "Reach job level 15 in a run", 1);          /* Dec 4: base level is gone from the screen; these three moved to job level (Isaac) */
+  add("Growth", "bl25", "Seasoned", "Reach job level 35 in a run", 2);
+  add("Growth", "bl50", "Sage", "Reach job level 60 in a run", 3);
   add("Growth", "sk10", "Signature Move", "Take one skill all the way to level 10", 2);
   add("Growth", "st50", "Specialist", "Raise a single stat to 50", 3);
   add("Growth", "burst", "Warp Speed", "Set off a warp burst", 1);
@@ -68,8 +69,8 @@
   add("Combat", "rms5", "Titan Feller", "Defeat 5 wild Emperors in one run", 4);
   add("Combat", "lord", "Land Lord", "Defeat the lord of a biome", 2);
   ladder("Combat", "lords", function (n) { return "Defeat " + n + " biome lords"; }, [[5, "ld5", "Conqueror", 3], [25, "ld25", "Sovereign", 4]]);
-  add("Combat", "giant", "Giant Killer", "Defeat a wild Emperor while your partner is a Knight or smaller", 4);
-  add("Combat", "bossb", "Seedling Steps", "Defeat a boss with a Sprout or Squire partner", 3, S);
+  add("Combat", "giant", "Giant Killer", "Defeat a wild Emperor while your slime is a Knight or smaller", 4);
+  add("Combat", "bossb", "Seedling Steps", "Defeat a boss with a Sprout or Squire slime", 3, S);
 
   /* ---------------- Turf War (17z33, turf.js) ---------------- */
   add("Turf War", "side", "Pledged", "Pick a side in the biome war", 1);
@@ -83,16 +84,6 @@
   add("Together", "wevRampage", "Emperor Breaker", "Bring down a rampaging Emperor", 3);
   ladder("Together", "wevWins", function (n) { return "Help beat " + n + " world events"; }, [[3, "wevVet", "Old Hand", 4]]);
 
-  /* ---------------- Rival ---------------- */
-  add("Rival", "rv1", "Rivalry", "Beat your rival", 1);
-  ladder("Rival", "rwins", function (n) { return "Beat a rival " + n + " times"; }, [[10, "rv10", "Old Enemies", 2], [50, "rv50", "Nemesis", 3]]);
-  add("Rival", "rv3", "Hat Trick", "Beat the rival three times in one run", 3);
-  add("Rival", "rvup", "Underdog", "Beat a rival 5 or more job levels above your partner", 3);
-  add("Rival", "rvup10", "Upset of the Century", "Beat a rival 10 or more job levels above your partner", 4);
-  add("Rival", "rvlose", "Humbled", "Lose a run to your rival", 1, S);
-  add("Rival", "tr10", "Trophy Hunter", "Hold 10 rival trophies", 2);
-  add("Rival", "tr40", "Full Shelf", "Fill the Trophy Room: 40 trophies", 4);
-
   /* ---------------- Survival ---------------- */
   add("Survival", "t5", "Still Standing", "Survive 5 minutes", 1);
   add("Survival", "sum", "Summer", "Reach summer", 1);
@@ -104,7 +95,7 @@
   add("Survival", "yr5", "Five Years", "Survive five full years in one run", 4);
   ladder("Survival", "runs", function (n) { return "Finish " + n + " runs"; }, [[10, "r10", "Regular", 1], [50, "r50", "Dedicated", 2], [200, "r200", "Lifer", 3], [1000, "r1000", "A Thousand Nights", 4]]);
   add("Survival", "quick", "Blink", "Lose a run within a minute of the hatch", 1, S);
-  add("Survival", "emperordie", "The Bigger They Are", "Lose a run with an Emperor partner", 2, S);
+  add("Survival", "emperordie", "The Bigger They Are", "Lose a run with an Emperor slime", 2, S);
   add("Survival", "paci", "Pacifist", "Be three minutes into a run without a single KO", 3, S);
   add("Survival", "hoard", "Dragon's Hoard", "End a run still holding 500 Drops", 2, S);
 
@@ -117,14 +108,6 @@
   add("World", "ala", "Full House", "Fill six horde slots at once", 2);
   ladder("World", "shops", function (n) { return n === "1" ? "Buy something from Old Glop" : "Buy " + n + " things from Old Glop"; }, [[1, "shp1", "Customer", 1], [25, "shp25", "Regular Customer", 2]]);
 
-  /* ---------------- Ranch ---------------- */
-  ladder("Ranch", "feeds", function (n) { return n === "1" ? "Feed your partner" : "Feed your partner " + n + " times"; }, [[1, "fd1", "Dinner Time", 1], [100, "fd100", "Chef", 2], [1000, "fd1k", "Head Chef", 3]]);
-  ladder("Ranch", "harvests", function (n) { return n === "1" ? "Harvest a crop" : "Harvest " + n + " crops"; }, [[1, "hv1", "Green Thumb", 1], [50, "hv50", "Farmer", 2], [500, "hv500", "Harvest Moon", 3]]);
-  ladder("Ranch", "trains", function (n) { return n === "1" ? "Train at the Slime Ranch" : "Train " + n + " times at the Slime Ranch"; }, [[1, "tn1", "Training Day", 1], [100, "tn100", "Drill Sergeant", 2], [500, "tn500", "Iron Regimen", 3]]);
-  ladder("Ranch", "pets", function (n) { return "Play with your partner " + n + " times"; }, [[50, "pet50", "Best Friends", 2]]);
-  add("Ranch", "bal", "Balanced Diet", "Feed your partner a balanced meal", 1);
-  add("Ranch", "picky", "Picky Eater", "Feed your partner while it's sulking", 1, S);
-
   /* ---------------- Collection ---------------- */
   add("Collection", "egg", "New Shell", "Unlock an egg", 1);
   add("Collection", "eg10", "Egg Basket", "Have 10 eggs unlocked", 2);
@@ -133,22 +116,22 @@
   add("Collection", "ds75", "Researcher", "Raise 75 different slimes", 2);
   add("Collection", "ds150", "Professor", "Raise 150 different slimes", 3);
   add("Collection", "dsall", "The Whole Tree", "Raise every slime there is", 4);
-  add("Collection", "mem1", "Remember Me", "Have a partner leave a memory", 1);
+  add("Collection", "mem1", "Remember Me", "Have a slime leave a memory", 1);
   add("Collection", "mem5", "Family Album", "Hold memories for 5 egg lines", 2);
   add("Collection", "mem3", "Legacy", "Hold an Emperor's memory", 3);
   add("Collection", "lab1", "Lab Rat", "Buy an upgrade in the Lab", 1);
   add("Collection", "labm", "Fully Funded", "Take one Lab upgrade to its top level", 2);
   add("Collection", "laball", "Mad Scientist", "Take every Lab upgrade to its top level", 4);
-  add("Collection", "rk5", "Rising", "Reach Keeper Rank 5", 1);
-  add("Collection", "rk10", "Established", "Reach Keeper Rank 10", 2);
-  add("Collection", "rk25", "Renowned", "Reach Keeper Rank 25", 3);
-  add("Collection", "rk50", "Night's Legend", "Reach Keeper Rank 50", 4);
+  add("Collection", "rk5", "Rising", "Reach Rank 5", 1);
+  add("Collection", "rk10", "Established", "Reach Rank 10", 2);
+  add("Collection", "rk25", "Renowned", "Reach Rank 25", 3);
+  add("Collection", "rk50", "Night's Legend", "Reach Rank 50", 4);
 
   /* ---------------- Together ---------------- */
   add("Together", "online", "Better Together", "Play a run online with a friend", 1);
   add("Together", "dna", "Two Become One", "Merge morph with a teammate", 2);
   ladder("Together", "dna", function (n) { return "Merge morph " + n + " times"; }, [[10, "dn10", "Merger", 3]]);
-  ladder("Together", "revs", function (n) { return n === "1" ? "Revive a friend's partner" : "Revive friends' partners " + n + " times"; }, [[1, "rev1", "Lifeline", 1], [25, "rev25", "Medic", 3]]);
+  ladder("Together", "revs", function (n) { return n === "1" ? "Revive a friend's slime" : "Revive friends' slimes " + n + " times"; }, [[1, "rev1", "Lifeline", 1], [25, "rev25", "Medic", 3]]);
   ladder("Together", "brawls", function (n) { return n === "1" ? "Win a survivor brawl" : "Win " + n + " survivor brawls"; }, [[1, "brw1", "Last One Standing", 2], [10, "brw10", "Baron of the Ring", 3]]);
 
   /* ---------------- Mastery (badges for badges) ---------------- */
@@ -182,15 +165,6 @@
       return;
     }
     if (e.type === "lord.down") { if (mine) { api.bump("lords"); ladders(api); } return; }
-    if (e.type === "rival.down") {
-      if (e.by && e.by !== localId) return;
-      api.bump("rwins"); api.award("rv1");
-      if ((e.wins || 0) >= 3) api.award("rv3");
-      if (run && (e.level || 0) - (run.level || 1) >= 5) api.award("rvup");
-      if (run && (e.level || 0) - (run.level || 1) >= 10) api.award("rvup10");
-      ladders(api); return;
-    }
-    if (e.type === "rival.won") { if (mine) api.award("rvlose"); return; }
     if (e.type === "coop.revive") { if (e.by === localId && e.id !== localId) { api.bump("revs"); ladders(api); } return; }
     if (e.type === "brawl.winner") { if (e.winnerId === localId) { api.bump("brawls"); ladders(api); } return; }
     if (!mine) return;
@@ -198,6 +172,7 @@
       st = stage(e.to);
       if (st === "King") api.bump("ulr");
       if (isEmperor(st)) api.bump("mgr");
+      if (D.QZ && D.QZ.is(e.to)) api.award("facet");
       if ((st === "Baron" || st === "Warden" || st === "Hybrid") && t < seasonLen()) api.award("fastc");
       /* the first fall and winter start 2 and 3 seasons in (17z33: seasons are 486 s) */
       if (st === "King" && t < seasonLen() * 2) api.award("fastu");
@@ -205,8 +180,8 @@
       ladders(api);
     } else if (e.type === "evo.hold") { api.bump("holds"); ladders(api); }
     else if (e.type === "evo.lucky") api.award("lucky");
-    else if (e.type === "level") { if (e.level >= 10) api.award("jl10"); if (e.level >= 25) api.award("jl25"); if (e.level >= 50) api.award("jl50"); if (e.level >= 75) api.award("jl75"); }
-    else if (e.type === "keeper.level") { if (e.level >= 10) api.award("bl10"); if (e.level >= 25) api.award("bl25"); if (e.level >= 50) api.award("bl50"); }
+    else if (e.type === "level") { if (e.level >= 15) api.award("bl10"); if (e.level >= 35) api.award("bl25"); if (e.level >= 60) api.award("bl50"); if (e.level >= 10) api.award("jl10"); if (e.level >= 25) api.award("jl25"); if (e.level >= 50) api.award("jl50"); if (e.level >= 75) api.award("jl75"); }
+    /* Dec 4: base level no longer earns badges (see "level" above) */
     else if (e.type === "skill.add") { if ((e.level || 0) >= 10) api.award("sk10"); }
     else if (e.type === "stat.add") { if ((e.value || 0) >= 50) api.award("st50"); }
     else if (e.type === "prop.used") { api.bump(e.kind === "spire" ? "spires" : "caches"); ladders(api); }
@@ -214,7 +189,6 @@
     else if (e.type === "horde.join") { api.award("al1"); if ((e.used || 0) >= 6) api.award("ala"); }
     else if (e.type === "ally.absorbed") api.award("ala");
     else if (e.type === "shop") { api.bump("shops"); ladders(api); }
-    else if (e.type === "farm.feed" || e.type === "field.feed") { api.bump("feeds"); if (e.balanced) api.award("bal"); ladders(api); }
     else if (e.type === "farm.refuse") api.award("picky");
     else if (e.type === "farm.harvest") { api.bump("harvests", Math.max(1, e.n | 0)); ladders(api); }
     else if (e.type === "farm.train") { api.bump("trains"); ladders(api); }
@@ -245,7 +219,7 @@
     if ((run.bits || 0) >= 500) api.award("hoard");
     ladders(api); meta(api);
   }
-  /* things kept outside the run: rank, Lab, eggs, memories, trophies, the tree */
+  /* things kept outside the run: rank, Lab, eggs, memories, the tree */
   function meta(api) {
     var info = D.saveInfo ? D.saveInfo() : {}, rank = api.rank(), lab = api.lab(), L = D.LAB, i, top = 0, any = 0, all = 1, n, mt = info.memTiers || {}, mems = 0, k, c, got;
     if (rank >= 5) api.award("rk5"); if (rank >= 10) api.award("rk10"); if (rank >= 25) api.award("rk25"); if (rank >= 50) api.award("rk50");
@@ -257,7 +231,6 @@
     if (info.eggsTotal && info.eggs >= info.eggsTotal) api.award("egall");
     for (k in mt) { mems++; if (mt[k] >= 3) api.award("mem3"); }
     if (mems >= 1) api.award("mem1"); if (mems >= 5) api.award("mem5");
-    if ((info.trophies || 0) >= 10) api.award("tr10"); if ((info.trophies || 0) >= 40) api.award("tr40");
     c = api.card ? api.card() : null;
     if (c && c.st) {
       if (c.st.forms >= 25) api.award("ds25"); if (c.st.forms >= 75) api.award("ds75"); if (c.st.forms >= 150) api.award("ds150");

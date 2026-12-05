@@ -113,21 +113,6 @@ if (started) {
 } else console.log("  (no enemy land placed for a caravan here; skipped)");
 const out = sim._wfOut();
 ok(out && Array.isArray(out.r) && Array.isArray(out.o) && Array.isArray(out.c), "the screens get raids, outposts and caravans in the snapshot");
-/* ---- the rival takes a side ---- */
-({ sim, p } = world()); E = ev(sim); sim._updateWarfront(0.6);
-sim._rivalStart = 0; sim._combatReady = () => true; sim._updateRival(0.1);
-if (sim.rival && !sim.rival.none) {
-  sim._rivalPickSide();
-  ok(sim.rival.side && sim.rival.side !== f.a && E.some(e => e.type === "rival.side" && e.vs === f.a), "the rival joins " + sim.rival.side + ", the enemy pressing your side, and you're told");
-  ok(sim._rivalView().side === sim.rival.side, "  its side shows on its name tag");
-  const rv = sim.rival, x0 = rv.x + 10, y0 = rv.y, s1 = sim._warStrength(rv.side, x0, y0);
-  rv.eid = 12345; rv.state = "roam"; const s2 = sim._warStrength(rv.side, x0, y0); rv.eid = null;
-  ok(Math.abs(s2 / s1 - D.WARFRONT.rival.pushMul) < 0.01, "  where it's out on the field, its side pushes " + D.WARFRONT.rival.pushMul + "x harder");
-  const m0 = p.war ? p.war.m : 0; sim._rivalDown({ x: rv.x, y: rv.y, type: rv.p.form }, { id: p.id });
-  ok(p.war.m - m0 >= D.WARFRONT.rival.merit, "  and beating it pays war merit");
-  p.side = sim.rival.side; sim._rivalPickSide();
-  ok(sim.rival.side !== p.side, "come over to its side and it picks another enemy");
-} else console.log("  (no rival on this map; skipped)");
 /* ---- the war chronicle ---- */
 ({ sim, p } = world()); sim._updateWarfront(0.6); sim._wfRaidStart(p); R = sim._wf.raids[0];
 sim.enemies.filter(e => e.raid === R.id).forEach(e => { e.dead = true; }); tick(sim, 1);

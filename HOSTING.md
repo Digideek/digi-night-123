@@ -147,15 +147,15 @@ Players can press **Report a bug** in the game: on the pause screen, the game-ov
 Players can get Slime Time as a Windows app that uses their graphics card by itself, from the **Download app** button on the main screen. To build it and offer it, see `desktop-app/README.md` (short version: run `build-desktop.bat`, put `Slime-Time-Setup.exe` in a GitHub release, set `DOWNLOAD_URL` in Railway).
 
 
-## The hat shop (real money)
+## The Shop (real money)
 
-The shop on the front screen sells hats through **Stripe**. It is built in, but it takes no money until you switch it on.
+The Shop on the front screen sells accessories and skins through **Stripe**. It is built in, but it takes no money until you switch it on.
 
 1. Make a Stripe account (stripe.com) and finish its sign-up (your bank details, tax details).
 2. In Stripe: Developers, API keys. Copy the **Secret key** (`sk_live_...`). For a dry run use test mode's `sk_test_...` and Stripe's test cards.
 3. In Stripe: Developers, Webhooks, Add endpoint. URL: `https://<your game's address>/api/shop/webhook`. Events: `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `charge.refunded`. Copy its **Signing secret** (`whsec_...`).
-4. On Railway, in the service's Variables, set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` to those two, and redeploy. The log says "The hat shop is OPEN".
+4. On Railway, in the service's Variables, set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET` to those two, and redeploy. The log says "The Shop is OPEN".
 5. The accounts Volume must be attached: what a player owns is kept in their account file. Without a Volume a redeploy wipes it.
 
-Prices are in `slime-time/js/hat-shop-data.js` (US cents). Refund from the Stripe dashboard; the hat is taken back when Stripe reports it.
+What is for sale, and its prices (US cents), is the list in `slime-time/js/store-catalog.js`. It starts empty. Refund from the Stripe dashboard; the item is taken back when Stripe reports it.
 Players must be signed in to buy. Card details never touch this server: the buyer pays on Stripe's own page.

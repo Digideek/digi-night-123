@@ -34,7 +34,7 @@
     /* it beat a keeper's partner */
     MissionSim.prototype._nemesisKill = function (e, p) {
       var N = cfg(this);
-      if (!N || !e || e.dead || e.rally || e.rival || e.spire) return;
+      if (!N || !e || e.dead || e.rally || e.spire) return;
       /* a partner beaten just after it hatched makes no nemesis (playtest: the start filled with them) */
       var RS = this.data.RESPAWN;
       if (p && p.hatchedAt != null && RS && RS.freshSec && this.time - p.hatchedAt < RS.freshSec) return;
@@ -132,7 +132,7 @@
       }
       for (i = 0; i < this.enemies.length; i++) {
         o = this.enemies[i];
-        if (o === e || o.dead || o.rally || o.rival || o.spire || o.nemLead === e._id) continue;
+        if (o === e || o.dead || o.rally || o.spire || o.nemLead === e._id) continue;
         if (fac && this._factionOf && this._factionOf(o) === fac) continue;
         d = dist2(e.x, e.y, o.x, o.y);
         if (d < bd) { bd = d; best = o; }
@@ -177,7 +177,7 @@
             for (n = 0, j = 0; j < this.enemies.length; j++) if (this.enemies[j].nemLead === e._id && !this.enemies[j].dead) n++;
             for (j = 0; j < this.enemies.length && n < want; j++) {
               o = this.enemies[j];
-              if (o === e || o.dead || o.nemLead != null || o.nemesis || o.rally || o.rival || o.lord || o.boss || o.spire) continue;
+              if (o === e || o.dead || o.nemLead != null || o.nemesis || o.rally || o.lord || o.boss || o.spire) continue;
               if (this._factionOf(o) !== fac || dist2(o.x, o.y, e.x, e.y) > N.herdReach * N.herdReach) continue;
               o.nemLead = e._id; delete o.pack; delete o.nest; delete o.war; n++;
               this.emit({ type: "fx", k: "alert", x: Math.round(o.x), y: Math.round(o.y - (o.radius || 10) - 10) });

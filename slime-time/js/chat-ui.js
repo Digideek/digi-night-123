@@ -24,14 +24,14 @@
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
   function line(m) {
     if (m.sys) return "<div class='chat-line is-sys'>" + esc(m.text) + "</div>";
-    return "<div class='chat-line'><b style='color:" + esc(m.col || "#ffd23a") + "'>" + esc(m.name || "Keeper") + "</b> " + esc(m.text) + "</div>";
+    return "<div class='chat-line'><b style='color:" + esc(m.col || "#ffd23a") + "'>" + esc(m.name || "Slime") + "</b> " + esc(m.text) + "</div>";
   }
   var FADE = 9000, SHOW = 6;
 
   /* ---------- slash codes (17z33): typed in the lobby chat, never sent to anyone ----------
    * Kept as a hash, not the words, so the code isn't sitting in the page's source. */
   function hash(t) { var x = 0x811c9dc5, i; for (i = 0; i < t.length; i++) { x ^= t.charCodeAt(i); x = Math.imul(x, 16777619) >>> 0; } return x.toString(36); }
-  var CODES = { h74k62: { keeper: "smoke", text: "Unlocked a secret projection! He's on your projection picker now, on this device, for good." } };
+  var CODES = {};                                    /* Dec 2: the one code there was unlocked a secret hologram; the holograms are gone */
   function localLine(text) { var m = { sys: 1, text: text, seen: Date.now() }; lines.push(m); if (lines.length > 40) lines.shift(); paintLobby(lines); paintGame(); }
   function slash(text) {
     var c = CODES[hash(text.trim().toLowerCase())];

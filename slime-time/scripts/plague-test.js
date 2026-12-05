@@ -83,9 +83,9 @@ function spreadRun(type, n) {
   }
   return got;
 }
-{ const rk = spreadRun("plub", 300), ch = spreadRun("plubar", 300), t = spreadRun.last;
-  ok(rk === 0, "a Knight's hits never pass it on (0 of 300)");
-  ok(ch > 300 * V.spreadChance * 0.7 && ch < 300 * V.spreadChance * 1.3, "a Baron's do, about " + Math.round(V.spreadChance * 100) + "% of the hits survived (" + ch + " of 300)");
+{ const rk = spreadRun("plubar", 300), ch = spreadRun("pluboom", 300), t = spreadRun.last;   /* Dec 4: Kings and up spread it (Isaac) */
+  ok(rk === 0, "a Baron's hits never pass it on (0 of 300)");
+  ok(ch > 300 * V.spreadChance * 0.7 && ch < 300 * V.spreadChance * 1.3, "a King's do, about " + Math.round(V.spreadChance * 100) + "% of the hits survived (" + ch + " of 300)");
   ok(t && t.plague.caught && Math.abs(t.maxHp - 1e6 * V.caught.hpMul) < 1 && V.caught.hpMul < V.hpMul, "one that caught it is weaker than one that came with it (" + V.caught.hpMul + "x health against " + V.hpMul + "x)"); }
 { const { sim } = world(1500, 1500);
   const v = foe(sim, "plubar", 0, 0); sim._infect(v, null);

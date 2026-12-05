@@ -26,6 +26,7 @@
   function install(MissionSim, U) {
     var dist2 = U.dist2;
     function cfg(sim) { return sim.data.SIEGE; }
+    var C0 = cfg;
     function dayOf(sim) {
       var S = sim.data.seasons, len = (S && S.DAY && S.DAY.lengthSec) || 243, c = ((sim.time || 0) / len) % 1;
       return { c: c, day: Math.floor((sim.time || 0) / len) + 1, len: len };
@@ -47,7 +48,8 @@
     }
     MissionSim.prototype._siegeKind = function (night) { return nightKind(cfg(this), night); };
     /* flyers: crossOf 2 (biomes.js: they go over water and cliffs) */
-    MissionSim.prototype._siegeType = function (night, flyers) {
+    MissionSim.prototype._siegeType = function (night, flyers, role) {
+      if (this._dwarfType && C0(this).dwarves) return this._dwarfType(night, role || (flyers ? "volley" : null));   /* Dec 4: dwarves */
       var C = cfg(this), st = C.stages[Math.max(0, Math.min(C.stages.length - 1, night - 1))], defs = this._enemies(), pool = [], k, B = this.data.biomes;
       for (k in defs) if (defs[k] && !defs[k].boss && st.indexOf((this.data.SPECIES && this.data.SPECIES[k] && this.data.SPECIES[k].stage) || stageName(defs[k])) >= 0) pool.push(k);
       if (flyers && B && B.crossOf) { var fl = pool.filter(function (id) { return B.crossOf(id) === 2; }); if (fl.length) pool = fl; }
@@ -72,6 +74,14 @@
         eggs.push({ x: Math.round(c.x + Math.cos(a) * N.ring), y: Math.round(c.y + Math.sin(a) * N.ring * 0.7), hp: N.hp, max: N.hp, age: 0, k: i % N.kinds.length });
       }
       sg.nest = { x: Math.round(c.x), y: Math.round(c.y), eggs: eggs, next: N.eggs % N.kinds.length, fences: [], wood: {} };
+      /* Dec 4: the castle stands behind the eggs, and nobody walks through it (world.js setSolids) */
+      var CB = C.castle, W0 = this.data.world;
+      if (CB) {
+        this._solidBoxes = [{ x0: sg.nest.x - CB.half, x1: sg.nest.x + CB.half, y0: sg.nest.y - CB.back, y1: sg.nest.y - CB.front }];
+        if (W0 && W0.setSolids) W0.setSolids(this._solidBoxes);
+        /* anyone already standing where it goes steps out of it */
+        for (i = 0; i < this.enemies.length; i++) { var e0 = this.enemies[i], bx = this._solidBoxes[0]; if (e0.x > bx.x0 && e0.x < bx.x1 && e0.y > bx.y0 && e0.y < bx.y1) e0.y = bx.y1 + 6; }
+      }
       var F = C.fence, fa;
       if (F) for (i = 0; i < F.spots; i++) {
         fa = (i + 0.5) / F.spots * Math.PI * 2;
@@ -149,7 +159,7 @@
       var nest = this.siege && this.siege.nest, f = nest && nest.fences[idx];
       if (!f || f.hp <= 0 || (e.egCd || 0) > 0) return;
       e.egCd = def.contactCd || 0.7;
-      f.hp = Math.max(0, f.hp - dmg);
+      f.hp = Math.max(0, f.hp - dmg * (((cfg(this).fence || {}).breaker || {})[e.type] || 1));   /* Dec 4: hammers and axes are made for walls */
       if (f.hp <= 0) { tally(this, "broken"); this.emit({ type: "siege.fenceDown", i: idx, x: f.x, y: f.y }); }
     };
     /* an attacker can't step through a standing piece: back where it was */
@@ -161,6 +171,12 @@
       f = nest.fences[now.i];
       if (f && f.hp > 0) { e.x = ox; e.y = oy; }
     };
+    /* Dec 4: what the next wall costs: the base, and perWall more for every wall already standing */
+    MissionSim.prototype._siegeWallCost = function () {
+      var F = cfg(this).fence, nest = this.siege && this.siege.nest, up = 0, i;
+      if (nest && nest.fences) for (i = 0; i < nest.fences.length; i++) if (nest.fences[i].hp > 0) up++;
+      return F.wood + (F.perWall || 0) * up;
+    };
     /* by day, at a spot: put up a piece of fence for wood and coins */
     MissionSim.prototype._siegeBuild = function (p, idx) {
       var C = cfg(this), F = C && C.fence, sg = this.siege, nest = sg && sg.nest, f, w;
@@ -168,16 +184,17 @@
       f = nest.fences[idx | 0];
       if (!f) return { ok: false, reason: "No spot there" };
       if (sg.inNight) return { ok: false, reason: "Not at night: they're attacking!" };
-      if (f.hp > 0) return { ok: false, reason: "There's a fence there" };
+      if (f.hp > 0) return { ok: false, reason: "There's a wall there" };
       if (dist2(p.x, p.y, f.x, f.y) > F.reach * F.reach * 2.5) return { ok: false, reason: "Go to the spot" };
       w = nest.wood[p.id] || 0;
-      if (w < F.wood) return { ok: false, reason: "You need " + F.wood + " wood" };
-      if ((p.bits || 0) < F.coins) return { ok: false, reason: "You need " + F.coins + " Drops" };
-      nest.wood[p.id] = w - F.wood; p.bits -= F.coins;
+      var cost = this._siegeWallCost();
+      if (w < cost) return { ok: false, reason: "You need " + cost + " goo" };
+      if (F.coins && (p.bits || 0) < F.coins) return { ok: false, reason: "You need " + F.coins + " Drops" };
+      nest.wood[p.id] = w - cost; p.bits -= F.coins || 0;
       f.max = fenceMax(this); f.hp = f.max; f.built = 1;
       tally(this, "built");
-      this.emit({ type: "siege.build", id: p.id, i: idx | 0, x: f.x, y: f.y, wood: F.wood, coins: F.coins, woodLeft: nest.wood[p.id] });
-      return { ok: true, wood: F.wood, coins: F.coins };
+      this.emit({ type: "siege.build", id: p.id, i: idx | 0, x: f.x, y: f.y, wood: cost, coins: F.coins, woodLeft: nest.wood[p.id] });
+      return { ok: true, wood: cost, coins: F.coins };
     };
     /* wood: only ever in Night Siege, no limit (picked up in mission-sim _updateOrbs) */
     /* the run's tally for the end screen (17z33): hatched, rebuilt, lost eggs; fences built and broken; wood
@@ -185,10 +202,37 @@
     function tally(sim, k, n) { var sg = sim.siege; if (!sg) return; sg.tally = sg.tally || {}; sg.tally[k] = (sg.tally[k] || 0) + (n == null ? 1 : n); }
     MissionSim.prototype._siegeWoodDrop = function (e) {
       var F = cfg(this) && cfg(this).fence;
-      if (!F || !this.siege || !this.siege.nest || !e || e.rival) return;
+      if (!F || !this.siege || !this.siege.nest || !e) return;
       if (e.siege && e.giant) tally(this, "giants"); else if (e.siege && e.boss) tally(this, "bosses");
+      if (F.goo) return;                              /* Dec 4: goo comes in over time now (_siegeGoo), not from kills */
       var ch = e.boss ? 1 : (e.raider ? F.woodRaider : F.woodChance);
       if (this.rng() < ch) this._spawnOrb("wood", e.x + (this.rng() - 0.5) * 24, e.y + (this.rng() - 0.5) * 18, e.boss ? F.woodBoss : 1);
+    };
+    /* Dec 4: goo for the walls trickles in while the castle stands, quicker the more nights it has held */
+    /* Dec 4: goo for the walls comes in while the castle stands: a trickle on your own, much quicker while you keep
+       knocking dwarves out (heat), quicker too the more nights it has held */
+    MissionSim.prototype._siegeGoo = function (dt) {
+      var F = cfg(this).fence, G = F && F.goo, sg = this.siege, nest = sg && sg.nest, up, i, p, every, h, rate, got;
+      if (!G || !nest || this.runOver) return;
+      every = Math.max(G.min, G.every - G.perNight * (sg.nights || 0));
+      nest.heat = nest.heat || {}; sg.gooAcc = sg.gooAcc || {}; sg.lastKill = sg.lastKill || {};
+      up = this._siegeUp();
+      for (i = 0; i < up.length; i++) {
+        p = up[i]; h = nest.heat[p.id] || 0;
+        if (h > 0 && this.time - (sg.lastKill[p.id] || -99) > G.grace) { h = Math.max(0, h - G.cool * dt * Math.max(1, h * 0.4)); nest.heat[p.id] = Math.round(h * 100) / 100; }
+        rate = (G.trickle + G.perKill * h) / every;
+        sg.gooAcc[p.id] = (sg.gooAcc[p.id] || 0) + rate * dt;
+        got = Math.floor(sg.gooAcc[p.id]);
+        if (got > 0) { sg.gooAcc[p.id] -= got; this._siegeGetWood(p, got); this.emit({ type: "siege.goo", id: p.id, n: got, heat: Math.round(h * 10) / 10 }); }
+      }
+    };
+    /* a dwarf knocked out: your goo heats up */
+    MissionSim.prototype._siegeKillHeat = function (p) {
+      var G = cfg(this).fence && cfg(this).fence.goo, sg = this.siege, nest = sg && sg.nest;
+      if (!G || !nest || !p || G.perKill == null) return;
+      nest.heat = nest.heat || {}; sg.lastKill = sg.lastKill || {};
+      nest.heat[p.id] = Math.min(G.maxHeat, (nest.heat[p.id] || 0) + 1);
+      sg.lastKill[p.id] = this.time;
     };
     MissionSim.prototype._siegeGetWood = function (p, n) {
       var nest = this.siege && this.siege.nest;
@@ -203,9 +247,12 @@
       var C = cfg(this), N = C && C.nest, nest = this.siege && this.siege.nest, i, g, best = -1, bd = 1e18, d, r;
       if (!N || !nest) return null;
       r = e.sgOn ? N.release : N.aggro;
-      if (!e.raider && closest < r * r) {
+      if (!e.raider && (closest < r * r || e.scout)) {
         e.sgOn = true;                                                        /* a raider never turns on you */
         /* after you: but if you're inside the fence and it's outside, the fence is in the way */
+        /* Dec 4 (Isaac: the archers "don't get close... standing back and hitting you with arrows"): a crossbowman holds
+           off and shoots, fence or no fence */
+        if (e.dwKeep && ax != null && this._dwarfKeep) return this._dwarfKeep(e, ax, ay) || { x: ax, y: ay, wander: 1 };
         var fh = ax != null ? this._siegeFenceFor(e, ax, ay) : null;
         return fh ? this._siegeAtFence(e, fh, dt) : null;
       }
@@ -213,6 +260,7 @@
       for (i = 0; i < nest.eggs.length; i++) { g = nest.eggs[i]; if (g.hp <= 0) continue; d = dist2(e.x, e.y, g.x, g.y); if (d < bd) { bd = d; best = i; } }
       if (best < 0) return null;
       g = nest.eggs[best];
+      if (e.dwKeep && this._dwarfAtEgg) return this._dwarfAtEgg(e, best, g, dt);   /* Dec 4: from range, over the fences */
       var fh2 = this._siegeFenceFor(e, g.x, g.y);
       if (fh2) return this._siegeAtFence(e, fh2, dt);
       this._separateFrom(e, g.x, g.y, N.eggR);
@@ -225,9 +273,16 @@
       var C = cfg(this), N = C.nest, nest = this.siege && this.siege.nest, g = nest && nest.eggs[idx], left;
       if (!g || g.hp <= 0 || (e.egCd || 0) > 0) return;
       e.egCd = def.contactCd || 0.7;
-      g.hp = Math.max(0, g.hp - dmg * (N.biteMul || 1));
+      this._siegeEggHurt(idx, dmg * (N.biteMul || 1), e);
+    };
+    /* an egg takes a hit (a bite, or a crossbow bolt: dwarf-sim.js) */
+    MissionSim.prototype._siegeEggHurt = function (idx, amount, by) {
+      var nest = this.siege && this.siege.nest, g = nest && nest.eggs[idx], left;
+      if (!g || g.hp <= 0) return;
+      g.hp = Math.max(0, g.hp - amount);
       this.emit({ type: "siege.egg", i: idx, hp: Math.round(g.hp), max: g.max, x: g.x, y: g.y });
       if (g.hp > 0) return;
+      if (by && this._foeGrow && this._foeOf) { var kb = this._foeOf(by); if (kb) this._foeGrow(kb, "egg", null); }   /* Dec 4: smashing an egg makes it stronger */
       left = eggsLeft(nest);
       tally(this, "lost");
       this.emit({ type: "siege.eggLost", i: idx, left: left, of: nest.eggs.length, x: g.x, y: g.y });
@@ -255,9 +310,10 @@
           a = this.rng() * Math.PI * 2; d = C.ring[0] + this.rng() * (C.ring[1] - C.ring[0]);
           s = this._snap(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d, 12, 200);
           type = this._siegeType(NK.kind === "swarm" ? night - sw.back : night, NK.kind === "flyer");
-          e = type ? this.spawnEnemy(type, { keepType: true, quiet: true, x: s.x, y: s.y }) : null;
+          e = type ? this.spawnEnemy(type, { keepType: true, quiet: true, x: s.x, y: s.y, dwarf: true }) : null;
           if (e) {
             e.siege = night; made++;
+            if (e && this._dwarfStats && C.dwarves) this._dwarfStats(e, night);
             this._siegeToughen(e, night);
             if (extra && PP.hp) e.hp = e.maxHp = Math.round(e.maxHp * (1 + PP.hp * extra));   /* and tougher */
             if (NK.kind === "swarm") { e.hp = e.maxHp = Math.max(1, Math.round(e.maxHp * sw.hp)); e.spdMul = (e.spdMul || 1) * sw.spd; e.swarm = 1; }
@@ -285,11 +341,12 @@
     MissionSim.prototype._siegeGiant = function (night, lap) {
       var C = cfg(this), G = C.nights.giant, p = this._siegeNest() || this._siegeUp()[0], bt, a, s, e;
       if (!p) return null;
-      bt = this._siegeType(Math.min(C.stages.length, night + 1)); a = this.rng() * Math.PI * 2;
+      bt = this._siegeType(Math.min(C.stages.length, night + 1), false, "giant"); a = this.rng() * Math.PI * 2;
       s = this._snap(p.x + Math.cos(a) * C.ring[1], p.y + Math.sin(a) * C.ring[1], 24, 240);
-      e = bt ? this.spawnEnemy(bt, { keepType: true, boss: true, x: s.x, y: s.y }) : null;
+      e = bt ? this.spawnEnemy(bt, { keepType: true, boss: true, x: s.x, y: s.y, dwarf: true }) : null;
       if (!e) return null;
       e.siege = night; e.giant = G.scale;
+      if (this._dwarfStats && C.dwarves) this._dwarfStats(e, night);
       this._siegeToughen(e, night);                    /* its bite climbs with the nights (its health is set below) */
       e.hp = e.maxHp = this._siegeBossHp(night, G.hp + G.hpPerLap * lap);
       e.radius = e.radius * G.scale;
@@ -300,13 +357,16 @@
       var C = cfg(this), sg = this.siege, d, night, up, i, p, e, xp, bits, pay;
       if (!C) return;
       if (!sg) sg = this.siege = { nights: 0, inNight: false, warned: 0, waveT: 0, stateT: 0, bossNight: 0, kills: 0 };
-      /* Night Siege is the nest and the nights, nothing else (Isaac): no rival keeper, no blight, no world events
+      /* Night Siege is the nest and the nights, nothing else (Isaac): no blight, no world events
          (the outbreak, the Gloom surge that turns land to Glitch, the rampaging Emperor), and the biomes hold
          still (no biome wars moving the borders, war-sim.js) */
-      this.noRival = true; this.noPlague = true; this.noEvents = true; this.noWar = true;
+      this.noPlague = true; this.noEvents = true; this.noWar = true;
       if (!sg.nest) this._siegeNest();
+      if (this._siegeGoo) this._siegeGoo(dt);
       d = dayOf(this); night = d.day;
       up = this._siegeUp();
+      /* Dec 4: by day, dwarf scouts (dwarf-sim.js), so there's something to level up on now there are no wild slimes */
+      if (!sg.inNight && this._dwarfDay && C.dwarves && d.c < C.startAt) this._dwarfDay(dt, d.c >= C.endAt ? night + 1 : night, d.c >= C.endAt ? 0 : d.c);
       /* dusk is coming */
       if (!sg.inNight && d.c >= C.warnAt && d.c < C.startAt && sg.warned !== night) {
         sg.warned = night;
@@ -331,9 +391,9 @@
         if (night % C.bossEvery === 0 && nk1.kind !== "giant" && sg.bossNight !== night && d.c >= (C.startAt + C.endAt) / 2 && up.length) {
           sg.bossNight = night;
           p = this._siegeNest() || up[(this.rng() * up.length) | 0];
-          var bt = this._siegeType(Math.min(C.stages.length, night + 1)), a = this.rng() * Math.PI * 2, s = this._snap(p.x + Math.cos(a) * C.ring[1], p.y + Math.sin(a) * C.ring[1], 16, 200);
-          e = bt ? this.spawnEnemy(bt, { keepType: true, boss: true, x: s.x, y: s.y }) : null;
-          if (e) { e.siege = night; this._siegeToughen(e, night); e.hp = e.maxHp = this._siegeBossHp(night); this.emit({ type: "siege.boss", night: night, enemyType: bt, x: Math.round(s.x), y: Math.round(s.y) }); }
+          var bt = this._siegeType(Math.min(C.stages.length, night + 1), false, "boss"), a = this.rng() * Math.PI * 2, s = this._snap(p.x + Math.cos(a) * C.ring[1], p.y + Math.sin(a) * C.ring[1], 16, 200);
+          e = bt ? this.spawnEnemy(bt, { keepType: true, boss: true, x: s.x, y: s.y, dwarf: true }) : null;
+          if (e) { e.siege = night; if (this._dwarfStats && C.dwarves) this._dwarfStats(e, night); this._siegeToughen(e, night); e.hp = e.maxHp = this._siegeBossHp(night); this.emit({ type: "siege.boss", night: night, enemyType: bt, x: Math.round(s.x), y: Math.round(s.y) }); }
         }
         /* dawn: the ones left run off; everyone standing is paid */
         if (d.c >= C.endAt || d.c < C.startAt) {
@@ -352,7 +412,10 @@
           /* the cracked eggs mend (and are a night older); the smashed ones stay smashed */
           if (sg.nest) for (i = 0; i < sg.nest.eggs.length; i++) if (sg.nest.eggs[i].hp > 0) { sg.nest.eggs[i].max = eggMax(this); sg.nest.eggs[i].hp = sg.nest.eggs[i].max; sg.nest.eggs[i].age = (sg.nest.eggs[i].age || 0) + 1; }
           if (sg.nest) this._siegeHatch(night);
-          if (sg.nest && sg.nest.fences) for (i = 0; i < sg.nest.fences.length; i++) if (sg.nest.fences[i].hp > 0) { sg.nest.fences[i].max = fenceMax(this); sg.nest.fences[i].hp = sg.nest.fences[i].max; }
+          var FG = C.fence && C.fence.goo;
+          if (FG && FG.dawn && sg.nest) for (i = 0; i < up.length; i++) this._siegeGetWood(up[i], FG.dawn * night);   /* Dec 4: a dawn's goo */
+          /* Dec 4: dawn mends a standing wall only part of the way (SIEGE.fence.dawnMend); a broken one stays broken */
+          if (sg.nest && sg.nest.fences) for (i = 0; i < sg.nest.fences.length; i++) if (sg.nest.fences[i].hp > 0) { var fw = sg.nest.fences[i], fmx = fenceMax(this); fw.hp = Math.min(fmx, fw.hp + fmx * (C.fence.dawnMend != null ? C.fence.dawnMend : 1)); fw.max = fmx; }
           this.emit({ type: "siege.dawn", night: night, fled: fled, stay: stay, pay: pay, kills: this.kills - (sg.killsAt || 0), eggs: sg.nest ? eggsLeft(sg.nest) : null });
         }
       }

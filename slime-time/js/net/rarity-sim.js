@@ -3,10 +3,10 @@
  * Progression. Formulas match js/rarity.js; clock inputs are passed in
  * (battle time + host hour), never Date.now() or a client override.
  *
- * NOT a stray duplicate of js/rarity.js (checked for release, build 48): js/rarity.js is the player's own copy
- * (offline ranch, local UI, tester clock override); this is the host's. tick, deriveMood, timeOfDay and friends
- * deliberately differ, and helpers that look identical (onFarmCycle, moodOf) call the local deriveMood, so
- * don't merge them without checking what each calls.
+ * js/rarity.js is the player's own copy (local UI, tester clock override); this is the host's. tick, timeOfDay,
+ * resetRun and the discovery records deliberately differ. Dec 4 (b171): deriveMood, moodOf, onFarmCycle,
+ * scheduleWindows, noteBudHit, noteFaintSignal and normalizeDiscoveries had become word-for-word the same, so
+ * js/rarity.js now uses these ones instead of keeping its own copies. This file must load before js/rarity.js.
  */
 (function (global) {
   "use strict";
@@ -26,7 +26,7 @@
 
   var SPOOF_FIELDS = [
     "ignoredSeconds", "ignoredDuringEvent", "mood", "bond", "windows",
-    "omenSeen", "starveCycles", "refusedFoodCycles", "refusedThisCycle",
+    "omenSeen",
     "deliberateLoss", "undamagedKills", "debugBypassRarity", "miracleShimmer",
     "proximityClose", "farmDueAt", "pendingFarm", "pendingBrawl", "lastFarmAt",
     "farmVisitIndex", "lastBrawlLevel", "clock", "clockHour", "clockOverride",
@@ -120,31 +120,22 @@
   }
 
   function deriveMood(run) {
-    if (!run) return "content";
-    var joy = run.happiness != null ? run.happiness : (run.joy || 0);
+    /* Dec 4 (Isaac: "take the happiness out of the game"): moods come from how the fight is going, not from joy */
     var hpR = run.hpRatio != null ? run.hpRatio : (run.maxHp ? (run.hp / run.maxHp) : 1);
     var ignored = run.ignoredSeconds || 0;
-    var refused = run.refusedFoodCycles || 0;
-    var starve = run.starveCycles || 0;
     var undamaged = run.undamagedKills || 0;
-    var peak = run.peakHappiness != null ? run.peakHappiness : joy;
+    var kills = run.kills || 0;
     var close = run.proximityClose;
     if (run.desperation) return "desperate";
-    if (joy >= 90 && close && peak >= 90) return "rapt";
-    if (joy >= 85 && (run.foodEaten || run.meals || 0) >= 12 && close) return "devoted";
-    if (joy >= 70 && undamaged >= 8) return "proud";
-    if (joy >= 60 && hpR >= 0.7 && (run.kills || 0) > 4) return "fierce";
-    if (joy >= 55 && close) return "focused";
-    if (refused >= 1 && joy < 75 && starve >= 1) return "stubborn";
-    if (refused >= 1 && joy < 80) return "sulky";
-    if (ignored >= 30 || (run.ignoredDuringEvent && joy < 70)) return "lonely";
-    if (starve >= 2 || (run.careMistakes || 0) >= 3) return "neglected";
-    if (hpR < 0.35 && joy >= 50) return "wary";
-    if (joy >= 90) return "joyful";
-    if (joy >= 70) return "happy";
-    if (joy >= 40) return "content";
-    if (joy >= 20) return "unhappy";
-    return "miserable";
+    if (close && undamaged >= 15) return "rapt";
+    if (close && kills >= 30) return "devoted";
+    if (undamaged >= 8) return "proud";
+    if (hpR >= 0.7 && kills > 4) return "fierce";
+    if (ignored >= 30 || run.ignoredDuringEvent) return "lonely";
+    if ((run.careMistakes || 0) >= 3) return "neglected";
+    if (hpR < 0.35) return "wary";
+    if (close) return "focused";
+    return "content";
   }
 
   function moodOf(runOrStats) {
@@ -159,14 +150,11 @@
     run.worldSeed = seed;
     run.ignoredSeconds = 0;
     run.ignoredDuringEvent = false;
-    run.refusedFoodCycles = 0;
-    run.refusedThisCycle = false;
-    run.starveCycles = 0;
     run.deliberateLoss = false;
     run.undamagedKills = 0;
     run.undamagedStreak = 0;
     run.lastBudHitAt = -999;
-    run.bond = run.happiness || 0;
+    run.bond = 40;
     run.mood = deriveMood(run);
     run.proximityClose = true;
     run.windows = {
@@ -212,48 +200,12 @@
     if (run.windows.omen && run.windows.omen.open && !close) {
       run.ignoredDuringEvent = true;
     }
-    if (!ctx.silentHunger) {
-      if (run.fullness <= 0) {
-        if (!run.starveLockMood) {
-          run.starveLockMood = true;
-          run.starveCycles = (run.starveCycles || 0) + 1;
-        }
-      } else if (run.fullness > 20) {
-        if (run.starveLockMood && run.refusedThisCycle) {
-          run.refusedFoodCycles = (run.refusedFoodCycles || 0) + 1;
-          run.refusedThisCycle = false;
-        }
-        run.starveLockMood = false;
-      }
-    }
-    var meals = run.foodEaten || 0;
-    var joy = run.happiness || 0;
-    var baseBond = joy * 0.75 + Math.min(30, meals * 1.2) + (close ? 8 : -Math.min(20, (run.ignoredSeconds || 0) * 0.15));
-    run.bond = Math.max(0, Math.min(100, baseBond + (run.bondTrain || 0)));
+    run.bond = Math.max(0, Math.min(100, 40 + Math.min(40, (run.kills || 0) * 0.4) + (close ? 8 : -Math.min(20, (run.ignoredSeconds || 0) * 0.15)) + (run.bondTrain || 0)));   /* Dec 4: no joy any more */
     run.mood = deriveMood(run);
     if (run.windows.omen && run.windows.omen.open) run.omenSeen = true;
     return run;
   }
 
-  function shouldRefuseFeed(run) {
-    if (!run) return false;
-    if ((run.fullness || 0) <= 45) return false;          /* 17z33: a hungry partner always eats; a sulky one only turns down food it doesn't need yet (was 15) */
-    var mood = deriveMood(run);
-    if (mood !== "stubborn" && mood !== "sulky") {
-      if ((run.starveCycles || 0) >= 1 && (run.happiness || 0) < 50 && (run.fullness || 0) > 45) {
-        mood = "stubborn";
-        run.mood = "stubborn";
-      } else {
-        return false;
-      }
-    }
-    if (mood === "stubborn" || mood === "sulky") {
-      run.refusedThisCycle = true;
-      run.mood = mood;
-      return true;
-    }
-    return false;
-  }
 
   function noteBudHit(run) {
     if (!run) return;
@@ -293,13 +245,7 @@
       run.ignoredSeconds = (run.ignoredSeconds || 0) + (evt.seconds || 60);
       if (evt.event) run.ignoredDuringEvent = true;
     }
-    if (evt.refusedFood) {
-      run.refusedThisCycle = true;
-      run.refusedFoodCycles = (run.refusedFoodCycles || 0) + 1;
-    }
-    if (evt.fed) run.refusedThisCycle = false;
     if (evt.careMistake) run.lastCareMistake = true;
-    if (evt.hungryExit) run.hungryExits = (run.hungryExits || 0) + 1;
     run.mood = deriveMood(run);
   }
 
@@ -307,23 +253,16 @@
     stats = stats || {};
     if (!run) return stats;
     stats.mood = run.mood || deriveMood(run);
-    stats.bond = run.bond != null ? run.bond : (run.happiness || 0);
-    stats.peakHappiness = run.peakHappiness;
+    stats.bond = run.bond != null ? run.bond : 40;
     stats.undamagedKills = run.undamagedKills || 0;
-    stats.refusedFoodCycles = run.refusedFoodCycles || 0;
     stats.ignoredSeconds = run.ignoredSeconds || 0;
     stats.ignoredDuringEvent = !!run.ignoredDuringEvent;
     stats.deliberateLoss = !!run.deliberateLoss;
-    stats.starveCycles = run.starveCycles || 0;
     stats.windows = run.windows;
     stats.runTime = run.time || 0;
     stats.time = run.time || 0;
     stats.clock = run.clock;
-    stats.happiness = run.happiness;
-    stats.joy = run.happiness;
     stats.hpRatio = run.maxHp ? run.hp / run.maxHp : 1;
-    stats.foodEaten = run.foodEaten;
-    stats.meals = run.foodEaten;
     stats.desperation = run.desperation;
     stats.proximityClose = run.proximityClose;
     stats.kills = run.kills;
@@ -441,7 +380,6 @@
     resetRun: resetRun,
     scheduleWindows: scheduleWindows,
     tick: tick,
-    shouldRefuseFeed: shouldRefuseFeed,
     noteBudHit: noteBudHit,
     noteKill: noteKill,
     noteFaintSignal: noteFaintSignal,

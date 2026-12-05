@@ -11,33 +11,16 @@
   var loaded = false;
 
   var CATALOG = [
-    { id: "title-keeper", kind: "title", name: "Keeper", price: 0, desc: "The default title." },
-    { id: "title-knight", kind: "title", name: "Knight Keeper", price: 20, desc: "Freshly licensed." },
-    { id: "title-partner", kind: "title", name: "Partner", price: 40, desc: "Always by their side." },
+    { id: "title-keeper", kind: "title", name: "Slime", price: 0, desc: "The default title." },
+    { id: "title-knight", kind: "title", name: "Young Knight", price: 20, desc: "Freshly knighted." },
+    { id: "title-partner", kind: "title", name: "Good Company", price: 40, desc: "Never out alone." },
     { id: "title-file-island", kind: "title", name: "the Mire Scout", price: 70, desc: "You've walked the first island." },
-    { id: "title-baron", kind: "title", name: "Baron Keeper", price: 120, desc: "A title earned in the ring." },
+    { id: "title-baron", kind: "title", name: "Ring Baron", price: 120, desc: "A title earned in the ring." },
     { id: "slimepod-standard", kind: "slimepod", name: "Standard Slimepod", price: 0, desc: "The classic orange brick." },
     { id: "slimepod-teal", kind: "slimepod", name: "Teal Slimepod", price: 50, desc: "Cool coastal finish." },
     { id: "slimepod-dusk", kind: "slimepod", name: "Dusk Slimepod", price: 80, desc: "Sunset copper bezel." },
     { id: "slimepod-mono", kind: "slimepod", name: "Mono Slimepod", price: 110, desc: "Clean monochrome shell." },
-    { id: "farm-isle", kind: "farm", name: "the Mire Green", price: 0, desc: "Lush default pasture." },
-    { id: "farm-sunset", kind: "farm", name: "Sunset Meadow", price: 60, desc: "Warm gold-green grass at dusk." },
-    { id: "farm-night", kind: "farm", name: "Moonlit Pasture", price: 90, desc: "Cool night grass and pale blooms." },
-    { id: "farm-shore", kind: "farm", name: "Island Shore", price: 90, desc: "Sandy patches and sea-glass clover." },
-    /* 17z33: earned, never sold (slimepedia.js, and the badge rewards in cosmetic-earn.js) */
-    { id: "title-dex-half", kind: "title", name: "Field Researcher", price: 0, earn: "See half of the Slimepedia.", desc: "Seen half the slime in the world." },
-    { id: "title-dex-all", kind: "title", name: "Slimepedia Master", price: 0, earn: "See every slime in the Slimepedia.", desc: "Seen every slime there is." },
-    /* 17z33 (Isaac): keeper outfits (outfits.js) and Slimepod colours, each earned with a badge, never sold */
-    { id: "outfit-plain", kind: "outfit", name: "Plain Projection", price: 0, desc: "Your keeper as they are." },
-    { id: "outfit-goggles", kind: "outfit", name: "Leader's Goggles", price: 0, badge: "baron", desc: "Pushed up on the forehead, ready for anything." },
-    { id: "outfit-cap", kind: "outfit", name: "Keeper Cap", price: 0, badge: "catch", desc: "Blue projection, cap on backwards." },
-    { id: "outfit-scarf", kind: "outfit", name: "Ember Scarf", price: 0, badge: "boss", desc: "Orange projection and a red scarf." },
-    { id: "outfit-horns", kind: "outfit", name: "Dark Horns", price: 0, badge: "rv3", desc: "Violet projection. The rivals had it coming." },
-    { id: "outfit-antenna", kind: "outfit", name: "Signal Antenna", price: 0, badge: "online", desc: "Green projection, always picking something up." },
-    { id: "outfit-crown", kind: "outfit", name: "Lord's Crown", price: 0, badge: "lord", desc: "Golden projection with a crown on top." },
-    { id: "outfit-halo", kind: "outfit", name: "Halo Ring", price: 0, badge: "year", desc: "Pale gold projection with a halo." },
-    { id: "outfit-gold", kind: "outfit", name: "Golden Projection", price: 0, badge: "emperor", desc: "Shining gold, with a sparkle or two." },
-    { id: "outfit-glitch", kind: "outfit", name: "Glitch Projection", price: 0, badge: "shiny", desc: "Pink, and a little bit broken." },
+    /* 17z33 (Isaac): Slimepod colours, each earned with a badge, never sold. (Dec 2: the hologram's outfits went with the hologram.) */
     { id: "slimepod-ember", kind: "slimepod", name: "Ember Slimepod", price: 0, badge: "evo", col: ["#ffb070", "#e0602a"], desc: "Orange, like the sigil." },
     { id: "slimepod-frost", kind: "slimepod", name: "Frost Slimepod", price: 0, badge: "al1", col: ["#9ad0ff", "#3a7ad8"], desc: "A clear blue shell." },
     { id: "slimepod-gale", kind: "slimepod", name: "Gale Slimepod", price: 0, badge: "bal", col: ["#ffb0c8", "#e04a7a"], desc: "Rose pink." },
@@ -50,19 +33,17 @@
     { id: "slimepod-gold", kind: "slimepod", name: "Gold Slimepod", price: 0, badge: "b25", col: ["#ffe8a0", "#c88a10"], desc: "Polished gold." },
     { id: "title-boundless", kind: "title", name: "Boundless", price: 0, legendary: true, desc: "A title that appeared after a mysterious brawl." },
     { id: "slimepod-omen", kind: "slimepod", name: "Omen Slimepod", price: 0, legendary: true, desc: "It hums when you aren't looking." },
-    { id: "farm-unseen", kind: "farm", name: "Unseen Isle", price: 0, legendary: true, desc: "A pasture that shouldn't be on any map." }
   ];
 
   /* Keeper Rank titles (data.js RANK.titles): earned by rank, never sold. */
   ((D.RANK && D.RANK.titles) || []).forEach(function (t) {
-    CATALOG.push({ id: t.id, kind: "title", name: t.name, price: 0, rank: t.rank, desc: "Earned at Keeper Rank " + t.rank + "." });
+    CATALOG.push({ id: t.id, kind: "title", name: t.name, price: 0, rank: t.rank, desc: "Earned at Rank " + t.rank + "." });
   });
 
   var DEFAULT_EQUIP = {
     title: "title-keeper",
     slimepod: "slimepod-standard",
-    farm: "farm-isle",
-    outfit: "outfit-plain"
+    farm: "farm-isle"
   };
   /* a badge item's "how to earn it" line comes from the badge itself */
   function earnText() {
@@ -102,10 +83,9 @@
       unlocked: {
         "title-keeper": true,
         "slimepod-standard": true,
-        "farm-isle": true,
-        "outfit-plain": true
+        "farm-isle": true
       },
-      equipped: { title: DEFAULT_EQUIP.title, slimepod: DEFAULT_EQUIP.slimepod, farm: DEFAULT_EQUIP.farm, outfit: DEFAULT_EQUIP.outfit },
+      equipped: { title: DEFAULT_EQUIP.title, slimepod: DEFAULT_EQUIP.slimepod, farm: DEFAULT_EQUIP.farm },
       legendaryDropped: false,
       settledPayouts: {}
     };
@@ -122,13 +102,11 @@
     if (eq.title) base.equipped.title = eq.title;
     if (eq.slimepod) base.equipped.slimepod = eq.slimepod;
     if (eq.farm) base.equipped.farm = eq.farm;
-    if (eq.outfit) base.equipped.outfit = eq.outfit;
     base.legendaryDropped = !!raw.legendaryDropped;
     base.settledPayouts = (raw.settledPayouts && typeof raw.settledPayouts === "object") ? raw.settledPayouts : {};
     if (!base.unlocked[base.equipped.title]) base.equipped.title = DEFAULT_EQUIP.title;
     if (!base.unlocked[base.equipped.slimepod]) base.equipped.slimepod = DEFAULT_EQUIP.slimepod;
     if (!base.unlocked[base.equipped.farm]) base.equipped.farm = DEFAULT_EQUIP.farm;
-    if (!base.unlocked[base.equipped.outfit]) base.equipped.outfit = DEFAULT_EQUIP.outfit;
     return base;
   }
 
@@ -184,7 +162,7 @@
   function equipped(kind) {
     var eq = (state && state.equipped) || DEFAULT_EQUIP;
     if (kind) return eq[kind] || DEFAULT_EQUIP[kind];
-    return { title: eq.title, slimepod: eq.slimepod, farm: eq.farm, outfit: eq.outfit || DEFAULT_EQUIP.outfit };
+    return { title: eq.title, slimepod: eq.slimepod, farm: eq.farm };
   }
 
   function equippedItem(kind) { return item(equipped(kind)); }
@@ -235,7 +213,6 @@
     state.equipped[it.kind] = id;
     persist();
     notify();
-    if (it.kind === "outfit" && D.online && D.online.setProfile && D.profile && D.profile.card) { try { D.online.setProfile(D.profile.card()); } catch (e) {} }
     if (!opts.silent && D.session && typeof D.sessionBroadcastEquip === "function") {
       D.sessionBroadcastEquip(equipped());
     } else if (!opts.silent) {

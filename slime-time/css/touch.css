@@ -121,7 +121,6 @@ body.touch-ui #joystick.is-held #joy-knob { opacity: 0.95; }
 .tp-act { right: max(112px, calc(env(safe-area-inset-right) + 100px)); bottom: max(12px, env(safe-area-inset-bottom)); border-color: #7cf0c0; color: #b8ffe4; background: rgba(10, 40, 34, 0.82); animation: tpready 1.2s ease-in-out infinite; }
 .tp-farm { right: max(100px, calc(env(safe-area-inset-right) + 88px)); bottom: max(92px, calc(env(safe-area-inset-bottom) + 80px)); border-color: rgba(122, 255, 176, 0.5); color: #b8ffd0; }
 .tp-farm.is-going { background: rgba(20, 70, 40, 0.9); }
-.tp-feed { right: max(20px, calc(env(safe-area-inset-right) + 8px)); bottom: max(114px, calc(env(safe-area-inset-bottom) + 102px)); border-color: rgba(255, 160, 80, 0.55); color: #ffd2a8; }
 #touch-pad.is-down .tp-btn:not(.tp-act) { opacity: 0.4; }
 /* the revive button sits above the cluster */
 body.touch-ui #btn-revive { bottom: max(186px, calc(env(safe-area-inset-bottom) + 174px)); }
@@ -147,7 +146,6 @@ body.touch-ui #btn-revive { bottom: max(186px, calc(env(safe-area-inset-bottom) 
 
 /* ---------- windows over the run: bigger to tap ---------- */
 body.touch-ui #evo-offer button, body.touch-ui #dna-row button { min-height: 48px; font-size: 15px; padding: 0 18px; }
-body.touch-ui #feed-menu-list button { min-height: 48px; }
 body.touch-ui .skill-card { min-height: 120px; }
 body.touch-ui .stats-head button { width: 40px; height: 40px; font-size: 22px; }
 body.touch-ui .stat-row button { min-width: 44px; min-height: 40px; }
@@ -175,7 +173,6 @@ body.touch-ui .trust-box:empty { display: none !important; }
   body.touch-ui .tp-big { width: 78px; height: 78px; }
   body.touch-ui .tp-big .tp-ring { -webkit-mask: radial-gradient(circle, transparent 34px, #000 35px); mask: radial-gradient(circle, transparent 34px, #000 35px); }
   body.touch-ui .tp-mid { width: 54px; height: 54px; }
-  body.touch-ui .tp-feed { bottom: max(104px, calc(env(safe-area-inset-bottom) + 92px)); }
   body.touch-ui .tp-farm { bottom: max(84px, calc(env(safe-area-inset-bottom) + 72px)); }
   body.touch-ui #joystick { height: 70vh; }
 }

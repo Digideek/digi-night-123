@@ -5,7 +5,7 @@
  *
  *   swift   wild slimes move faster          tough   they have more health
  *   fierce  they hit harder                   glass   your partner has less max health
- *   hungry  the belly empties faster          nofarm  the ranch is closed for the run
+ *   hungry  the belly empties faster
  *   closed  Old Glop's shop never comes
  */
 (function (root) {

@@ -100,15 +100,6 @@
         if (this.time - G.t0 > (S.forgetSec || 420)) delete this.spireGroups[k];
       }
     };
-    /* a chest picked up */
-    MissionSim.prototype._chestLoot = function (C) {
-      var L = C.loot || {}, k, tot = 0, r;
-      for (k in L) tot += L[k];
-      if (!(tot > 0)) return null;
-      r = this.rng() * tot;
-      for (k in L) { r -= L[k]; if (r <= 0) return k; }
-      return k;
-    };
     /* E beside a pylon chest: the nearest one in reach (or the one asked for), opened by whoever got there */
     MissionSim.prototype._chestInReach = function (p, want) {
       var L = this.spireChests || [], R = ((this.data.TERRAIN && this.data.TERRAIN.useRadius) || 78) + 30, i, c, d, best = null, bd = R * R;
@@ -126,17 +117,15 @@
       this._openChest(p, "chest_" + c.tier, c);
       return c;
     };
-    /* a chest opened: Drops, a chunk of Hatchery data of one random element, and one rare food (data.js FOOD) */
+    /* a chest opened: Drops (it used to hold a rare food too; feeding is gone, Dec 4) */
     MissionSim.prototype._openChest = function (p, kind, at) {
       var S = cfg(this), tier = kind.slice(6), C = (S.chests || {})[tier] || { bits: [20, 40] }, bits = Math.round(C.bits[0] + this.rng() * (C.bits[1] - C.bits[0]));
       var types = S.dataTypes || ["fire", "ice", "water", "dark", "holy", "machine", "nature", "slime", "wind", "beast"];
-      var dataType = C.data ? types[Math.floor(this.rng() * types.length) % types.length] : null;
-      var food = this._chestLoot(C);
+      var dataType = null;          /* Dec 3: no Hatchery goo: the Hatchery is gone */
       p.bits = (p.bits || 0) + bits;
-      if (food && this.data.FOOD && this.data.FOOD[food]) { p.bag = p.bag || {}; p.bag[food] = (p.bag[food] || 0) + 1; } else food = null;
       if (dataType) { p.chestData = p.chestData || {}; p.chestData[dataType] = (p.chestData[dataType] || 0) + C.data; }
       p.chests = p.chests || {}; p.chests[tier] = (p.chests[tier] || 0) + 1;
-      this.emit({ type: "chest.open", id: p.id, chest: tier, spot: at ? at.id : null, x: at ? Math.round(at.x) : null, y: at ? Math.round(at.y) : null, bits: bits, bitsNow: p.bits, food: food, dataType: dataType, data: dataType ? C.data : 0 });
+      this.emit({ type: "chest.open", id: p.id, chest: tier, spot: at ? at.id : null, x: at ? Math.round(at.x) : null, y: at ? Math.round(at.y) : null, bits: bits, bitsNow: p.bits, food: null, dataType: dataType, data: dataType ? C.data : 0 });
     };
   }
   var isNode = typeof module !== "undefined" && module.exports;

@@ -7,7 +7,8 @@ global.EVO_TREE = require(path.join(root, "js/evolution-tree.js")).EVO_TREE;
 ["ro-stats", "species-catalog", "moves", "elements", "dna", "skill-tree", "egg-lines", "stage-waves", "weather", "seasons"].forEach(f => { try { require(path.join(root, "js/" + f + ".js")); } catch (e) {} });
 let failed = 0;
 function ok(c, m) { if (!c) { failed++; console.log("  FAIL " + m); } else console.log("  ok " + m); }
-const SK = D.SKILLS, W = D.WEAPONS, FAN = D.MOVE_FAN, INFO = D.FAN_INFO, R = D.FAN_RULES, EL = Object.keys(FAN);
+const SK = D.SKILLS, W = D.WEAPONS, FAN = D.MOVE_FAN, INFO = D.FAN_INFO, R = D.FAN_RULES, EL = Object.keys(FAN).filter(k => k === "fire" || FAN[k] !== FAN.fire);   /* Dec 2: magma shares fire's fan (js/branches.js) */
+ok(FAN.magma === FAN.fire && D.FAN_STARTER.magma === D.FAN_STARTER.fire, "magma learns fire's fan");
 ok(EL.length === 9 && EL.join() === "fire,water,earth,wind,lightning,poison,ice,light,dark", "nine elements: " + EL.join(", "));
 let all = [], shape = true;
 EL.forEach(e => { const a = FAN[e]; if (a.length !== 2) shape = false; a.forEach(x => { all.push(x[0]); if (x[1].length !== 2) shape = false; x[1].forEach(y => { all.push(y[0]); if (y[1].length !== 3) shape = false; y[1].forEach(z => all.push(z)); }); }); });

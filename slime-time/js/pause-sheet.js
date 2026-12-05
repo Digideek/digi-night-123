@@ -1,7 +1,7 @@
 /* Slime Time: the cheat sheet on the pause screen (17z33, Isaac). Everything about the run in one place:
  *   Partner  health, the keeper's health, status points, the six stats, points waiting to be spent
  *   Moves    what's equipped, each with its icon and level
- *   Run      the mode, your side in the turf war, the curses, the season, the rival
+ *   Run      the mode, your side in the turf war, the curses, the season
  *   Goals    the mode's goal, today's daily quests, the Slimepedia
  * Like the rest of the game it never says how to morph: no requirements, no next forms, no hints. */
 (function (root) {
@@ -14,9 +14,8 @@
     if (!box || !run) return;
     var h = "", RO = D.roStats || D.RO, at = run.attrs || {}, bo = run.attrBonus || {}, ORDER = ["str", "agi", "vit", "int", "dex", "luk"], NM = { str: "STR", agi: "AGI", vit: "VIT", int: "INT", dex: "DEX", luk: "LUK" }, i, k, w, def;
     /* ---- partner ---- */
-    h += "<section class='ps-card'><h4>Partner</h4>" +
-      "<div class='ps-row'><span>Partner HP</span>" + bar(run.hp || 0, run.maxHp || 1, "#7ce07a") + "<b>" + Math.round(run.hp || 0) + " / " + Math.round(run.maxHp || 0) + "</b></div>" +
-      "<div class='ps-row'><span>Keeper HP</span>" + bar(run.keeperHp || 0, run.keeperMaxHp || 1, "#3ae0ff") + "<b>" + Math.round(run.keeperHp || 0) + " / " + Math.round(run.keeperMaxHp || 0) + "</b></div>" +
+    h += "<section class='ps-card'><h4>Slime</h4>" +
+      "<div class='ps-row'><span>Health</span>" + bar(run.hp || 0, run.maxHp || 1, "#7ce07a") + "<b>" + Math.round(run.hp || 0) + " / " + Math.round(run.maxHp || 0) + "</b></div>" +
       "<div class='ps-stats'>";
     for (i = 0; i < ORDER.length; i++) { k = ORDER[i]; h += "<div><small>" + NM[k] + "</small><b>" + ((at[k] || 1) + (bo[k] || 0)) + "</b></div>"; }
     h += "</div><div class='ps-note'>" + (run.statPoints ? "<em>" + run.statPoints + " status point" + (run.statPoints > 1 ? "s" : "") + " to spend [T]</em>" : "No status points waiting") +
@@ -35,7 +34,6 @@
     h += "<section class='ps-card'><h4>This run</h4>" +
       "<div class='ps-kv'><span>Mode</span><b>" + esc(modeName(run.mode)) + "</b></div>" +
       "<div class='ps-kv'><span>Your side</span><b>" + (side ? esc(side.name) + (t.share != null ? " (" + Math.round(t.share * 100) + "% of the land)" : "") : "None yet") + "</b></div>" +
-      (run.rival ? "<div class='ps-kv'><span>Rival</span><b>" + esc(run.rival.name || "Rival") + "  ·  you " + (run.rival.wins || 0) + ", them " + (run.rival.losses || 0) + "</b></div>" : "") +
       (run.homeView ? "<div class='ps-kv'><span>Home</span><b>" + (run.homeView.free ? "Freelance" : esc((D.biomes && D.biomes.DEFS[run.homeView.side] || {}).name || run.homeView.side) + (run.homeView.alive ? "  \u00b7  " + Math.round(100 * run.homeView.hp / run.homeView.max) + "% health" : "  \u00b7  fallen")) + "</b></div>" : "") +
       "<div class='ps-kv'><span>Curses</span><b>" + (run.curses && run.curses.length && D.curses ? esc(D.curses.names(run.curses).join(", ")) + " <em>+" + Math.round(D.curses.bonus(run.curses) * 100) + "%</em>" : "None") + "</b></div>" +
       "</section>";
@@ -43,7 +41,7 @@
     h += "<section class='ps-card'><h4>Goals</h4>";
     var ms = D.modesUi && D.modesUi.state ? D.modesUi.state(run) : null;
     if (ms && ms.story && !ms.story.done && ms.story.goal) h += "<div class='ps-goal is-main'><b>Story " + (ms.story.n + 1) + "/" + ms.story.of + "</b><span>" + esc(ms.story.goal) + "</span></div>";
-    if (ms && ms.siege) h += "<div class='ps-goal is-main'><b>Night Siege</b><span>Keep the nest's eggs safe. Nights held: " + (ms.siege.survived || 0) + "</span></div>";
+    if (ms && ms.siege) h += "<div class='ps-goal is-main'><b>Night Siege</b><span>Keep the eggs in your castle safe. Nights held: " + (ms.siege.survived || 0) + "</span></div>";
     if (D.daily && D.daily.today) {
       D.daily.today().quests.forEach(function (q) {
         h += "<div class='ps-goal" + (q.done ? " is-done" : "") + "'><b>" + (q.done ? "✔ " : "") + esc(q.text) + "</b>" + bar(q.n, q.goal, q.done ? "#7ce07a" : "#ffd23a") + "<small>" + q.n + "/" + q.goal + "</small></div>";

@@ -26,13 +26,15 @@
       var a = seed >>> 0;
       return function () { a = (a + 0x6D2B79F5) >>> 0; var t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
     }
-    var NAMES = { outbreak: "Blight outbreak", surge: "Gloom surge", rampage: "Rampaging Emperor" };
+    var NAMES = { outbreak: "Blight outbreak", surge: "Gloom surge", rampage: "Rampaging Emperor", blight: "Blight Fall" };
+    /* Blight Fall needs company (Dec 4): never on the solo roll */
+    function soloKinds(C) { return C.kinds.filter(function (k) { return k !== "blight"; }); }
 
     MissionSim.prototype._wevCfg = function () { return this.data && this.data.WORLD_EVENTS; };
 
     /* how many and when: decided once per run */
     MissionSim.prototype._wevPlan = function () {
-      var C = this._wevCfg(), r = rng32((this.seed ^ 0x5EED17) >>> 0), n = 0, x = r(), i, t, at = [], kinds = C.kinds, k, ok, tries;
+      var C = this._wevCfg(), r = rng32((this.seed ^ 0x5EED17) >>> 0), n = 0, x = r(), i, t, at = [], kinds = soloKinds(C), k, ok, tries;
       if (x >= C.roll[0]) n = x < C.roll[0] + C.roll[1] ? 1 : 2;
       for (i = 0; i < n; i++) {
         for (tries = 0; tries < 30; tries++) {
@@ -69,7 +71,8 @@
 
     MissionSim.prototype._wevPack = function (ev) {
       return { kind: ev.kind, name: NAMES[ev.kind], x: ev.x, y: ev.y, left: Math.max(0, Math.round((ev.phase === "warn" ? ev.liveAt : ev.until) - this.time)), phase: ev.phase,
-        hp: ev.boss ? Math.max(0, Math.round(100 * ev.boss.hp / ev.boss.maxHp)) : 100, bossType: ev.boss ? ev.boss.type : null, n: ev.n };
+        hp: ev.boss ? Math.max(0, Math.round(100 * ev.boss.hp / ev.boss.maxHp)) : 100, bossType: ev.boss ? ev.boss.type : null, n: ev.n,
+        blight: ev.kind === "blight" ? { n: ev.count || 0, land: ev.land || 0 } : null };
     };
 
     /* the host's tick (mission-sim.js _updateSpawns) */
@@ -97,6 +100,7 @@
       if (ev.boss && !ev.boss.dead) { ev.x = Math.round(ev.boss.x); ev.y = Math.round(ev.boss.y); }
       for (i = 0; i < who.length; i++) { p = who[i]; if (dist2(p.x, p.y, ev.x, ev.y) < near2 || dist2(p.mx, p.my, ev.x, ev.y) < near2) ev.came[p.id] = 1; }
       if (ev.kind === "surge") this._wevSurge(ev, dt);
+      if (ev.kind === "blight") { this._wevBlight(ev, dt); return; }
       /* it went missing without being beaten (it should not): call it off, nobody loses anything */
       if (!ev.boss || (ev.boss.dead && !ev.won) || this.enemies.indexOf(ev.boss) < 0) { if (!ev.won) return this._wevEnd(ev, false, "gone"); }
       if (this.time >= ev.until) return this._wevEnd(ev, false);
@@ -116,7 +120,10 @@
       /* something on the rare roll comes sooner anyway: leave it */
       if (this._wevSched[0] && this._wevSched[0].t <= this._wevTogAt) return;
       if (this.time >= this._wevTogAt - this._wevCfg().warn) {
-        this._wevSched.unshift({ t: this.time + this._wevCfg().warn, kind: kinds[(r() * kinds.length) | 0] });
+        var Bm = this._wevCfg().blight, pickK = kinds[(r() * kinds.length) | 0];
+        /* Blight Fall: never before minTime into the run (Dec 4); too early, and something else comes instead */
+        if (pickK === "blight" && Bm && this.time + this._wevCfg().warn < Bm.minTime) pickK = kinds.filter(function (k) { return k !== "blight"; })[(r() * (kinds.length - 1)) | 0];
+        this._wevSched.unshift({ t: this.time + this._wevCfg().warn, kind: pickK });
         this._wevTogAt = null;
       }
     };
@@ -164,6 +171,23 @@
             if (c && this._infect) this._infect(c, e);
           }
         }
+      } else if (ev.kind === "blight") {
+        /* the Blight Mother lands with her brood round her (Dec 4) */
+        var B = C.blight;
+        type = (this.data.ENEMIES && this.data.ENEMIES.broodmother) ? "broodmother" : this._wevType(["Full (King)"], null);   /* the Brood Mother (broodmother.js) */
+        e = type ? this.spawnEnemy(type, { keepType: true, quiet: true, paidOk: true, x: ev.x, y: ev.y }) : null;   /* paidOk: she is never wild, but she is allowed here */
+        if (e && this._infect) this._infect(e, null);
+        if (e) {
+          e.hp = e.maxHp = e.maxHp * B.hpMul * mul; e.dmgMul = (e.dmgMul || 1) * B.dmgMul; e.radius = (e.radius || 12) * B.size; e.zero = 1; e.blight = ev.n;
+          var bt = this._wevType(min >= 20 ? ["Full (King)", "Grown (Baron)"] : ["Grown (Baron)"], null);
+          for (i = 0; i < B.pack; i++) {
+            a = (Math.PI * 2 * i) / B.pack;
+            c = bt ? this.spawnEnemy(bt, { keepType: true, quiet: true, x: ev.x + Math.cos(a) * 110, y: ev.y + Math.sin(a) * 80 }) : null;
+            if (c && this._infect && this._infect(c, e)) c.blight = ev.n;
+          }
+          ev.count = B.pack + 1; ev.share = 0; ev.cells = {}; ev.landT = 0;
+          this.emit({ type: "fx", k: "boom", x: ev.x, y: ev.y, r: 120, a: -Math.PI / 2 });
+        }
       } else if (ev.kind === "surge") {
         type = this._wevType(min >= C.surge.emperorAt ? ["King (Emperor)"] : ["Full (King)"], "glitch");
         e = type ? this.spawnEnemy(type, { keepType: true, boss: true, quiet: true, x: ev.x, y: ev.y }) : null;
@@ -179,6 +203,50 @@
       ev.boss = e;
       ev.stateT = 0;
       this.emit(Object.assign({ type: "wev.start" }, this._wevPack(ev)));
+    };
+
+    /* Blight Fall (Dec 4): it spreads fast and turns the land it crosses into the Blight; wipe out every Blight slime to
+     * win (the land goes back). No limit and no clock: it never ends the run by itself */
+    MissionSim.prototype._wevBlight = function (ev, dt) {
+      var B = this._wevCfg().blight, w = this.data.world, i, j, e, o, best, bd, d, r2 = B.sporeR * B.sporeR, n = 0, landNow, c, k, had, span;
+      ev.landT = (ev.landT || 0) - dt; landNow = ev.landT <= 0; if (landNow) ev.landT = B.landEvery;
+      var canLand = !!(w && w.cellOf && w.cellOwner && w.setOwner && w.TILE && w.TILE());
+      span = canLand ? w.TERR * w.TILE() : 0;
+      for (i = 0; i < this.enemies.length; i++) {
+        e = this.enemies[i];
+        if (e.dead) continue;
+        if (landNow && canLand && !e.plague && !e.boss && !e.lord && !e.siege && !e.dwarf && e.horde == null && !e.rally) {
+          /* a healthy wild slime on Blight land can catch it */
+          c = w.cellOf(e.x, e.y);
+          if (w.cellOwner(c.cx, c.cy) === "blight" && this.rng() < B.landCatch && this._infect && this._infect(e, ev.boss)) { e.blight = ev.n; e.blightAt = this.time; n++; continue; }
+        }
+        if (e.blight !== ev.n || !e.plague) continue;
+        n++;
+        /* where it goes, the land turns */
+        if (landNow && canLand) {
+          c = w.cellOf(e.x, e.y); k = c.cx + "," + c.cy; had = w.cellOwner(c.cx, c.cy);
+          if (had !== "blight" && !(this._startZone && this._startZone((c.cx + 0.5) * span, (c.cy + 0.5) * span) >= 2) && w.setOwner(c.cx, c.cy, "blight")) {
+            if (!(k in ev.cells)) ev.cells[k] = had;
+            this.emit({ type: "war.flip", cx: c.cx, cy: c.cy, from: had, to: "blight", x: Math.round((c.cx + 0.5) * span), y: Math.round((c.cy + 0.5) * span) });
+          }
+        }
+        if (e.blightAt != null && this.time - e.blightAt < B.mature) continue;     /* just caught: not spreading yet */
+        e.blT = (e.blT == null ? B.spore[0] : e.blT) - dt;
+        if (e.blT > 0) continue;
+        e.blT = B.spore[0] + this.rng() * (B.spore[1] - B.spore[0]);
+        best = null; bd = r2;
+        for (j = 0; j < this.enemies.length; j++) {
+          o = this.enemies[j];
+          if (o === e || o.dead || o.plague || o.boss || o.emperor || o.lord || o.spire || o.horde != null || o.rally || o.siege || o.dwarf) continue;
+          d = dist2(e.x, e.y, o.x, o.y); if (d < bd) { bd = d; best = o; }
+        }
+        this.emit({ type: "fx", k: "spores", x: Math.round(e.x), y: Math.round(e.y - (e.radius || 12)), r: B.sporeR, blight: 1 });
+        if (best && this.rng() < B.chance && this._infect && this._infect(best, e)) { best.blight = ev.n; best.blightAt = this.time; n++; this.emit({ type: "plague.spread", enemyId: best._id, enemyType: best.type, x: Math.round(best.x), y: Math.round(best.y), by: e._id }); }
+      }
+      ev.count = n; ev.land = Object.keys(ev.cells || {}).length;
+      if (ev.boss && !ev.boss.dead) { ev.x = Math.round(ev.boss.x); ev.y = Math.round(ev.boss.y); }
+      if (n <= 0) { ev.won = true; return this._wevEnd(ev, true); }
+      if (ev.stateT <= 0) { ev.stateT = 1; this.emit(Object.assign({ type: "wev.state" }, this._wevPack(ev))); }
     };
 
     /* the Gloom spreads out from the rift, a ring at a time */
@@ -217,6 +285,7 @@
     MissionSim.prototype._wevDown = function (e) {
       var ev = this.wev;
       if (!ev || e.wev !== ev.n || ev.phase !== "live") return;
+      if (ev.kind === "blight") return;            /* Blight Fall is only over when every Blight slime is */
       ev.won = true;
       this._wevEnd(ev, true);
     };
@@ -225,9 +294,11 @@
       var C = this._wevCfg(), pay = {}, who = this._wevHere(), i, p, full, xp, bits, k, w = this.data.world, back = 0, sp, e, d, nInf = 0, crew = 1, came = 0;
       this.wev = null;
       this._wevLastEnd = this.time; this._wevTogAt = null;
+      if (ev.kind === "blight") for (i = 0; i < this.enemies.length; i++) if (this.enemies[i].blight === ev.n) this.enemies[i].blight = null;
       /* the crew bonus: more pay for everyone the more keepers turned up */
       for (k in ev.came) came++;
       if (C.together && came > 1) crew = 1 + Math.min(C.together.crewMax, C.together.crew * (came - 1));
+      if (ev.kind === "blight" && C.blight) crew *= C.blight.payMul;
       if (won) {
         for (i = 0; i < who.length; i++) {
           p = who[i]; full = !!ev.came[p.id];
@@ -238,6 +309,9 @@
           p.bits = (p.bits || 0) + bits;
           p.wevWins = (p.wevWins || 0) + 1;
           pay[p.id] = { xp: xp, bits: bits, full: full };
+        }
+        if (ev.kind === "blight" && ev.cells && w && w.cellOwner) {
+          for (k in ev.cells) { sp = k.split(","); if (w.cellOwner(+sp[0], +sp[1]) === "blight" && w.setOwner(+sp[0], +sp[1], ev.cells[k])) { back++; this.emit({ type: "war.flip", cx: +sp[0], cy: +sp[1], from: "blight", to: ev.cells[k] }); } }
         }
         if (ev.kind === "surge" && ev.cells && w && w.cellOwner) {
           for (k in ev.cells) { sp = k.split(","); if (w.cellOwner(+sp[0], +sp[1]) === "glitch" && w.setOwner(+sp[0], +sp[1], ev.cells[k])) { back++; this.emit({ type: "war.flip", cx: +sp[0], cy: +sp[1], from: "glitch", to: ev.cells[k], x: Math.round((+sp[0] + 0.5) * w.TERR * w.TILE()), y: Math.round((+sp[1] + 0.5) * w.TERR * w.TILE()) }); } }

@@ -19,8 +19,7 @@ function dataFixture() {
     WEAPONS: { emberLob: { maxLevel: 5, name: "Ember Lob", levels: [{ damage: 10, cooldown: 0.7, count: 1, speed: 340, pierce: 0, radius: 6, spread: 0.16, knockback: 40, life: 1.2 }] } },
     STAT_UPGRADES: { damageMul: { name: "Power", maxLevel: 5, summary: "" } },
     EMPEROR_SPAWN: { firstAt: 0, interval: 0.08, cooldown: 0, maxOnScreen: 1, hpMul: 8, dmgMul: 1.45, includeEmperorPlus: true },
-    SHOP: { firstAt: 0, every: 10, linger: 8, merchantId: "oldglop", catalog: [{ id: "meatPack", kind: "food", food: "meat", count: 3, price: 10 }] },
-    FOOD: { meat: { fullness: 20, happiness: 4 } },
+    SHOP: { firstAt: 0, every: 10, linger: 8, merchantId: "oldglop", catalog: [{ id: "lure", kind: "consumable", price: 10 }] },
     CARE: { fullnessDecayPerSec: 0, fullnessMax: 100, happinessMax: 100 },
     BRAWL_CFG: { partyCap: 6, maxPlayers: 6, alwaysDownBots: 1, soloMode: "skip", oddsSeconds: 0.08, reviveSeconds: 0.04, maxFightSeconds: 40, baseHp: 96, baseDamage: 11, regenPerSec: 2.2, attackCd: 0.48, botCount: 0 },
     GOOCOINS: { name: "Goo Coins", winReward: 8, betPool: 6, minBetPayout: 1 },
@@ -82,22 +81,15 @@ function main() {
   const F = makeAuth(13);
   const forged = F.authority.act({ type: "brawl.conclude", winnerId: "p0", liveIds: ["p0"] });
   assert(!forged.ok, "forged winner rejected before a match");
-  F.p.pendingFarm = true;
   F.authority.act({ type: "brawl.begin", id: "p0", matchId: "seq-1", players: roster() });
   assert(F.sim.phase === "brawl", "brawl phase");
-  const farmDuring = F.authority.act({ type: "farm.enter", id: "p0", scheduled: true });
-  assert(!farmDuring.ok && farmDuring.queued, "farm queues during brawl");
-  assert(F.p.pendingFarm === true, "pendingFarm queued");
   F.authority.act({ type: "brawl.ready", id: "p0" });
   let g = 0;
   while (!F.sim.brawlSim.match.winnerId && g < 2500) { F.authority.step(); g++; }
   assert(F.sim.brawlSim.match.settled, "settled");
   F.authority.progression.endBrawlPhase();
   assert(F.sim.phase === "playing", "back to playing");
-  assert(F.p.pendingFarm === true, "farm still queued after brawl");
-  const entered = F.authority.act({ type: "farm.enter", id: "p0", scheduled: true });
-  assert(entered.ok && F.sim.phase === "farm", "farm starts after brawl");
-  console.log("ok farm/brawl/farm sequence");
+  console.log("ok brawl sequence (the ranch is gone, Dec 3)");
 
   const M = makeAuth(3);
   M.p.bits = 40;
@@ -106,12 +98,12 @@ function main() {
   assert(emperors.length === 1, "authority spawned one field emperor (maxOnScreen 1)");
   assert(emperors[0].maxHp >= 40 * 8, "rare emperor keeps configured hpMul");
   assert(M.sim.merchant && M.sim.merchant.open, "authority placed merchant in the open window");
-  const shop = M.authority.act({ type: "shop.buy", id: "p0", item: "meatPack" });
+  const shop = M.authority.act({ type: "shop.buy", id: "p0", item: "lure" });
   assert(shop.ok, "shop buy legal while merchant window is open");
   M.sim.time = 9;
   M.sim._updateMerchant();
   assert(!M.sim.merchant, "merchant clears when the window closes");
-  const shopLate = M.authority.act({ type: "shop.buy", id: "p0", item: "meatPack" });
+  const shopLate = M.authority.act({ type: "shop.buy", id: "p0", item: "lure" });
   assert(!shopLate.ok, "shop buy rejected outside the authority window");
   console.log("ok field-emperor and merchant window");
 

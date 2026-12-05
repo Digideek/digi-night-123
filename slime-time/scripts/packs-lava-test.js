@@ -15,7 +15,7 @@ new auth.Authority({ sim: sim, seed: 5 });
 sim.phase = "playing";
 let p = sim.players[0];
 if (!p) { sim.players.push({ id: "local" }); p = sim.players[0]; sim.localId = "local"; }
-Object.assign(p, { form: "plub", hp: 200, maxHp: 200, x: 0, y: 0, mx: 0, my: 0, faint: 0, downed: false, hasKeeper: true });
+Object.assign(p, { form: "nimb", hp: 200, maxHp: 200, x: 0, y: 0, mx: 0, my: 0, faint: 0, downed: false, hasKeeper: true });   /* Dec 2: an ice slime: fire and magma are not scorched by lava any more (data.js CROSSING.lavaProof) */
 sim.time = 200; sim.enemies.length = 0;
 const wave = sim._wave(sim.time);
 /* a herd comes out of its nest (nest-sim.js) and stands about near it */

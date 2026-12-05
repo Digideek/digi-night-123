@@ -58,7 +58,7 @@
       var W = this._warCfg(), BI = this.data.biomes, side;
       if (!W || !e || e._warCounted) return;
       e._warCounted = true;
-      side = e.war || (e.lord ? e.lairBiome : null) || (BI && BI.homeOf && !e.rival && !e.spire ? BI.homeOf(e.type) : null);
+      side = e.war || (e.lord ? e.lairBiome : null) || (BI && BI.homeOf && !e.spire ? BI.homeOf(e.type) : null);
       if (!side) return;
       this._warDead = this._warDead || [];
       /* 17z33: a captain is a heavy loss at its front; a General's kills count double (warplay-sim.js) */

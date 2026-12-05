@@ -1,16 +1,10 @@
-/* Slime Time — hard evolution + diet routes (Nov 13).
+/* Slime Time — hard evolution (Nov 13).
  *
  * 1. Stage gates. Every evolution OUT of a stage needs a minimum battle
  *    time spent in the current form AND a minimum level, on top of the
  *    branch's own (secret) requirements. Seedling: 2 min, Squire: 5 min,
  *    and it keeps climbing. Ranch visits and brawls do not count.
- * 2. Diet conditions. Branch conditions may use:
- *      minVeg, minVegRatio, maxVegRatio, mostVeg (id or [ids]), balanced.
- *    Read from stats.foodCounts via DBH.dietOf.
- * 3. Vegetable routes. Hidden "special" branches into the plant lines
- *    (Bolbin, Marb / Bolba / Bolber, Marbum / Plubum / Marbor
- *    / Bolban, Emboom / Marboom) unlock from what the
- *    partner has eaten. Nothing here is ever shown to the player.
+ * 2. Held-back routes (below). Dec 4: the diet and vegetable routes went with feeding.
  *
  * Load order: after evolution-tree.js, species-catalog.js, rarity.js and
  * evo-stat-gates.js, so this wrapper sits outermost.
@@ -42,19 +36,23 @@
     return STAGE_GATES[stageOf(fromId)] || null;
   }
 
-  function dietConditionsMet(cond, stats) {
-    if (!cond) return true;
-    if (cond.minVeg == null && cond.minVegRatio == null && cond.maxVegRatio == null && !cond.mostVeg && cond.balanced == null) return true;
-    var diet = D.dietOf ? D.dietOf(stats.foodCounts) : { veg: 0, vegRatio: 0, mostVeg: null, balanced: false };
-    if (cond.minVeg != null && diet.veg < cond.minVeg) return false;
-    if (cond.minVegRatio != null && diet.vegRatio < cond.minVegRatio) return false;
-    if (cond.maxVegRatio != null && diet.vegRatio > cond.maxVegRatio) return false;
-    if (cond.balanced != null && !!diet.balanced !== !!cond.balanced) return false;
-    if (cond.mostVeg) {
-      var want = typeof cond.mostVeg === "string" ? [cond.mostVeg] : cond.mostVeg;
-      if (!diet.mostVeg || want.indexOf(diet.mostVeg) < 0) return false;
-    }
-    return true;
+  /* Dec 4 (Isaac, b174: "make it level only"): morphing goes on level. Health, time in the form, how long the run
+   * has gone and the hidden stat caps no longer count. Routes with something special of their own (knockouts of a
+   * kind, getting knocked out, an item, a partner, a hold, a secret mood or hour) keep that one thing on top of level.
+   * One time rule stays (Isaac, Dec 4): the final morph, King to Emperor, needs the run to be FINAL_RUN_TIME old. */
+  var LEVEL_ONLY = true;
+  var FINAL_RUN_TIME = 1800;   /* 30 minutes */
+  function levelOnlyStats(stats) {
+    if (!LEVEL_ONLY || !stats || stats._levelOnly) return stats;
+    var s = {}, k;
+    for (k in stats) if (Object.prototype.hasOwnProperty.call(stats, k)) s[k] = stats[k];
+    s.hpRatio = 1;
+    s.formTime = null;
+    s._runTime = stats.runTime;
+    s.runTime = null;
+    s.debugBypassCaps = true;
+    s._levelOnly = true;
+    return s;
   }
 
   function stageGateMet(stats) {
@@ -62,6 +60,7 @@
     var g = STAGE_GATES[stats._fromStage];
     if (!g) return true;
     if ((stats.level || 0) < g.minLevel) return false;
+    if (LEVEL_ONLY) return !(stats._fromStage === "King" && stats._runTime != null && stats._runTime < FINAL_RUN_TIME);
     /* Older callers that do not track time in form are not blocked by time. */
     if (stats.formTime != null && stats.formTime < g.minFormTime) return false;
     if (g.minRunTime && stats.runTime != null && stats.runTime < g.minRunTime) return false;
@@ -70,9 +69,8 @@
 
   var inner = null;
   function conditionsMetWrapped(cond, stats) {
-    stats = stats || {};
+    stats = levelOnlyStats(stats || {});
     if (!stageGateMet(stats)) return false;
-    if (!dietConditionsMet(cond, stats)) return false;
     /* held-back routes: only for a partner that was told "not yet" in this form */
     if (cond && cond.minHolds != null && (stats.formHolds || 0) < cond.minHolds) return false;
     return inner ? inner(cond, stats) : true;
@@ -88,23 +86,9 @@
   }
   function baseConds(fromId) {
     var std = standardOf(fromId), c = (std && std.conditions) || {}, out = {}, k;
-    var keep = ["minLevel", "minFood", "minHappiness", "minHpRatio"];
+    var keep = ["minLevel", "minHpRatio"];
     for (k = 0; k < keep.length; k++) if (c[keep[k]] != null) out[keep[k]] = c[keep[k]];
     return out;
-  }
-  function addBranch(fromId, toId, extra, priority) {
-    if (!TREE.species[fromId] || !TREE.species[toId] || fromId === toId) return false;
-    var list = TREE.branches[fromId] = TREE.branches[fromId] || [];
-    var i;
-    for (i = 0; i < list.length; i++) if (list[i].to === toId && list[i].diet) return false;
-    var cond = baseConds(fromId), k;
-    for (k in extra) if (Object.prototype.hasOwnProperty.call(extra, k)) cond[k] = extra[k];
-    list.push({
-      from: fromId, to: toId, kind: "special", priority: priority || 62,
-      conditions: cond, diet: true, secret: true,
-      note: "diet route"
-    });
-    return true;
   }
   function idsAtStage(stage) {
     var out = [], id;
@@ -133,46 +117,7 @@
     return n;
   }
 
-  var PLANT_KNIGHT = { marb: 1, bolba: 1, bolber: 1 };
-  var routesAdded = 0;
-  function addDietRoutes() {
-    var i, id;
-    /* Sprout → Bolbin: a seedling raised mostly on garden vegetables. */
-    var babies = idsAtStage("Seedling I");
-    for (i = 0; i < babies.length; i++) {
-      routesAdded += addBranch(babies[i], "bolbin", { minVeg: 2, minVegRatio: 0.5 }) ? 1 : 0;
-    }
-    /* Squire → plant Knights, by favorite vegetable. */
-    var trainees = idsAtStage("Seedling II");
-    for (i = 0; i < trainees.length; i++) {
-      id = trainees[i];
-      routesAdded += addBranch(id, "marb", { minVeg: 5, minVegRatio: 0.5, mostVeg: ["cabbage", "cucumber"] }) ? 1 : 0;
-      routesAdded += addBranch(id, "bolba", { minVeg: 5, minVegRatio: 0.5, mostVeg: ["carrot", "tomato"] }) ? 1 : 0;
-      routesAdded += addBranch(id, "bolber", { minVeg: 5, minVegRatio: 0.5, mostVeg: ["potato", "corn"] }) ? 1 : 0;
-    }
-    /* Knight → plant Barons. Plant Knights need less of a push. */
-    var knights = idsAtStage("Knight");
-    var map = [["tomato", "marbor"], ["potato", "marban"], ["cucumber", "marbum"], ["cabbage", "plubum"], ["carrot", "bolban"], ["corn", "bolban"]];
-    for (i = 0; i < knights.length; i++) {
-      id = knights[i];
-      var plant = !!PLANT_KNIGHT[id];
-      for (var m = 0; m < map.length; m++) {
-        routesAdded += addBranch(id, map[m][1], {
-          minVeg: plant ? 8 : 14,
-          minVegRatio: plant ? 0.45 : 0.6,
-          mostVeg: map[m][0]
-        }) ? 1 : 0;
-      }
-    }
-    /* Baron → King: potato-fed → Emboom; a balanced, veg-loving
-     * diet heavy on tomatoes or carrots → Marboom. */
-    var champs = idsAtStage("Baron");
-    for (i = 0; i < champs.length; i++) {
-      id = champs[i];
-      routesAdded += addBranch(id, "emboom", { minVeg: 30, minVegRatio: 0.5, mostVeg: "potato" }) ? 1 : 0;
-      routesAdded += addBranch(id, "marboom", { minVeg: 26, balanced: true, mostVeg: ["tomato", "carrot"] }, 61) ? 1 : 0;
-    }
-  }
+  var routesAdded = 0;   /* Dec 4: the vegetable routes went with feeding */
 
   var installed = false;
   function install() {
@@ -181,7 +126,6 @@
     if (!TREE) return api;
     inner = TREE.conditionsMet;
     TREE.conditionsMet = conditionsMetWrapped;
-    addDietRoutes();
     addHoldRoutes();
     if (D.pickEvolution && !D.pickEvolution._hard) {
       var orig = D.pickEvolution;
@@ -190,6 +134,7 @@
         stats = stats || {};
         for (k in stats) if (Object.prototype.hasOwnProperty.call(stats, k)) s[k] = stats[k];
         s._fromStage = stageOf(fromId);
+        s = levelOnlyStats(s);
         var picked = orig(fromId, s);
         /* The catalog's existing-gate preference does not know diet keys,
          * so check the diet routes directly. They outrank standard / food /
@@ -212,9 +157,10 @@
 
   var api = {
     STAGE_GATES: STAGE_GATES,
+    get levelOnly() { return LEVEL_ONLY; },
+    FINAL_RUN_TIME: FINAL_RUN_TIME,
     gateFor: gateFor,
     stageOf: stageOf,
-    dietConditionsMet: dietConditionsMet,
     install: install,
     get routesAdded() { return routesAdded; }
   };

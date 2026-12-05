@@ -150,6 +150,21 @@
       wdeco: function (x, y, h) { return h > 0.9 ? (h > 0.96 ? "#5af0e0" : "#ff5ae0") : null; },
       mini: ["#2a1840", "#4a4458", "#b030c0", "#5a3a88"] }
   };
+  /* Dec 4 (Isaac: "spread its own biome while it's out there... a special poison biome"): the Blight. Never native,
+   * never a home or a side to back: only a Blight Fall (net/event-sim.js) makes it, and wiping the blight out gives
+   * the land back. Sickly purple ground, green ooze in its water, dead trees. */
+  DEFS.blight = { name: "the Blight", seasonal: false, special: true,
+    g: ["#2c1638", "#321a40", "#28122f"], hi: "#5a2a6a", lo: "#160a1c",
+    path: "#3e2e3a", pathHi: "#8aa850", pathLo: "#1a1218", lip: "#0c0610",
+    w0: "#0e1a04", w1: "#4a8a18", foam: "#b4f43c", spark: "#d8ff80",
+    ct0: "#3a2240", ct1: "#56305e", ctHi: "#86509a", ctLo: "#20122a", rim: "#9ad048",
+    face: ["#86509a", "#4a2a58", "#2e1a3a", "#3a2246", "#120816", "#1c0e24", "#b4f43c"],
+    mat: { cliff: 0.61, water: 0.64, path: 0.03 },
+    props: [["deadtree", 0.02], ["thornknot", 0.006], ["shard", 0.004]], flowers: false, tallgrass: false,
+    ruin: [["deadtree", 0.04], ["thornknot_big", 0.02]],
+    deco: function (x, y, v, h) { return h > 0.985 ? "#b4f43c" : (h < 0.015 ? "#6ad21c" : (h > 0.94 && h < 0.95 ? "#0c0610" : null)); },
+    wdeco: function (x, y, h) { return h > 0.9 ? (h > 0.96 ? "#d8ff80" : "#6ad21c") : null; },
+    mini: ["#3a1a48", "#3e2e3a", "#7ad030", "#56305e"] };
   var id;
   for (id in DEFS) DEFS[id].id = id;
 
@@ -234,6 +249,8 @@
   var HOME_BY_FAMILY = { fire: "volcano", ice: "snow", holy: "snow", water: "swamp", slime: "swamp", nature: "forest", wind: "plains", beast: "plains", machine: "circuit", dark: "glitch" };
   var homeCache = {};
   function homeOf(id) {
+    /* Dec 4: the paid lines (gold, gummy, metal) are nobody's natives: they never turn up in the wild */
+    if (D.ENEMIES && D.ENEMIES[id] && D.ENEMIES[id].noWild) return null;
     if (homeCache[id]) return homeCache[id];
     var T = global.EVO_TREE, sp = T && T.species && T.species[id], at = id, guard = 0, i, list, nx, t, fam, out;
     /* Babies: follow the standard line up to the Knight */

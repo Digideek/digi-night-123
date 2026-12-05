@@ -4,7 +4,7 @@
  * straight for me"). data.js FEUD has the numbers.
  *
  * A slime's side is its biome: where it lives (biomes.js homeOf), the side it fights for at a front, a lord's
- * own land, the rival's chosen side. An infected slime is on nobody's side: everything fights it and it fights
+ * own land. An infected slime is on nobody's side: everything fights it and it fights
  * everything. Two slimes of different sides that come within `notice` of each other fight, biting on contact,
  * a little softer than they bite you (`dmgMul`), so a fight lasts long enough to watch. The winner is a veteran:
  * it heals some and grows a little tougher with each kill (`vet`), and nothing is dropped for you.
@@ -13,8 +13,8 @@
  * before, so a crowd on you stays a crowd on you (the game is no easier to survive); out on the field they
  * brawl among themselves. A slime bitten by another turns on it at once.
  *
- * Not in Night Siege or Versus (the attackers and the rivals there have one job), and not for the slime
- * with minds of their own: allies fighting at your side, the rival, a nemesis and its herd, infected ones,
+ * Not in Night Siege or Versus (the attackers there have one job), and not for the slime
+ * with minds of their own: allies fighting at your side, a nemesis and its herd, infected ones,
  * the soldiers of a war battle (they have their own rules in war-sim.js and use sideOf for who's an enemy).
  */
 (function (root) {
@@ -28,7 +28,6 @@
       if (e && !e.dead && e.horde != null) { var hk = this.player(e.horde); return hk && (hk.atFarm || hk.away) ? null : "!horde"; }   /* Dec 1: a keeper's horde is a side of its own: the wild ones go for it (but leave it be while its keeper is at the ranch) */
       if (!e || e.dead || e.pvpOf || e.cart || e.siege || e.rally || e.spire) return null;
       if (e.plague) return "!blight";
-      if (e.rival) { var rv = this.rival; return (rv && rv.side) || (this.data.biomes && this.data.biomes.homeOf ? this.data.biomes.homeOf(e.type) : null); }
       var f = this._factionOf ? this._factionOf(e) : null;
       if (f) return f;
       return this.data.biomes && this.data.biomes.homeOf ? this.data.biomes.homeOf(e.type) : null;
@@ -107,7 +106,7 @@
     /* it won: it heals some and gets a little tougher, up to a point */
     MissionSim.prototype._feudVet = function (k) {
       var V = cfg(this) && cfg(this).vet;
-      if (!V || !k || k.dead || k.rival || k.plague || k.rally) return;
+      if (!V || !k || k.dead || k.plague || k.rally) return;
       k.hp = Math.min(k.maxHp, k.hp + k.maxHp * V.heal);
       if ((k.vet || 0) >= V.max) return;
       k.vet = (k.vet || 0) + 1;

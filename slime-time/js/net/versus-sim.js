@@ -2,7 +2,7 @@
  *
  *   race       VERSUS.race seconds. Each keeper starts on their own side of the map, VERSUS.spread from
  *              the middle (left, right, then top and bottom for more players), and levels up as fast
- *              as they can. No PvP yet, no rival, no outbreaks, no world events. The middle is where
+ *              as they can. No PvP yet, no outbreaks, no world events. The middle is where
  *              the good stuff is: a cache of experience every cacheEvery seconds, and a mini boss at
  *              each of bossAt, sitting there until someone comes for it. A partner that falls isn't
  *              reset: it's back on its own side after reviveSec, at reviveHp of its health.
@@ -32,7 +32,7 @@
       if (!C) return;
       if (!vs) {
         vs = this.vs = { phase: "race", t0: this.time, cacheT: C.cacheEvery, bossI: 0, wins: {}, round: 0, stateT: 0, out: {} };
-        this.noRival = true; this.noPlague = true; this.noEvents = true;
+        this.noPlague = true; this.noEvents = true;
         this.sharedXp = false;                 /* a race: your XP is yours (co-op shares it; Versus never should) */
         ps = this._vsPlayers();
         for (i = 0; i < ps.length; i++) { s = this._vsHome(ps[i]); place(ps[i], s.x, s.y); ps[i].pvpFlag = false; }
@@ -150,7 +150,7 @@
       p.skills = p.skills || {};
       while ((p.skillPoints || 0) > 0 && g++ < 80) {
         pool = this.data.movePool(p.form); want = [pool.primary, pool.melee]; id = null;
-        for (i = 0; i < want.length && !id; i++) if (want[i] && !SK.blocked(this.data, p.form, p.skills, want[i]) && (p.skills[want[i]] || 0) < SK.MAX) id = want[i];
+        for (i = 0; i < want.length && !id; i++) if (want[i] && !SK.blocked(this.data, p.form, p.skills, want[i]) && (p.skills[want[i]] || 0) < (SK.maxOf ? SK.maxOf(want[i]) : SK.MAX)) id = want[i];
         if (!id) id = SK.autoPick(this.data, p.form, p.skills, this.equipSlots(p));
         if (!id) break;
         fresh = !(p.skills[id] > 0); p.skills[id] = (p.skills[id] || 0) + 1; p.skillPoints -= 1;

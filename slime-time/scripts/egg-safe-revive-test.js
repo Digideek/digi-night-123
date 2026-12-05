@@ -74,7 +74,7 @@ function main() {
     sim.openingSpawned = false;
     stepFor(sim, 8);
     assert(sim.enemies.length === 0, "enemies spawned before hatch: " + sim.enemies.length);
-    assert(p.fullness === full0, "hunger drained on egg " + p.fullness);
+    assert(p.fullness === 100, "the belly stays full (no hunger since Dec 4) " + p.fullness);
     assert(p.form === "eggform", "form changed");
     const bulletsBefore = sim.bullets.length;
     p.weapons = [{ id: "emberLob", level: 1, cd: 0 }];
@@ -209,17 +209,12 @@ function main() {
     assert(sim.cpus[0].hp === 0, "carryover revive after brawl");
   });
 
-  check("solo charge resets after a real brawl resume, not a ranch visit", function () {
+  check("solo charge resets after a real brawl resume", function () {
     const sim = new mission.MissionSim({ hz: 25, seed: 8, data: data, viewW: 800, viewH: 600 });
     const auth = new authMod.Authority({ sim: sim, hz: 25, seed: 8, mission: true, data: data });
     const p = sim.join({ id: "local", hasKeeper: true, form: "plub", x: 0, y: 0, hp: 40, maxHp: 40, keeperHp: 100, keeperMaxHp: 100, pendingFarm: true, lastFarmAt: -1e9 });
     sim.freezeParty(1);
     sim.partyReviveCharge = 0;
-    const entered = auth.act({ type: "farm.enter", id: "local", scheduled: true });
-    assert(entered.ok, "farm.enter " + (entered.reason || ""));
-    const ret = auth.act({ type: "farm.return", id: "local" });
-    assert(ret.ok, "farm.return");
-    assert(sim.partyReviveCharge === 0, "ranch return reset the solo charge");
     sim.phase = "brawl";
     sim.brawlSim = { match: { settled: true }, snapshot: function () { return { settled: true }; } };
     const ended = auth.progression.endBrawlPhase();

@@ -9,12 +9,10 @@
  *   Respawns     while it stands, a fallen partner starts over as an egg at home (alone in Open World too).
  *                Once it falls there are none: alone, the next fall ends the run. In a one-life mode, losing
  *                your home ends the run.
- *   The ranch     goes with it: no ranch once your home has fallen.
  *   Raids        the war comes to you. From `raid.first` s the strongest biome bordering your land sends squads
  *                at your home, bigger as time goes on, a captain at the head later. Raiders standing at it
  *                wear it down; it mends itself when none are about.
- *   Guards       a couple of your side's slimes stand guard, and the Hatchery slimes you stationed there
- *                (run.guardian) with them: tougher the further you raised it. How it did goes home with it.
+ *   Guards       a couple of your side's slimes stand guard (more, and tougher, with Home Guard: HOME.up).
  *   Land power   on your side's land your partner hits harder and earns more XP; deep in enemy land, weaker.
  *   The gate     your partner can't reach King (or Emperor) until your side holds enough of the land round home.
  *   Score        every minute counts your side's share of that land (land-minutes) on the boards.
@@ -85,7 +83,7 @@
       var H = C(this);
       var h = { side: side, x: Math.round(spot.x), y: Math.round(spot.y), cx: best.cx, cy: best.cy, hp: H.home.hp, max: H.home.hp, alive: true,
         raidAt: H.raid.first, raids: 0, raiding: 0, warned: false, hitT: 0, fellAt: null, guardT: 2, share: 0, shareT: 0, raidFrom: null,
-        who: [], gq: [], gs: [] };
+        who: [], gq: [], gs: [], up: { wall: 0, turret: 0, guard: 0, heart: 0, land: 0 }, turT: 1 };
       this.homes = this.homes || [];
       this.homes.push(h);
       if (!this.home) this.home = h;                        /* the first one (the host's, usually): old callers */
@@ -207,16 +205,71 @@
       for (i = 0; i < this.enemies.length; i++) {
         e = this.enemies[i]; if (e.dead || !e.homeRaid || e.raidOn !== h.side) continue;
         d = dist2(e.x, e.y, h.x, h.y);
-        if (d < R2) { near++; h.hp -= dmg * (e.capt ? 2 : 1) * dt; }
+        if (d < R2) { near++; h.hp -= dmg * (e.capt ? 2 : 1) * dt * Math.max(0.2, 1 - ((H.up && h.up) ? h.up.wall * H.up.wall.cut : 0)); }   /* Dec 3: goo walls */
         if (d < R) any = true;
       }
       h.raiding = near;
       if (h.hp <= 0) { this._homeFall(h); return; }
-      if (!any) h.hp = Math.min(h.max, h.hp + H.home.regen * dt);
+      if (!any) h.hp = Math.min(h.max, h.hp + H.home.regen * (1 + ((H.up && h.up) ? h.up.heart * H.up.heart.regen : 0)) * dt);
       if (near) { h.hitT -= dt; if (h.hitT <= 0) { h.hitT = 4; this.emit({ type: "home.hit", side: h.side, hp: Math.round(h.hp), max: h.max, n: near }); } }
       /* guards */
       h.guardT -= dt;
       if (h.guardT <= 0) { h.guardT = H.guards.every; this._homeGuards(h); }
+      if (h.up && h.up.turret > 0) this._homeTurrets(h, dt);
+    };
+    /* Dec 3: the home's turrets (HOME.up.turret): each shoots the nearest raider (or else a wild slime) in reach */
+    MissionSim.prototype._homeTurrets = function (h, dt) {
+      var T = C(this).up.turret, i, k, e, d, best, bd, R2 = T.range * T.range, used = {}, dmg = T.dmg * (1 + this.time / T.grow), a, tx, ty;
+      h.turT -= dt;
+      if (h.turT > 0) return;
+      h.turT = T.every;
+      for (k = 0; k < h.up.turret; k++) {
+        a = -Math.PI / 2 + (k - (h.up.turret - 1) / 2) * 1.1 + Math.PI;     /* spread along the front of the home */
+        tx = h.x + Math.cos(a) * 96; ty = h.y + Math.sin(a) * 30 + 6;
+        best = null; bd = R2;
+        for (i = 0; i < this.enemies.length; i++) {
+          e = this.enemies[i];
+          if (e.dead || used[e._id] || e.homeGuard || e.horde != null || e.rally || e.pvpOf || e.war === h.side) continue;
+          d = dist2(e.x, e.y, tx, ty) * (e.homeRaid && e.raidOn === h.side ? 0.5 : 1);    /* raiders first */
+          if (d < bd) { bd = d; best = e; }
+        }
+        if (!best) continue;
+        used[best._id] = 1;
+        this.hurtEnemy(best, dmg, best.x - tx, best.y - ty, 30, null, 1, null);
+        this.emit({ type: "home.shot", side: h.side, x: Math.round(tx), y: Math.round(ty - 22), tx: Math.round(best.x), ty: Math.round(best.y - 10) });
+      }
+    };
+    /* Dec 3: one level of a home upgrade (HOME.up): from Old Glop or a chest. { ok, lv } or { ok: false, reason } */
+    MissionSim.prototype._homeUp = function (p, kind) {
+      var H = C(this), U = H && H.up && H.up[kind], h = this._homeOf(p), w = W(this), n, got, R, cx, cy, d, cand = [], j, o, NB = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+      if (!U) return { ok: false, reason: "No such upgrade" };
+      if (!h || !h.alive) return { ok: false, reason: p && p.free ? "Freelancers have no home" : "You have no home standing" };
+      h.up = h.up || { wall: 0, turret: 0, guard: 0, heart: 0, land: 0 };
+      if (h.up[kind] >= U.max) return { ok: false, reason: "Your home has all it can of that" };
+      if (kind === "land") {
+        /* the enemy cells touching your land, nearest home first */
+        R = H.radius || 12;
+        for (cy = h.cy - R; cy <= h.cy + R; cy++) for (cx = h.cx - R; cx <= h.cx + R; cx++) {
+          o = w.cellOwner(cx, cy); if (!o || o === h.side) continue;
+          for (j = 0; j < 4; j++) if (w.cellOwner(cx + NB[j][0], cy + NB[j][1]) === h.side) { d = (cx - h.cx) * (cx - h.cx) + (cy - h.cy) * (cy - h.cy); cand.push([d, cx, cy, o]); break; }
+        }
+        cand.sort(function (a, b) { return a[0] - b[0]; });
+        got = 0;
+        for (j = 0; j < cand.length && got < U.cells; j++) {
+          if (!w.setOwner(cand[j][1], cand[j][2], h.side)) continue;
+          var sp = span(this), fx = (cand[j][1] + 0.5) * sp, fy = (cand[j][2] + 0.5) * sp;
+          this.emit({ type: "war.flip", cx: cand[j][1], cy: cand[j][2], from: cand[j][3], to: h.side, x: Math.round(fx), y: Math.round(fy) });
+          if (this._warFlip) this._warFlip(h.side, fx, fy);
+          got++;
+        }
+        if (!got) return { ok: false, reason: "Your land round home is all yours already" };
+      }
+      h.up[kind]++;
+      if (kind === "heart") { n = H.home.hp * U.hp; h.max += n; h.hp = Math.min(h.max, h.hp + n); }
+      if (kind === "guard") h.guardT = Math.min(h.guardT, 1);                     /* the new guard turns up soon */
+      if (kind === "turret") h.turT = Math.min(h.turT || 1, 1);
+      this.emit({ type: "home.up", side: h.side, kind: kind, lv: h.up[kind], id: p.id, x: h.x, y: h.y });
+      return { ok: true, lv: h.up[kind] };
     };
     /* the enemy pushing hardest on a home's land: the neighbour owning most cells along its border. Never a
      * friend's home side when there's anyone else: the team's biomes don't raid each other. */
@@ -226,12 +279,12 @@
       for (j = 0; j < hs.length; j++) mates[hs[j].side] = 1;
       for (y = h.cy - R; y <= h.cy + R; y++) for (x = h.cx - R; x <= h.cx + R; x++) {
         if (w.cellOwner(x, y) !== h.side) continue;
-        for (j = 0; j < 4; j++) { o = w.cellOwner(x + NB[j][0], y + NB[j][1]); if (o && o !== h.side && !mates[o]) cnt[o] = (cnt[o] || 0) + 1; }
+        for (j = 0; j < 4; j++) { o = w.cellOwner(x + NB[j][0], y + NB[j][1]); if (o && o !== h.side && !mates[o] && !(BD && BD[o] && BD[o].special)) cnt[o] = (cnt[o] || 0) + 1; }
       }
       for (o in cnt) if (cnt[o] > bn) { bn = cnt[o]; best = o; }
       if (!best && BD) {
-        var all = Object.keys(BD).filter(function (q) { return q !== h.side && !mates[q]; });
-        if (!all.length) all = Object.keys(BD).filter(function (q) { return q !== h.side; });
+        var all = Object.keys(BD).filter(function (q) { return q !== h.side && !mates[q] && !BD[q].special; });
+        if (!all.length) all = Object.keys(BD).filter(function (q) { return q !== h.side && !BD[q].special; });
         best = all[(this.rng() * all.length) | 0];
       }
       return best;
@@ -263,25 +316,14 @@
     MissionSim.prototype._homeGuards = function (h) {
       h = h || this.home;
       var H = C(this), n = 0, i, e, t, s, G = H.guards, q;
-      for (i = 0; i < this.enemies.length; i++) { e = this.enemies[i]; if (!e.dead && e.homeGuard && !e.hatchGuard && e.guardOf === h.side) n++; }
-      for (; n < G.n; n++) {
+      for (i = 0; i < this.enemies.length; i++) { e = this.enemies[i]; if (!e.dead && e.homeGuard && e.guardOf === h.side) n++; }
+      var GU = (H.up && h.up) ? h.up.guard : 0;                       /* Dec 3: bought guards (HOME.up.guard) */
+      for (; n < G.n + GU; n++) {
         t = this._warType(h.side, this._wave(this.time), h.x, h.y); if (!t) break;
         s = this._snap(h.x + (this.rng() - 0.5) * 160, h.y + (this.rng() - 0.5) * 160, 12, 200);
         e = this.spawnEnemy(t, { x: s.x, y: s.y, keepType: true }); if (!e) break;
         e.war = h.side; e.wx = h.x; e.wy = h.y; e.homeGuard = 1; e.guardOf = h.side;
-      }
-      /* the stationed Hatchery slimes, once each */
-      while (h.gq.length) {
-        q = h.gq.shift();
-        s = this._snap(h.x - 50 + h.gs.length * 34, h.y + 40, 12, 200);
-        e = this.spawnEnemy(q.spec.form, { x: s.x, y: s.y, keepType: true });
-        if (!e) continue;
-        var st = q.spec.stage - 1;
-        e.war = h.side; e.wx = h.x; e.wy = h.y; e.homeGuard = 1; e.hatchGuard = 1; e.guardOf = h.side; e.gName = q.spec.name; e.gOwner = q.o;
-        e.maxHp = e.hp = Math.round(e.maxHp * G.hatch.hpMul[st]); e.dmgMul = (e.dmgMul || 1) * G.hatch.dmgMul[st];
-        if (q.spec.pers === "brave") e.dmgMul *= 1.08;
-        h.gs.push({ o: q.o, id: e._id, form: q.spec.form, kills: 0, down: false });
-        this.emit({ type: "home.guardian", up: true, o: q.o, form: q.spec.form, x: e.x, y: e.y });
+        if (GU) { e.maxHp = e.hp = Math.round(e.maxHp * (1 + GU * H.up.guard.hp)); e.dmgMul = (e.dmgMul || 1) * (1 + GU * H.up.guard.dmg); }
       }
     };
     /* a home falls: its people lose their restarts and their ranch. In a one-life mode they're out: alone, the run
@@ -338,6 +380,19 @@
         for (k = 0; k < this.enemies.length; k++) { o = this.enemies[k]; if (o._id === g.id && !o.dead && dist2(o.x, o.y, e.x, e.y) < 320 * 320) { g.kills++; break; } }
       }
     };
+    /* Dec 3 (Isaac): what a home is built of: the element of its owner's slime (the first player of that home whose
+     * slime has one), so it changes at the branch (water to ice, fire to magma...). Null: plain goo and stone
+     * (an egg, a Clear Slime, or a paid slime whose home isn't done yet). home-ui.js THEME. */
+    MissionSim.prototype._homeEl = function (h) {
+      var i, p, el, D2 = this.data;
+      for (i = 0; i < this.players.length; i++) {
+        p = this.players[i];
+        if (p.free || p.homeSide !== h.side || p.hasKeeper === false || !p.form || this._isEgg(p.form) || !D2.fanElementOf) continue;
+        el = D2.fanElementOf(p.form);
+        if (el && el !== "none") return el;
+      }
+      return null;
+    };
     /* the snapshot: every home, and whose is whose */
     MissionSim.prototype._homeView = function () {
       var hs = this.homes || [], all = [], of = {}, i, h, p, self = this;
@@ -345,7 +400,7 @@
       for (i = 0; i < hs.length; i++) {
         h = hs[i];
         all.push({ side: h.side, x: h.x, y: h.y, hp: Math.round(h.hp), max: h.max, alive: h.alive ? 1 : 0, raid: Math.max(0, Math.round(h.raidAt)), raiding: h.raiding,
-          share: Math.round(self._homeShare(h) * 1000) / 1000, who: h.who.slice(0, 6),
+          share: Math.round(self._homeShare(h) * 1000) / 1000, who: h.who.slice(0, 6), up: h.up || null, el: self._homeEl(h),
           gs: h.gs.map(function (g) { return { o: g.o, f: g.form, k: g.kills, d: g.down ? 1 : 0 }; }) });
       }
       for (i = 0; i < this.players.length; i++) { p = this.players[i]; if (p._homeDone) of[p.id] = p.free ? "free" : p.homeSide; }

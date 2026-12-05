@@ -45,8 +45,8 @@ var publicFrom = publicUrl ? "option" : "";
 var accounts = require("./accounts-server.js");
 var boards = require("./boards-server.js");   /* leaderboards, the weekly map, faction seasons */
 boards.use(accounts);
-/* The hat shop (shop-server.js): real money, through Stripe. Sells only once STRIPE_SECRET_KEY and
- * STRIPE_WEBHOOK_SECRET are set on the host; until then it shows the hats and takes no money. */
+/* The Shop (shop-server.js): accessories and skins for real money, through Stripe. Sells only once STRIPE_SECRET_KEY and
+ * STRIPE_WEBHOOK_SECRET are set on the host; until then it takes no money. */
 var shop = require("./shop-server.js");
 shop.use(accounts);
 var ACCOUNTS = process.env.ACCOUNTS === "0" ? false : (HOSTED || process.env.ACCOUNTS === "1" || flag("accounts"));
@@ -186,7 +186,7 @@ var server = http.createServer(function (req, res) {
   /* 17z33: bug reports from players (bugs-server.js) */
   if ((rel.indexOf("api/bug") === 0 || rel === "bugs") && bugs.handle(req, res, rel, (req.url || "").split("?")[1] || "")) return;
   if (ACCOUNTS && rel.indexOf("api/account/") === 0 && accounts.handle(req, res, rel)) return;
-  if (ACCOUNTS && rel.indexOf("api/shop/") === 0 && shop.handle(req, res, rel)) return;        /* the hat shop (shop-server.js) */
+  if (ACCOUNTS && rel.indexOf("api/shop/") === 0 && shop.handle(req, res, rel)) return;        /* the Shop (shop-server.js) */
   if (ACCOUNTS && rel.indexOf("api/board/") === 0 && boards.handle(req, res, rel)) return;
   if (req.method !== "GET" && req.method !== "HEAD") return send(res, 405, "Method not allowed");
   if (rel === "api/info") {
@@ -561,7 +561,7 @@ server.on("error", function (e) {
 server.on("listening", function () {
   var lan = lanAddresses();
   if (ACCOUNTS) console.log(accounts.persistent ? "Accounts are kept in " + accounts.dir : "WARNING: accounts are on but there is no Volume (RAILWAY_VOLUME_MOUNT_PATH / DATA_DIR). They are kept in " + accounts.dir + " and will be wiped by the next deploy.");
-  if (ACCOUNTS) console.log(shop.live() ? "The hat shop is OPEN: real payments through Stripe." : "The hat shop is closed (no STRIPE_SECRET_KEY / STRIPE_WEBHOOK_SECRET): it shows the hats and takes no money.");
+  if (ACCOUNTS) console.log(shop.live() ? "The Shop is OPEN: real payments through Stripe." : "The Shop is closed (no STRIPE_SECRET_KEY / STRIPE_WEBHOOK_SECRET): it takes no money.");
   if (HOSTED) {
     console.log("Slime Time is up on port " + PORT + (publicUrl ? "  ->  " + publicUrl : "") + ". Open the address your host gave this service.");
     return;

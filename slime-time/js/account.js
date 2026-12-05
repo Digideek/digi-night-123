@@ -201,7 +201,7 @@
     enabled: false, pending: false,
     on: function () { return !!(API.enabled && A); },
     name: function () { return A ? A.name : ""; },
-    token: function () { return A ? A.token : ""; },                 /* for the hat shop (hat-shop.js): who is buying */
+    token: function () { return A ? A.token : ""; },                 /* for the Shop (store.js): who is buying */
     sync: function () { sync(false); },
     logout: function () {
       var t = A && A.token, done = function () { A = null; writeA(); wipe(); global.location.reload(); };

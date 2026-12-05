@@ -96,9 +96,9 @@
 
   /* ---------- the first time: a few cards ---------- */
   var TUT = [
-    { at: "left", title: "Move", text: "Put your thumb anywhere on the left side and drag. Your keeper walks that way, and your partner follows." },
+    { at: "left", title: "Move", text: "Put your thumb anywhere on the left side and drag. Your slime goes that way." },
     { at: "center", title: "You are the slime", text: "You steer; your moves fire by themselves. Tap a wild slime to aim at that one." },
-    { at: "#tp-burst", title: "Warp", text: "This fills up as you fight. When it glows, tap it: your partner warps up for a while. Feed and Ranch sit next to it." },
+    { at: "#tp-burst", title: "Warp", text: "This fills up as you fight. When it glows, tap it: your slime warps up for a while. Feed and Ranch sit next to it." },
     { at: "#tp-menu", title: "Everything else", text: "Skills, Status, your Slimepod, emotes, the war map and the phone settings are in this menu. Pause is beside it." }
   ];
   var tutStep = -1, tutBox = null;

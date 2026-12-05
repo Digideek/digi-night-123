@@ -369,8 +369,6 @@
       ["minOffense", "maxOffense"],
       ["minIntelligence", "maxIntelligence"],
       ["minAgility", "maxAgility"],
-      ["minFood", "maxFood"],
-      ["minHappiness", "maxHappiness"],
       ["minBond", "maxBond"],
       ["minLevel", "maxLevel"],
       ["minHpRatio", "maxHpRatio"]

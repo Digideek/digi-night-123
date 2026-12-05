@@ -2,11 +2,10 @@
  *
  *   Sigil Pieces  plug into the Slimepod (1 slot; the Lab's Slimepod Port adds a second)
  *   Charms        worn by the partner (1 slot)
- *   One-run items up to three per run (the Lab's Kit Bag: four), each used up by it; a rival's
- *                 scroll takes one of the places
+ *   One-run items up to three per run (the Lab's Kit Bag: four), each used up by it
  *
  * They are found, not bought: bosses drop charms and consumables, biome lords
- * drop Sigil Pieces, a beaten rival leaves a scroll of one of its skills. One-run items also turn up
+ * drop Sigil Pieces. One-run items also turn up
  * by luck: now and then from any wild slimes you beat, more often from big ones and pylon chests.
  * The stash is part of the game save (game.js save.items). What the gear does
  * inside a run is in net/mission-sim.js (_gear, _gearStart, _scrollTry); the
@@ -122,14 +121,6 @@
     write();
     return note;
   }
-  function giveScroll(skill, rival) {
-    var s = stash(), C = cfg();
-    if (!skill) return null;
-    s.scrolls.push({ skill: skill, from: rival || "", at: Date.now() });
-    while (s.scrolls.length > (C.maxScrolls || 12)) { s.scrolls.shift(); if (s.eq.scroll != null) s.eq.scroll = s.eq.scroll > 0 ? s.eq.scroll - 1 : null; }
-    write();
-    return { name: "Scroll: " + skillName(skill), rarity: "rare", kind: "scroll", text: "A skill " + (rival || "your rival") + " trained. A partner whose line has it learns it at once.", from: rival || "" };
-  }
   function announce(run, note, x, y) {
     if (!note) return;
     if (run) (run._loot = run._loot || []).push(note);
@@ -138,7 +129,7 @@
   }
   /* game events: the drops, and the one-run items doing their thing */
   function onEvent(e, localId, run) {
-    var Dr = cfg().drop, it, sk;
+    var Dr = cfg().drop, it;
     if (!e || !D.ITEMS) return;
     /* 17z33: a lucky find out on the map */
     if (e.type === "kill" && !e.boss && e.killer === localId && rnd() < ((e.big || e.elite) ? (Dr.elite || 0) : (Dr.field || 0))) { it = pick("cons"); if (it) announce(run, give(it, "a wild slime"), e.x, e.y); }
@@ -147,15 +138,11 @@
       if (rnd() < (Dr.boss || 0)) { it = pick(rnd() < (Dr.bossCharm || 0.6) ? "charm" : "cons"); if (it) announce(run, give(it, "a boss"), e.x, e.y); }
     } else if (e.type === "lord.down" && e.id === localId) {
       if (rnd() < (Dr.lord || 0)) { it = pick("sigil"); if (it) announce(run, give(it, "a biome lord"), e.x, e.y); }
-    } else if (e.type === "rival.down" && (!e.by || e.by === localId)) {
-      sk = e.skills || [];
-      if (sk.length) announce(run, giveScroll(sk[Math.floor(rnd() * sk.length)], e.name), e.x, e.y);
-      if (e.bait || rnd() < (Dr.rivalCons || 0)) { it = pick("cons"); if (it) announce(run, give(it, e.name), e.x, e.y); }
     } else if (e.type === "scroll.learned" && e.id === localId) {
       if (run) run._scrollUsed = true;
-      if (D.itemToast) D.itemToast("The scroll takes: your partner knows " + skillName(e.skill) + (e.level > 1 ? " better (level " + e.level + ")." : " now."), "rare");
+      if (D.itemToast) D.itemToast("The scroll takes: your slime knows " + skillName(e.skill) + (e.level > 1 ? " better (level " + e.level + ")." : " now."), "rare");
     } else if (e.type === "secondwind" && e.id === localId) {
-      if (D.itemToast) D.itemToast("Second Wind! Your partner is back on its feet with half its health.", "prismatic", e.x, e.y, "Second Wind!");
+      if (D.itemToast) D.itemToast("Second Wind! Your slime is back on its feet with half its health.", "prismatic", e.x, e.y, "Second Wind!");
       if (D.audio) D.audio.sfx("base");
     }
     /* 17z33: Slimepod parts */
@@ -163,7 +150,6 @@
     if (e.type === "kill" && e.killer === localId && prnd() < (e.boss ? (DP.boss || 0) : ((e.big || e.elite) ? (DP.elite || 0) : 0))) { it = pick("part"); if (it) announce(run, give(it, e.boss ? "a boss" : "a big slime"), e.x, e.y); }
     else if (e.type === "lord.down" && e.id === localId && prnd() < (DP.lord || 0)) { it = pick("part"); if (it) announce(run, give(it, "a biome lord"), e.x, e.y); }
     else if (e.type === "chest.open" && e.id === localId && prnd() < ((DP.chest || {})[e.chest] || 0)) { it = pick("part"); if (it) announce(run, give(it, "a pylon chest"), e.x, e.y); }
-    else if (e.type === "rival.down" && (!e.by || e.by === localId) && prnd() < (DP.rival || 0)) { it = pick("part"); if (it) announce(run, give(it, e.name || "the rival"), e.x, e.y); }
   }
   /* a run has ended: the one-run item is spent (a scroll only if it was learned) */
   function endRun(run) {
@@ -213,19 +199,19 @@
   function render(box) {
     var s = stash(), l = loadout(), L = cfg().list, h, i, it, n = slots(), any;
     h = "<div class='profile-box is-wide items-box'><button type='button' class='profile-x' id='items-x' aria-label='Close'>&times;</button>" +
-      "<h2>Items</h2><p class='profile-lead'>Rare drops you keep. Bosses drop Charms and one-run items, biome lords drop Sigil Pieces, a beaten rival leaves a scroll. One-run items also turn up by luck out on the map: from wild slimes now and then, big ones more often, and pylon chests.</p>" +
+      "<h2>Items</h2><p class='profile-lead'>Rare drops you keep. Bosses drop Charms and one-run items, biome lords drop Sigil Pieces. One-run items also turn up by luck out on the map: from wild slimes now and then, big ones more often, and pylon chests.</p>" +
       "<div class='items-now'><b>This run:</b> " + (summary().length ? esc(summary().join("  ·  ")) : "nothing equipped") + "</div>" +
       "<h3>Slimepod</h3>";
     /* 17z33: the Slimepod has its own window now (slimepod.js): Sigil Pieces and parts go in its sockets */
     var dvs = D.slimepod ? D.slimepod.summary() : null;
     h += "<div class='items-dv'><canvas width='72' height='72' id='items-dv-cv'></canvas><div><b>" + esc(dvs ? dvs.name : "Slimepod") + "</b><small>" + (dvs ? dvs.parts + " part" + (dvs.parts === 1 ? "" : "s") + " in " + dvs.sockets + " sockets" : "") + "  ·  Sigil Pieces: " + l.sigil.length + " / " + n + "</small><span>" + esc(dvs && dvs.lines.length ? dvs.lines.join("  ·  ") : "Put parts in its sockets for buffs.") + "</span></div><button type='button' class='btn' id='items-dv-open'>Open the Slimepod</button></div><div>";
-    h += "</div><h3>Partner: Charm <small>" + (l.charm ? 1 : 0) + " / 1 slot</small></h3><div class='item-grid'>";
+    h += "</div><h3>Slime: Charm <small>" + (l.charm ? 1 : 0) + " / 1 slot</small></h3><div class='item-grid'>";
     for (i = 0; i < L.length; i++) { it = L[i]; if (it.kind === "charm") h += card(it, !!s.gear[it.id], l.charm === it.id, 1, "charm", it.id); }
     var un = useSlots(), uu = l.uses.length + (l.scroll ? 1 : 0);
     h += "</div><h3>One-run items <small>" + uu + " / " + un + " packed  \u00b7  each is used up by the run" + (un < (cfg().useSlotsMax || 4) ? "  \u00b7  the Lab's Kit Bag adds a fourth" : "") + "</small></h3><div class='item-grid'>";
     for (i = 0; i < L.length; i++) { it = L[i]; if (it.kind === "cons") h += card(it, (s.cons[it.id] || 0) > 0, l.uses.indexOf(it.id) >= 0, s.cons[it.id] || 0, "cons", it.id); }
     for (i = 0; i < s.scrolls.length; i++) {
-      h += card({ name: "Scroll: " + skillName(s.scrolls[i].skill), rarity: "rare", text: "Learned from " + (s.scrolls[i].from || "a rival") + ". A partner whose line has this skill learns it at once; if none does, you keep the scroll." }, true, s.eq.scroll === i, 1, "scroll", String(i));
+      h += card({ name: "Scroll: " + skillName(s.scrolls[i].skill), rarity: "rare", text: "A scroll" + (s.scrolls[i].from ? " from " + s.scrolls[i].from : "") + ". A slime whose line has this skill learns it at once; if none does, you keep the scroll." }, true, s.eq.scroll === i, 1, "scroll", String(i));
     }
     h += "</div></div>";
     box.innerHTML = h;
@@ -275,6 +261,6 @@
     s.eq.sigil = cur.slice(0, slots()); write(); return true;
   }
   function setModel(id) { var m = model(id); if (!m || m.id !== id || !modelOpen(m)) return false; stash().dv.model = id; write(); return true; }
-  D.items = { byId: byId, model: model, models: function () { return dvCfg().models; }, modelOpen: modelOpen, curModel: curModel, sockets: sockets, setPart: setPart, setSigil: setSigil, setModel: setModel, rankNow: rankNow, stash: stash, slots: slots, useSlots: useSlots, loadout: loadout, fxOn: fxOn, farmBonus: farmBonus, summary: summary, count: count, pick: pick, give: give, giveScroll: giveScroll,
+  D.items = { byId: byId, model: model, models: function () { return dvCfg().models; }, modelOpen: modelOpen, curModel: curModel, sockets: sockets, setPart: setPart, setSigil: setSigil, setModel: setModel, rankNow: rankNow, stash: stash, slots: slots, useSlots: useSlots, loadout: loadout, fxOn: fxOn, farmBonus: farmBonus, summary: summary, count: count, pick: pick, give: give,
     onEvent: onEvent, endRun: endRun, equip: equip, open: open, skillName: skillName, _rnd: function (f) { rnd = f; }, _prnd: function (f) { prnd = f; } };
 })(typeof window !== "undefined" ? window : (typeof global !== "undefined" ? global : this));

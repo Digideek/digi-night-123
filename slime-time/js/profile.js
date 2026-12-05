@@ -43,7 +43,7 @@
 
   function picOf(c) { return (c && PICS.indexOf(c.pic) >= 0) ? c.pic : PICS[0]; }
   function create(nm, pic) {
-    P = { name: cleanName(nm) || "Keeper", ghost: "byte", pic: PICS.indexOf(pic) >= 0 ? pic : PICS[0], created: Date.now(), stats: {}, ach: {} };
+    P = { name: cleanName(nm) || "Slime", ghost: "byte", pic: PICS.indexOf(pic) >= 0 ? pic : PICS[0], created: Date.now(), stats: {}, ach: {} };
     try { var old = global.localStorage.getItem("dbh_net_name"); if (!cleanName(nm) && old) P.name = cleanName(old) || P.name; } catch (e) {}
     save(); announce();
     return P;
@@ -87,7 +87,7 @@
   };
   var metaT = 0, inSync = false;
   function metaSoon() { if (!metaT && typeof setTimeout === "function") metaT = setTimeout(function () { metaT = 0; syncBadges(); }, 60); }
-  /* totals and out-of-run things (rank, Lab, eggs, memories, trophies): hand out whatever is due */
+  /* totals and out-of-run things (rank, Lab, eggs, memories): hand out whatever is due */
   function syncBadges() {
     if (!load() || !D.BADGES || inSync) return;
     inSync = true;
@@ -181,7 +181,7 @@
   }
 
   /* ---------- Keeper Rank ---------- */
-  function rankCfg() { return D.RANK || { max: 50, need: { base: 120, step: 45 }, pay: { perMinute: 10, perKill: 0.25, boss: 30, rivalWin: 40, stage: {} }, bits: { base: 15, perRank: 5 }, titles: [] }; }
+  function rankCfg() { return D.RANK || { max: 50, need: { base: 120, step: 45 }, pay: { perMinute: 10, perKill: 0.25, boss: 30, stage: {} }, bits: { base: 15, perRank: 5 }, titles: [] }; }
   function rankNeed(r) { var C = rankCfg(); return C.need.base + C.need.step * (r - 1); }
   /* where a lifetime XP total sits: { rank, into, need, max, title } */
   function rankAt(xp) {
@@ -205,7 +205,6 @@
     v = C.stage[st]; if (v == null && /Emperor/.test(st || "")) v = C.stage.Emperor;
     add("Reached " + (st || "Seedling"), v || 0);
     add("Bosses beaten", (run._rankBoss || 0) * C.boss);
-    add("Rival beaten", ((run.rival && run.rival.wins) || 0) * C.rivalWin);
     if (run.turf && run.turf.won) { add("Turf war won", C.turfWar || 200); if (run.turf.underdog) add("...for the underdog", C.turfUnderdog || 150); }
     /* 17z33: curses (curses.js) pay a share on top of everything above */
     if (run.curses && run.curses.length && D.curses) { var cb = D.curses.bonus(run.curses); if (cb > 0) add("Curses (+" + Math.round(cb * 100) + "%)", total * cb); }
@@ -244,7 +243,7 @@
   }
   function rankRow(c, me) {
     var s = rankAt(+c.rx || 0), nx = rankNext(s.rank);
-    return "<div class='profile-rank'><span class='profile-rank-badge'>RANK " + s.rank + "</span><div class='profile-rank-mid'><b>" + esc(s.title || "Keeper") + "</b>" +
+    return "<div class='profile-rank'><span class='profile-rank-badge'>RANK " + s.rank + "</span><div class='profile-rank-mid'><b>" + esc(s.title || "Slime") + "</b>" +
       "<div class='profile-rank-bar'><i style='width:" + (s.max ? 100 : Math.round(100 * s.into / s.need)) + "%'></i></div>" +
       "<small>" + (s.max ? "Top rank reached" : s.into + " / " + s.need + " rank XP" + (me && nx ? "  \u00b7  next title at rank " + nx.rank + ": " + esc(nx.name) : "")) + "</small></div></div>";
   }
@@ -259,11 +258,10 @@
     for (k in (log.shiny || {})) shiny++;
     return {
       n: P.name, g: P.ghost, pic: picOf(P), c: P.created, a: Object.keys(P.ach).filter(function (k) { return !!ACH_BY[k]; }), rx: (P.rank && P.rank.xp) || 0, lb: P.lab || {}, mm: info.memTiers || {}, gr: (D.items && D.items.loadout) ? D.items.loadout() : null, vr: D.vsKnight ? D.vsKnight.get() : null, hd: D.hatchery && D.hatchery.duelSpec ? D.hatchery.duelSpec() : null,
-      ot: D.cosmetics && D.cosmetics.equipped ? D.cosmetics.equipped("outfit") : null,
-      ht: D.hatShop && D.hatShop.wearing ? D.hatShop.wearing() : null,                 /* the hat on your slime (hat-shop.js) */
+      wr: D.store && D.store.worn ? D.store.worn() : null,                             /* what your slime wears: { head, face, back, float, skin } (store.js) */
       hm: D.homeUi && D.homeUi.cardInfo ? D.homeUi.cardInfo() : null,                 /* 17z33b: your home biome, for an online room */
       st: { kos: P.stats.kos || 0, runs: P.stats.runs || 0, best: Math.max(P.stats.best || 0, Math.floor(info.bestTime || 0)), evos: P.stats.evos || 0,
-        eggs: info.eggs || 0, eggsOf: info.eggsTotal || 0, forms: found, formsOf: total, shiny: shiny, bosses: P.stats.bosses || 0, top: info.bestForm || "", tr: info.trophies || 0 }
+        eggs: info.eggs || 0, eggsOf: info.eggsTotal || 0, forms: found, formsOf: total, shiny: shiny, bosses: P.stats.bosses || 0, top: info.bestForm || "" }
     };
   }
 
@@ -331,7 +329,7 @@
   function openEdit(first) {
     var box = $("profile-edit"), pick = picOf(load() || null), list = PICS.map(function (id) { return { id: id, name: picName(id) }; }), i, b, row;
     if (box) box.parentNode.removeChild(box);
-    box = el("div", "profile-overlay"); box.id = "profile-edit";
+    box = el("div", "profile-overlay"); box.id = "profile-edit"; if (first) box.setAttribute("data-first", "1");
     box.innerHTML = "<div class='profile-box'><h2>" + (first ? "Create your profile" : "Edit profile") + "</h2>" +
       "<p class='profile-lead'>" + (first ? "Pick a name and your favourite slime as your picture. This is who your friends see when you play together." : "Change your name or your picture.") + "</p>" +
       "<label class='profile-field'><span>Name</span><input type='text' id='profile-name' maxlength='14' autocomplete='off' spellcheck='false'></label>" +
@@ -370,21 +368,21 @@
     opt = opt || {};
     var box = $("profile-panel"), pl = opt.player || null, st = (c && c.st) || {}, have = {}, i, html, a, got = 0;
     if (box) box.parentNode.removeChild(box);
-    if (!c) c = { n: (pl && pl.name) || "Keeper", a: [], st: {} };
+    if (!c) c = { n: (pl && pl.name) || "Slime", a: [], st: {} };
     (c.a || []).forEach(function (id) { have[id] = 1; });
     for (i = 0; i < ACH.length; i++) if (have[ACH[i].id]) got++;
     var ghost = (pl && pl.keeperId) || c.g || "byte";
     function stat(label, val) { return "<div class='profile-stat'><b>" + esc(val) + "</b><span>" + esc(label) + "</span></div>"; }
     html = "<div class='profile-box is-wide'><button type='button' class='profile-x' id='profile-x' aria-label='Close'>&times;</button>" +
-      "<div class='profile-head'><canvas width='84' height='84' id='profile-ghost-cv'></canvas><div><h2>" + esc(c.n || (pl && pl.name) || "Keeper") + (opt.me ? " <small>(you)</small>" : "") + "</h2>" +
-      "<p class='profile-lead'>Favourite: " + esc(picName(picOf(c))) + "  \u00b7  " + esc(ghostName(ghost)) + " projection" + (c.c ? "  ·  playing since " + esc(since(+c.c)) : "") + "</p>" +
+      "<div class='profile-head'><canvas width='84' height='84' id='profile-ghost-cv'></canvas><div><h2>" + esc(c.n || (pl && pl.name) || "Slime") + (opt.me ? " <small>(you)</small>" : "") + "</h2>" +
+      "<p class='profile-lead'>Favourite: " + esc(picName(picOf(c))) + (c.c ? "  ·  playing since " + esc(since(+c.c)) : "") + "</p>" +
       (pl ? "<p class='profile-pick'>" + (pl.line ? "<canvas width='40' height='44' id='profile-egg-cv'></canvas>Egg picked: <b>" + esc(eggName(pl.line) || "an egg") + "</b>" : "Still choosing an egg…") + "</p>" : "") +
       "</div></div>" +
       rankRow(c, opt.me) +
       "<div class='profile-stats'>" +
       stat("eggs unlocked", (+st.eggs || 0) + (st.eggsOf ? " / " + (+st.eggsOf) : "")) +
       stat("Slimes raised", (+st.forms || 0) + (st.formsOf ? " / " + (+st.formsOf) : "")) +
-      stat("longest run", clock(+st.best || 0)) + stat("runs", +st.runs || 0) + stat("KOs", +st.kos || 0) + stat("shinies", +st.shiny || 0) + stat("bosses beaten", +st.bosses || 0) + stat("rival trophies", +st.tr || 0) + "</div>" +
+      stat("longest run", clock(+st.best || 0)) + stat("runs", +st.runs || 0) + stat("KOs", +st.kos || 0) + stat("shinies", +st.shiny || 0) + stat("bosses beaten", +st.bosses || 0) + "</div>" +
       (opt.me && D.boards ? "<h3>League <small id='profile-league-place'></small></h3><div class='profile-stats' id='profile-league'><div class='profile-stat'><b>…</b><span>loading</span></div></div>" : "") +
       "<h3>Badges <small>" + got + " / " + ACH.length + "</small></h3><div class='badge-bar'><i style='width:" + Math.round(100 * got / Math.max(1, ACH.length)) + "%'></i></div><div class='badge-chips'>";
     var mine = ACH.filter(function (b) { return have[b.id]; }).sort(function (x, y) { return (y.tier - x.tier); });
@@ -427,6 +425,10 @@
     if (st === "title") {
       if (!load() && !$("profile-edit") && !$("acct-screen") && !(D.account && D.account.pending)) openEdit(true);   /* signing in comes first (js/account.js) */
       if (lastState !== "title") renderChip();
+    } else if (st && st !== "title") {
+      /* Dec 4: a run started under it (a join link, a quick start): it waits for the next time you're on the title screen */
+      var fb = $("profile-edit");
+      if (fb && fb.getAttribute("data-first") && !load()) fb.parentNode.removeChild(fb);
     }
     lastState = st;
   }

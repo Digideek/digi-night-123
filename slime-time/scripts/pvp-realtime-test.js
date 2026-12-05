@@ -5,7 +5,7 @@ const path = require("path"), root = path.join(__dirname, "..");
 global.window = global;
 require(path.join(root, "js/data.js"));
 const D = global.DBH;
-D.DIRECT.on = false;   /* Dec 1: these are the old "slime follows its keeper" rules, still in the code behind data.js DIRECT; the game now runs with it on (scripts/direct-test.js) */
+D.DIRECT.on = false; D.ELEMENT_STATS = {};   /* Dec 2: these old-rules fights are tuned to even stats; element leanings are tested in branch-test.js */   /* Dec 1: these are the old "slime follows its keeper" rules, still in the code behind data.js DIRECT; the game now runs with it on (scripts/direct-test.js) */
 global.EVO_TREE = require(path.join(root, "js/evolution-tree.js")).EVO_TREE;
 ["ro-stats", "species-catalog", "moves", "elements", "dna", "skill-tree", "egg-lines", "stage-waves", "weather", "seasons", "biomes"].forEach(f => { try { require(path.join(root, "js/" + f + ".js")); } catch (e) {} });
 const mission = require(path.join(root, "js/net/mission-sim.js"));
@@ -15,7 +15,7 @@ function ok(c, m) { if (!c) { failed++; console.log("  FAIL " + m); } else conso
 function pair(flags) {
   const sim = new mission.MissionSim({ seed: 5, hz: 30, data: D });
   sim.phase = "playing"; sim.time = 200; sim.coop = true; sim.enemies.length = 0;
-  sim._updateSpawns = () => {}; if (sim._updateNests) sim._updateNests = () => {}; if (sim._updateRival) sim._updateRival = () => {};
+  sim._updateSpawns = () => {}; if (sim._updateNests) sim._updateNests = () => {};
   const base = { form: "plub", level: 8, hp: 300, maxHp: 300, faint: 0, downed: false, hasKeeper: true, kind: "human", keeperHp: 100, keeperMaxHp: 100, bits: 50, budInvuln: 0, keeperInvuln: 0, weapons: [{ id: "emberLob", level: 3, cd: 0 }] };
   sim.players.length = 0;
   const a = Object.assign({ id: "a", x: 0, y: 0, mx: 20, my: 0 }, base), b = Object.assign({ id: "b", x: 300, y: 0, mx: 280, my: 0 }, base, { form: "nimb", weapons: [{ id: "emberLob", level: 3, cd: 0 }] });

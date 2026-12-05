@@ -1,5 +1,5 @@
-/* node scripts/shop-test.js : the hat shop's server (shop-server.js). Real money, so: the price is ours and never
- * the browser's, a hat is granted only by a message Stripe signed, once, for a payment in full; and nothing is
+/* node scripts/shop-test.js : the Shop's server (shop-server.js). Real money, so: the price is ours and never
+ * the browser's, an item is granted only by a message Stripe signed, once, for a payment in full; and nothing is
  * sold until the keys are set. Stripe itself is stood in for here: no network. */
 const path = require("path"), fs = require("fs"), os = require("os"), crypto = require("crypto");
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "shop-")); process.env.DATA_DIR = dir;
@@ -13,12 +13,20 @@ fs.mkdirSync(accounts.dir, { recursive: true });
 const su = accounts._handlers.signup({ name: "Isaac", pass: "secret12" }, "1.1.1.1"), token = su[1].token;
 const su2 = accounts._handlers.signup({ name: "Other", pass: "secret12" }, "1.1.1.2");
 const req = { headers: { host: "play.example.com", "x-forwarded-proto": "https" } };
-const C = shop.catalog, item = C.items[0];
+const C = shop.catalog;
+const shipped = C.items.length;
+/* the shop ships EMPTY (Isaac decides what goes on sale): these three are the test's own */
+C.add({ id: "acc_test_hat", kind: "accessory", slot: "head", art: "tophat", name: "Test Hat", cents: 199 });
+C.add({ id: "acc_test_specs", kind: "accessory", slot: "face", art: "specs", name: "Test Specs", cents: 149 });
+C.add({ id: "skin_test_metal", kind: "skin", art: "metal", name: "Test Metal", cents: 499 });
+const item = C.items[0];
 const acc = () => JSON.parse(fs.readFileSync(path.join(accounts.dir, "isaac.json"), "utf8"));
 function sign(body, secret, t) { t = t || Math.floor(Date.now() / 1000); return "t=" + t + ",v1=" + crypto.createHmac("sha256", secret).update(t + "." + body).digest("hex"); }
 function paid(over) { return JSON.stringify({ type: "checkout.session.completed", data: { object: Object.assign({ id: "cs_1", payment_intent: "pi_1", payment_status: "paid", amount_total: item.cents, currency: "usd", metadata: { account: "isaac", item: item.id } }, over || {}) } }); }
 (async function () {
-  ok(C.items.length >= 3 && C.items.every(i => i.cents >= 50 && /^hat_/.test(i.id) && i.hat), "the list: " + C.items.map(i => i.name + " $" + (i.cents / 100).toFixed(2)).join(", "));
+  ok(shipped === 12, "Dec 3: the twelve accessories Isaac picked are on sale (the shipped list has " + shipped + " items)");
+  ok(C.kinds.map(k => k.id).join() === "accessory,skin" && C.slots.head && C.slots.face, "two kinds: accessories (worn in a slot: head, face) and skins");
+  ok(C.items.every(i => i.cents >= 50 && i.art && (i.kind === "skin" || C.slots[i.slot])), "the test's own list: " + C.items.map(i => i.name + " $" + (i.cents / 100).toFixed(2)).join(", "));
   /* closed: shows the hats, sells nothing */
   let r = await shop._ops.catalog({ token });
   ok(r[0] === 200 && r[1].live === false && r[1].signedIn && r[1].owned.length === 0 && r[1].items.length === C.items.length, "no keys: the shop lists the hats but is not open");
@@ -31,7 +39,7 @@ function paid(over) { return JSON.stringify({ type: "checkout.session.completed"
   shop._cfg.request = (p, form, secret) => { asked = { p, form, secret }; return Promise.resolve({ id: "cs_1", url: "https://checkout.stripe.com/c/pay/cs_1" }); };
   r = await shop._ops.checkout({ item: item.id }, req);
   ok(r[0] === 401, "not signed in: no checkout");
-  r = await shop._ops.checkout({ token, item: "hat_nope" }, req);
+  r = await shop._ops.checkout({ token, item: "acc_nope" }, req);
   ok(r[0] === 400, "an item that isn't on the list: no checkout");
   r = await shop._ops.checkout({ token, item: item.id, cents: 1, price: 1 }, req);
   ok(r[0] === 200 && /^https:\/\/checkout\.stripe\.com\//.test(r[1].url), "signed in, a real item: sent to Stripe's page");

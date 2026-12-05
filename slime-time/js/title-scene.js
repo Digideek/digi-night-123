@@ -508,6 +508,152 @@
     }
   }
 
+
+  /* ------------------------------------------------------------------ */
+  /* Dec 3 (Isaac: "make something go on in the background... slimes running around chasing each other in the
+   * background, or castles growing up and going back down or switching"): life on the far hills. A pack of
+   * little slimes chases along the near hills (now and then the one being chased turns on the rest), and on the far
+   * ridge a home rises out of the ground as a goo hut, grows to a house, a fortress and a castle, then sinks and
+   * comes back up built of the next element. Both are drawn behind the ground, a little hazy with distance. */
+  var bgl = null, bgx = null;
+  function bgLayer() {
+    if (!bgl) { bgl = document.createElement("canvas"); bgx = bgl.getContext("2d"); }
+    if (bgl.width !== W || bgl.height !== H) { bgl.width = W; bgl.height = H; bgx.imageSmoothingEnabled = false; }
+    bgx.clearRect(0, 0, W, H);
+    return bgx;
+  }
+  function hazeOnto(a) {
+    /* the far air: the layer takes on a little of the far hills' colour, then goes onto the scene */
+    bgx.globalCompositeOperation = "source-atop";
+    bgx.fillStyle = rgb(mix.far, a.toFixed(2)); bgx.fillRect(0, 0, W, H);
+    var ta = clamp(mix.tintA, 0, 0.8);
+    if (ta > 0.01) { bgx.fillStyle = rgb(mix.tint, ta.toFixed(2)); bgx.fillRect(0, 0, W, H); }
+    bgx.globalCompositeOperation = "source-over";
+    cx.drawImage(bgl, 0, 0);
+  }
+
+  /* --- the chase --- */
+  var CHASERS = ["plub", "nimb", "mell", "bolb", "morb", "emb", "marb", "zima", "pum", "gela", "lumi", "zim", "blim", "porb", "bel", "muba"];
+  var pack = null, packWait = 1.5, chaseLoaded = false;
+  function newPack() {
+    var dir = Math.random() < 0.5 ? 1 : -1, n = 3 + Math.floor(Math.random() * 3), i, list = [], f;
+    for (i = 0; i < n; i++) {
+      f = CHASERS[Math.floor(Math.random() * CHASERS.length)];
+      list.push({ form: f, gap: i === 0 ? 0 : 14 + i * 13 + Math.random() * 8, hop: Math.random() * 6, spd: 1 + (Math.random() - 0.5) * 0.12, bob: 0 });
+    }
+    if (D.sprites && D.sprites.preloadSpecies) { try { D.sprites.preloadSpecies(list.map(function (s) { return s.form; }), true); } catch (e) {} }
+    return { dir: dir, x: dir > 0 ? -20 : W + 20, list: list, speed: 26 + Math.random() * 10, turn: Math.random() < 0.45 ? 0.35 + Math.random() * 0.3 : -1, turned: false };
+  }
+  function drawChase(dt) {
+    var c, i, s, x, y, moving, k = 0.34, done = true, lead;
+    if (!chaseLoaded && D.sprites && D.sprites.preloadSpecies) { chaseLoaded = true; try { D.sprites.preloadSpecies(CHASERS.slice(0, 8), true); } catch (e0) {} }
+    if (!pack) { packWait -= dt; if (packWait <= 0) pack = newPack(); return; }
+    c = bgLayer();
+    pack.x += pack.dir * pack.speed * dt;
+    /* now and then the one in front turns round and chases the rest back the way they came */
+    if (!pack.turned && pack.turn > 0 && (pack.dir > 0 ? pack.x > W * pack.turn : pack.x < W * (1 - pack.turn))) {
+      pack.turned = true; pack.dir = -pack.dir;
+      lead = pack.list.shift(); pack.list.push(lead);           /* the old leader is the chaser now, at the back */
+      var g = 0; pack.list.forEach(function (q, j) { q.gap = j === 0 ? 0 : (g += 12 + Math.random() * 10); });
+      pack.x -= pack.dir * 4;
+      pack.speed *= 1.25;
+    }
+    for (i = 0; i < pack.list.length; i++) {
+      s = pack.list[i];
+      x = Math.round(pack.x - pack.dir * s.gap);
+      if (x > -30 && x < W + 30) done = false;
+      s.hop += dt * (9 + i) * s.spd;
+      y = midY(Math.max(0, Math.min(W - 1, x))) - Math.round(Math.abs(Math.sin(s.hop)) * 3);
+      /* small and far off: drawn at full size, then shrunk about its feet (the sprite code keeps a slime from
+       * drawing smaller than its own size) */
+      if (D.sprites && D.sprites.drawPartner) { try { c.save(); c.translate(x, y); c.scale(k, k); D.sprites.drawPartner(c, s.form, 0, 0, pack.dir, 1, t + i, false, false, true); c.restore(); } catch (e1) { c.restore(); } }
+    }
+    if (done && (pack.dir > 0 ? pack.x > W + 40 : pack.x < -40)) { pack = null; packWait = 2 + Math.random() * 5; }
+    hazeOnto(0.1);
+  }
+
+  /* --- the home on the far ridge --- */
+  var HOME_THEMES = [
+    { name: "water",  wall: "#5ab8f0", hi: "#a8e4ff", dk: "#2a6aa8", roof: "#2f7fd0", flag: "#7cf0ff" },
+    { name: "fire",   wall: "#e0603a", hi: "#ffb070", dk: "#8a2a1a", roof: "#a83020", flag: "#ffd23a" },
+    { name: "earth",  wall: "#8ab050", hi: "#cfe890", dk: "#4a6a28", roof: "#6a4a2a", flag: "#7cf04a" },
+    { name: "ice",    wall: "#cfefff", hi: "#ffffff", dk: "#7ab0d8", roof: "#8ad0ff", flag: "#e0f8ff" },
+    { name: "dark",   wall: "#5a4a8a", hi: "#9a88d0", dk: "#2a2048", roof: "#3a2a68", flag: "#c070ff" },
+    { name: "gold",   wall: "#ffcc40", hi: "#fff0a0", dk: "#a87818", roof: "#e09a20", flag: "#ff5470" },
+    { name: "gummy",  wall: "#ff7ac8", hi: "#ffc0e8", dk: "#b83a88", roof: "#7ae0a0", flag: "#ffffff" },
+    { name: "lightning", wall: "#f0e060", hi: "#fffbc0", dk: "#9a8a20", roof: "#4a60d0", flag: "#ffffff" }
+  ];
+  var home = { th: Math.floor(Math.random() * 8), st: 0, phase: "rise", pt: 0, boing: 0 };
+  function hr(c, x, y, w, h, col) { c.fillStyle = col; c.fillRect(x, y, w, h); }
+  /* a block with an outline, a light left edge and a dark right edge */
+  function block(c, x, y, w, h, T) {
+    hr(c, x - 1, y - 1, w + 2, h + 1, T.dk);
+    hr(c, x, y, w, h, T.wall);
+    hr(c, x, y, 1, h, T.hi); hr(c, x, y, w, 1, T.hi);
+    hr(c, x + w - 1, y + 1, 1, h - 1, T.dk);
+  }
+  function crenel(c, x, y, w, T) { for (var i = 0; i < w; i += 2) { hr(c, x + i - (i ? 0 : 1), y - 2, 1 + (i ? 0 : 1), 2, T.dk); hr(c, x + i, y - 2, 1, 1, T.wall); } }
+  function flag(c, x, y, T) {
+    hr(c, x, y - 7, 1, 7, T.dk);
+    var w = Math.sin(t * 6 + x) > 0 ? 1 : 0;
+    hr(c, x + 1, y - 7 + w, 3, 2, T.flag); hr(c, x + 4, y - 6 + w, 1, 1, T.flag);
+  }
+  function drawHomeShape(c, cxp, by, st, T) {
+    var w, h;
+    if (st === 0) {                                     /* a goo hut: a dome with a door */
+      for (var r = 0; r < 7; r++) { w = Math.round(Math.sqrt(1 - Math.pow((6 - r) / 7, 2)) * 6); hr(c, cxp - w - 1, by - 7 + r, w * 2 + 3, 1, T.dk); hr(c, cxp - w, by - 7 + r, w * 2 + 1, 1, r < 2 ? T.hi : T.wall); }
+      hr(c, cxp - 1, by - 3, 2, 3, T.dk); hr(c, cxp - 4, by - 6, 1, 1, "#ffffff");
+      /* a drip off its side */
+      hr(c, cxp + 5, by - 4, 1, 2 + (Math.floor(t * 2) % 2), T.wall);
+    } else if (st === 1) {                              /* a house: walls, a pointed roof, a window, a chimney */
+      block(c, cxp - 7, by - 8, 14, 8, T);
+      for (var q = 0; q < 6; q++) { hr(c, cxp - 8 + q, by - 9 - q, 16 - q * 2, 1, q === 5 ? T.dk : T.roof); hr(c, cxp - 9 + q, by - 9 - q, 1, 1, T.dk); hr(c, cxp + 8 - q, by - 9 - q, 1, 1, T.dk); }
+      hr(c, cxp + 3, by - 15, 2, 4, T.dk);
+      hr(c, cxp - 4, by - 6, 3, 3, "#ffe890"); hr(c, cxp + 1, by - 5, 3, 5, T.dk);
+      if (Math.floor(t * 3) % 3) hr(c, cxp + 4, by - 17 - (Math.floor(t * 3) % 3), 1, 1, "rgba(255,255,255,0.7)");
+    } else if (st === 2) {                              /* a fortress: a wall with two towers */
+      block(c, cxp - 11, by - 10, 22, 10, T); crenel(c, cxp - 11, by - 10, 22, T);
+      block(c, cxp - 14, by - 15, 5, 15, T); crenel(c, cxp - 14, by - 15, 5, T);
+      block(c, cxp + 9, by - 15, 5, 15, T); crenel(c, cxp + 9, by - 15, 5, T);
+      hr(c, cxp - 2, by - 6, 4, 6, T.dk); hr(c, cxp - 12, by - 11, 1, 2, "#ffe890"); hr(c, cxp + 11, by - 11, 1, 2, "#ffe890");
+      flag(c, cxp + 11, by - 17, T);
+    } else {                                            /* a castle: wall, outer towers, a tall keep with a pointed roof, flags */
+      block(c, cxp - 15, by - 12, 30, 12, T); crenel(c, cxp - 15, by - 12, 30, T);
+      block(c, cxp - 19, by - 20, 6, 20, T); crenel(c, cxp - 19, by - 20, 6, T);
+      block(c, cxp + 13, by - 20, 6, 20, T); crenel(c, cxp + 13, by - 20, 6, T);
+      block(c, cxp - 5, by - 26, 10, 26, T);
+      for (var k2 = 0; k2 < 7; k2++) { hr(c, cxp - 6 + k2, by - 27 - k2 * 1, 12 - k2 * 2, 1, T.roof); hr(c, cxp - 7 + k2, by - 27 - k2, 1, 1, T.dk); hr(c, cxp + 6 - k2, by - 27 - k2, 1, 1, T.dk); }
+      hr(c, cxp - 2, by - 7, 4, 7, T.dk); hr(c, cxp - 2, by - 20, 2, 3, "#ffe890"); hr(c, cxp + 1, by - 15, 2, 3, "#ffe890");
+      hr(c, cxp - 17, by - 16, 2, 2, "#ffe890"); hr(c, cxp + 15, by - 16, 2, 2, "#ffe890");
+      flag(c, cxp, by - 34, T); flag(c, cxp - 17, by - 22, T); flag(c, cxp + 15, by - 22, T);
+    }
+  }
+  function drawHome(dt) {
+    var T = HOME_THEMES[home.th], c, hx, by, x, off = 0, sy = 1, HOLD_ST = 3.2;
+    hx = Math.round(W * (W > 260 ? 0.79 : 0.7));
+    if (Math.abs(hx - W * cam.eggX) < moundR() * 0.6) hx = Math.round(W * 0.88);
+    by = H; for (x = hx - 20; x <= hx + 20; x++) by = Math.min(by, farY(x));
+    by += 2;
+    home.pt += dt;
+    if (home.phase === "rise") { off = Math.round((1 - Math.min(1, home.pt / 1.4)) * 14); if (home.pt >= 1.4) { home.phase = "hold"; home.pt = 0; } }
+    else if (home.phase === "hold") {
+      if (home.pt >= (home.st === 3 ? 6 : HOLD_ST)) { home.pt = 0; if (home.st < 3) { home.st++; home.boing = 1; } else home.phase = "sink"; }
+    } else if (home.phase === "sink") { off = Math.round(Math.min(1, home.pt / 1.6) * 40); if (home.pt >= 1.8) { home.phase = "wait"; home.pt = 0; } }
+    else if (home.phase === "wait") { off = 99; if (home.pt >= 1.2) { home.phase = "rise"; home.pt = 0; home.st = 0; home.th = (home.th + 1 + Math.floor(Math.random() * 3)) % HOME_THEMES.length; } }
+    if (off >= 99) return;
+    /* a new stage pops up with a jelly boing */
+    if (home.boing > 0) { home.boing = Math.max(0, home.boing - dt * 2.6); sy = 1 + Math.sin(home.boing * Math.PI * 2) * 0.18 * home.boing; }
+    c = bgLayer();
+    c.save();
+    c.beginPath(); c.rect(0, 0, W, by + 1); c.clip();         /* below the ridge it's underground */
+    c.translate(hx, by + off); c.scale(1, sy); c.translate(-hx, -by);
+    drawHomeShape(c, hx, by, home.st, T);
+    c.restore();
+    /* dust where it pushes out of (or sinks into) the ground */
+    if (home.phase === "rise" || home.phase === "sink") { c.fillStyle = rgb(mix.farHi, 0.8); for (x = -14; x <= 14; x += 3) if (Math.random() < 0.5) c.fillRect(hx + x, by - 1 - Math.floor(Math.random() * 3), 1, 1); }
+    hazeOnto(0.12);
+  }
+
   function drawGround() {
     var x, y, h, sway;
     for (x = 0; x < W; x++) {
@@ -624,7 +770,7 @@
   }
 
   function eggDefs() {
-    var list = (D.EGGS || []).slice(), out = [], i;
+    var list = ((D.pickerEggs && D.pickerEggs()) || D.EGGS || []).slice(), out = [], i;
     for (i = 0; i < list.length; i++) out.push({ id: list[i].id, def: list[i] });
     out.push({ id: "random", def: null });
     return out;
@@ -634,7 +780,7 @@
     return D.eggState ? !D.eggState(def).open : false;
   }
   function eggFrameFor(id) {
-    var list = D.EGGS || [], i, open = [];
+    var list = (D.pickerEggs && D.pickerEggs()) || D.EGGS || [], i, open = [];
     for (i = 0; i < list.length; i++) {
       if (list[i].id === id) return { frame: list[i].frame, locked: eggLocked(list[i]), def: list[i] };
       if (!eggLocked(list[i])) open.push(list[i]);
@@ -722,11 +868,6 @@
       }
     }
 
-    /* keeper keeping watch */
-    if (cam.keeper > 0.5 && mode !== "egg" && D.sprites && D.sprites.drawKeeper && W >= 170) {
-      gx = Math.round(ex - 15 * k - (snug ? 20 : 30));
-      try { D.sprites.drawKeeper(lx, gx, groundY(gx) - 3, 1, t, false, false, false, "side", (D.getSelectedKeeper && D.getSelectedKeeper()) || "junior"); } catch (err2) {}
-    }
 
     /* the egg itself, via a scratch canvas so it can be scaled and tinted */
     if (D.sprites && D.sprites.drawEgg) {
@@ -818,6 +959,8 @@
     drawMeteors(dt);
     drawClouds(dt);
     drawLand();
+    drawHome(dt);
+    drawChase(dt);
     drawGround();
     drawEggAndFriends(dt);
     drawAmbient(dt);
@@ -915,9 +1058,9 @@
     if (blurb) {
       if (info.locked) {
         var es = D.eggState ? D.eggState(def) : null;
-        blurb.textContent = "Locked. Raise one to Knight in the Hatchery to open this line." + (DBH.hatchery && def ? " It comes from " + (/^[aeiou]/i.test(DBH.hatchery.rules.tierDef(DBH.hatchery.rules.tierOf(def.id)).name) ? "an " : "a ") + DBH.hatchery.rules.tierDef(DBH.hatchery.rules.tierOf(def.id)).name.toLowerCase() + " egg." : "");
+        blurb.textContent = "Locked. Open it in a run: when your slime takes " + (def && def.element ? "the " + def.element + " element" : "this egg's element") + ", this egg is yours for good.";
       }
-      else if (viewEgg === "random") blurb.textContent = "A surprise: any egg in the game, even ones you haven't opened.";
+      else if (viewEgg === "random") blurb.textContent = "A surprise: any egg you have opened.";
       else blurb.textContent = (def && def.blurb) || "";
     }
     if (dots) {

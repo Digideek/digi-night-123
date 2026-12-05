@@ -2,8 +2,7 @@
  *
  *   the hub       your profile, the four modes as big tiles (Story,
  *                 Survival, Night Siege, Versus; 17z33), a smaller row
- *                 under them (Hatchery, Eggs, Discoveries, Online), the
- *                 last word on your rival, and the smallest doors
+ *                 under them (Eggs, Discoveries, Online), and the smallest doors
  *                 (Cabinet, How to Play...). It sits on the
  *                 title screen, over the same living sky.
  *   run setup     one screen where there used to be two: your projection,
@@ -60,10 +59,8 @@
       /* 17z33: the four modes up top (data.js MODES.main); everything else in a smaller row under them */
       '<div class="hub-modes" id="hub-modes">' + modeTiles() + '</div>' +
       '<div class="hub-tiles is-small">' +
-        '<button type="button" class="btn hub-tile is-hatch" id="hub-hatch"><span class="hub-badge" id="hub-hatch-new" hidden>FEED</span><canvas class="hub-art" id="hub-art-hatch" width="220" height="205"></canvas><span class="hub-txt"><span class="hub-ttl" data-px="HATCHERY"></span><span class="hub-cap" id="hub-hatch-cap"></span></span></button>' +
         '<button type="button" class="btn hub-tile is-eggs" id="hub-eggs"><span class="hub-badge" id="hub-eggs-new" hidden>NEW</span><canvas class="hub-art" id="hub-art-eggs" width="220" height="205"></canvas><span class="hub-txt"><span class="hub-ttl" data-px="EGGS"></span><span class="hub-cap" id="hub-eggs-cap"></span></span></button>' +
-      '</div>' +
-      '<button type="button" class="hub-rival" id="hub-rival" hidden></button>';
+      '</div>';
     panel.insertBefore(hub, panel.querySelector(".title-menu"));
     foot = document.createElement("div");
     foot.className = "hub-foot"; foot.id = "hub-foot";
@@ -73,7 +70,7 @@
         '<button type="button" class="btn hub-mini is-dv" id="hub-dv" data-px="SLIMEPOD"></button>' +
         '<button type="button" class="btn hub-mini is-badges" id="hub-badges" data-px="BADGES"></button>' +
         '<button type="button" class="btn hub-mini is-league" id="hub-league" data-px="LEAGUE"></button>' +
-        '<button type="button" class="btn hub-mini is-shop" id="hub-shop" data-px="HAT SHOP"></button>' +
+        '<button type="button" class="btn hub-mini is-shop" id="hub-shop" data-px="SHOP"></button>' +
         '<button type="button" class="btn hub-mini" id="hub-help" data-px="HOW TO PLAY"></button>';
     panel.appendChild(foot);
     /* top right: Goo Coins and the music switch */
@@ -92,7 +89,6 @@
     Array.prototype.forEach.call(hub.querySelectorAll("[data-main]"), function (b) { b.addEventListener("click", function () { pickMain(b.getAttribute("data-main")); }); });
     /* 17z33 (Isaac): every egg at once, in its numbered spot (egg-grid.js), not the one-at-a-time picker */
     $("hub-eggs").addEventListener("click", function () { var m = M(); if (!m) return; m.eggsSeen(); if (D.eggGrid) D.eggGrid.open({ onPick: function () { refreshHub(); } }); else m.go("egg"); });
-    $("hub-hatch").addEventListener("click", function () { var m = M(); if (m) m.go("hatchery"); });
     $("hub-news").addEventListener("click", function () { if (D.uiSfx) D.uiSfx("ui"); if (D.news) D.news.open(); });
     if (D.news) D.news.paint();
     $("hub-dv").addEventListener("click", function () { if (D.uiSfx) D.uiSfx("ui"); if (D.slimepod) D.slimepod.open(); });
@@ -106,10 +102,9 @@
     $("hub-cabinet").addEventListener("click", function () { press("btn-cabinet"); });
     $("hub-items").addEventListener("click", function () { if (D.uiSfx) D.uiSfx("ui"); if (D.items) D.items.open(); });
     $("hub-badges").addEventListener("click", function () { if (D.uiSfx) D.uiSfx("ui"); if (D.profile && D.profile.openBadges) D.profile.openBadges(); });
-    $("hub-rival").addEventListener("click", function () { if (D.uiSfx) D.uiSfx("ui"); openTrophies(); });
     $("hub-lab").addEventListener("click", function () { if (D.uiSfx) D.uiSfx("ui"); if (D.menu) D.menu.go("lab"); });
     $("hub-help").addEventListener("click", function () { press("btn-help"); });
-    $("hub-shop").addEventListener("click", function () { if (D.uiSfx) D.uiSfx("ui"); if (D.hatShop) D.hatShop.open(); });      /* Dec 1: the hat shop (hat-shop.js) */
+    $("hub-shop").addEventListener("click", function () { if (D.uiSfx) D.uiSfx("ui"); if (D.store) D.store.open(); });      /* Dec 1: the Shop: accessories and skins (store.js) */
     $("hub-league").addEventListener("click", function () { if (D.uiSfx) D.uiSfx("ui"); if (D.boards) D.boards.open(); });
     $("hub-music").addEventListener("click", function () { if (D.audio) D.audio.setMusic(!D.audio.musicOn()); paintMusic(); });
     stamp(hub); stamp($("hub-foot"));
@@ -132,42 +127,6 @@
     box.addEventListener("click", function (ev) { if (ev.target === box) close(); });
   }
 
-  /* ---------- the trophy room: every rival you have beaten ---------- */
-  var trophySvg = "<svg viewBox='0 0 9 9' width='16' height='16' shape-rendering='crispEdges' aria-hidden='true'><path fill='#ffd23a' d='M2 0h5v1h2v3H7v1H6v2h1v1H2V7h1V5H2V4H0V1h2zM1 2v1h1V2zm6 0v1h1V2z'/></svg>";
-  function openTrophies() {
-    var m = M(), list = m && m.trophies ? m.trophies() : [], info = m ? m.info() : {}, old = $("trophy-room"), box, h, i, t, cvs, c, rv = info.rival;
-    if (old) old.parentNode.removeChild(old);
-    h = "<div class='profile-box is-wide trophy-box'><button type='button' class='profile-x' id='trophy-x' aria-label='Close'>&times;</button>" +
-      "<h2>Trophy Room</h2><p class='profile-lead'>Every rival keeper you have beaten, strongest first.</p>" +
-      "<div class='trophy-score'><div><b>" + (info.rivalWins || 0) + "</b><span>times you beat a rival</span></div><div><b>" + (info.rivalLosses || 0) + "</b><span>times a rival beat you</span></div><div><b>" + list.length + "</b><span>trophies</span></div></div>";
-    if (rv && rv.beat) h += "<p class='trophy-nemesis'>Last one to beat you: <b>" + esc(rv.name) + "'s " + esc(spName(rv.form)) + "</b> (job level " + (+rv.level || 1) + "), " + fmt(rv.time) + " into the run.</p>";
-    if (!list.length) h += "<p class='trophy-none'>No trophies yet. A rival keeper turns up in every run: beat its partner and it lands here.</p>";
-    else {
-      h += "<div class='trophy-grid'>";
-      for (i = 0; i < list.length; i++) {
-        t = list[i];
-        h += "<div class='trophy-card" + (i === 0 ? " is-top" : "") + "'>" + (i === 0 ? "<i class='trophy-tag'>TOUGHEST</i>" : "") + "<canvas width='96' height='84' data-form='" + esc(t.form) + "'></canvas>" +
-          "<b>" + esc(t.name) + "'s " + esc(spName(t.form)) + "</b><span>Job level " + (+t.level || 1) + (t.times > 1 ? "  \u00b7  beaten \u00d7" + (+t.times) : "") + "</span>" +
-          "<small>" + fmt(t.time || 0) + " into the run" + (t.mine ? ", with " + esc(spName(t.mine)) : "") + "</small></div>";
-      }
-      h += "</div>";
-    }
-    h += "</div>";
-    box = document.createElement("div"); box.className = "profile-overlay"; box.id = "trophy-room"; box.innerHTML = h;
-    ($("app") || document.body).appendChild(box);
-    cvs = box.querySelectorAll("canvas");
-    for (i = 0; i < cvs.length; i++) {
-      c = cvs[i].getContext("2d"); c.imageSmoothingEnabled = false;
-      c.fillStyle = "rgba(0,0,0,0.35)"; c.beginPath(); c.ellipse(48, 76, 30, 6, 0, 0, 7); c.fill();
-      var tf = cvs[i].getAttribute("data-form"), tsp = D.SPECIES && D.SPECIES[tf], tst = (tsp && (tsp.stageKey || tsp.stage)) || "";
-      try { D.sprites.drawPartner(c, tf, 48, 76, -1, /Seedling|Squire/.test(tst) ? 2 : tst === "Knight" ? 1.2 : 0.55, 0); } catch (e) {}
-    }
-    function close() { if (box.parentNode) box.parentNode.removeChild(box); document.removeEventListener("keydown", key); }
-    function key(e) { if (e.key === "Escape") { close(); e.preventDefault(); e.stopPropagation(); } }
-    $("trophy-x").addEventListener("click", close);
-    box.addEventListener("click", function (e) { if (e.target === box) close(); });
-    document.addEventListener("keydown", key);
-  }
 
   function paintMusic() { var b = $("hub-music"), on = !D.audio || D.audio.musicOn(); if (b) { b.classList.toggle("is-off", !on); b.title = on ? "Music is on" : "Music is off"; } }
 
@@ -177,12 +136,6 @@
     info = m.info(); card = D.profile && D.profile.card ? D.profile.card() : null; st = (card && card.st) || {};
     $("hub-eggs-cap").textContent = info.eggs + " of " + info.eggsTotal + " lines open";
     $("hub-eggs-new").hidden = !(info.eggs > info.eggsSeen);
-    if (D.hatchery && $("hub-hatch-cap")) {
-      var hs = D.hatchery.state(), he = hs.egg;
-      $("hub-hatch-cap").textContent = !he ? "A new egg is waiting" : (he.stage === 0 ? hs.tier.name + " egg: " + he.prog + " / " + hs.cost + " goo" : spName(he.form) + (hs.cost == null ? ", fully grown" : ": " + he.prog + " / " + hs.cost));
-      $("hub-hatch-new").hidden = !(hs.want || (hs.total > 0 && (!he || hs.cost != null)));
-      $("hub-hatch-new").textContent = hs.want || "FEED";
-    }
     if ($("hub-lab")) $("hub-lab").classList.toggle("has-new", !!(D.lab && D.lab.canBuyAny()));
     if (D.profile && D.profile.syncBadges) D.profile.syncBadges();
     if (D.daily) D.daily.onHub();
@@ -191,17 +144,9 @@
     sub = $("profile-chip-sub");
     if (sub && card) {
       var rk = D.profile.rank.now(), chip = $("profile-chip"), rb = $("hub-rank");
-      sub.textContent = (rk.title || "Keeper") + "  ·  " + (card.a || []).length + "/" + ((D.profile.ACH || []).length || 0) + " badges";
+      sub.textContent = (rk.title || "Slime") + "  ·  " + (card.a || []).length + "/" + ((D.profile.ACH || []).length || 0) + " badges";
       if (chip && !rb) { rb = document.createElement("i"); rb.id = "hub-rank"; rb.className = "hub-rank"; rb.innerHTML = "<b></b><u><s></s></u>"; chip.appendChild(rb); }
       if (rb) { rb.querySelector("b").textContent = "RANK " + rk.rank; rb.querySelector("s").style.width = (rk.max ? 100 : Math.round(100 * rk.into / rk.need)) + "%"; rb.title = rk.max ? "Top rank" : rk.into + " / " + rk.need + " rank XP"; }
-    }
-    /* the last word on your rival */
-    rv = info.rival; box = $("hub-rival");
-    if (box) {
-      box.hidden = !rv;
-      if (rv) box.innerHTML = "<span>Last run: " + (rv.beat ? "<b>" + esc(rv.name) + "'s " + esc(spName(rv.form)) + "</b> beat you at " + fmt(rv.time) + "."
-        : (rv.wins > 0 ? "you beat <b>" + esc(rv.name) + "'s " + esc(spName(rv.form)) + "</b>" + (rv.wins > 1 ? " " + rv.wins + " times" : "") + "." : "<b>" + esc(rv.name) + "'s " + esc(spName(rv.form)) + "</b> reached job level " + rv.level + ".")) +
-        "</span><span class='hub-score'>You " + (info.rivalWins || 0) + " · Rivals " + (info.rivalLosses || 0) + "</span><span class='hub-trophy'>" + trophySvg + " " + (m.trophies ? m.trophies().length : 0) + "</span>";
     }
     paintMusic();
   }
@@ -222,7 +167,6 @@
       c.fillStyle = "rgba(124,240,192,0.12)"; c.beginPath(); c.arc(130, 112, 80 + Math.sin(t * 2) * 4, 0, 7); c.fill();
       grass(c, 168, 260, 0, ["#3f9a44", "#2f7a38", "#6cc35a"]);
       drawAt(c, 86, 170, 1.7, function () { S.drawPartner(c, "oldglop", 0, 0, 1, 1, t, false, false, false); });
-      drawAt(c, 178, 170, 2.1, function () { S.drawKeeper(c, 0, 0, -1, t, false, false, false, "side", tam, null, D.outfits && D.outfits.mine()); });
       drawAt(c, 132, 172, 1.5, function () { S.drawEgg(c, egg, 0, 0, t, false, false); });
       /* a speech bubble with a goal tick */
       k = 100 + Math.round(Math.sin(t * 2.5) * 2);
@@ -237,7 +181,6 @@
       c.fillStyle = "#ffd23a"; c.fillRect(122 + Math.cos(a) * 80, 82 + Math.sin(a) * 34, 16, 16);
       c.fillStyle = "#2a6a3a"; for (i = 0; i < 5; i++) { c.fillRect(14 + i * 56, 120 - (i % 2) * 14, 18, 50); c.fillRect(8 + i * 56, 130 - (i % 2) * 14, 30, 10); }
       grass(c, 168, 260, 22, ["#3f9a44", "#2f7a38", "#6cc35a"]);
-      drawAt(c, 92, 170, 2.2, function () { S.drawKeeper(c, 0, 0, 1, t, false, true, false, "side", tam, null, D.outfits && D.outfits.mine()); });
       drawAt(c, 168, 170, 1.6, function () { S.drawPartner(c, "plub", 0, 0, 1, 1, t, false, false, true); });
     }
     /* Night Siege: under the moon, wild slimes closing in from both sides */
@@ -252,7 +195,6 @@
         drawAt(c, i < 2 ? 6 + k + i * 26 : 254 - k - (i - 2) * 26, 172, 1.0, function () { S.drawEnemy(c, foe[i % foe.length], 0, 0, t + i, false, i < 2 ? 1 : -1, 1); });
       }
       c.fillStyle = "rgba(154,140,255,0.18)"; c.beginPath(); c.arc(130, 140, 54, 0, 7); c.fill();
-      drawAt(c, 112, 170, 2.0, function () { S.drawKeeper(c, 0, 0, 1, t, false, false, false, "side", tam, null, D.outfits && D.outfits.mine()); });
       drawAt(c, 150, 170, 1.4, function () { S.drawPartner(c, "nimb", 0, 0, -1, 1, t, false, false, false); });
     }
     /* Versus: two partners squaring up */
@@ -282,15 +224,6 @@
         try { S.drawEgg(c, x ? x.frame : egg, 0, 0, t + i * 0.8, false, false, i * 3 + 1); } catch (e3) {}
         c.restore();
       }
-    }
-    c = ctxOf("hub-art-hatch");
-    if (c && D.hatchery) {
-      var hst = D.hatchery.state(), heg = hst.egg;
-      c.fillStyle = heg ? hst.tier.col : "#7cf0c0"; c.globalAlpha = 0.13 + 0.04 * Math.sin(t * 2); c.beginPath(); c.arc(110, 118, 70 + Math.sin(t * 2) * 4, 0, 7); c.fill(); c.globalAlpha = 1;
-      c.fillStyle = "#1a2438"; c.fillRect(56, 172, 108, 9); c.fillStyle = "#2c3f5c"; c.fillRect(62, 166, 96, 8);
-      c.save(); c.translate(110, 168);
-      try { if (!heg || heg.stage === 0) { c.scale(2.5, 2.5); S.drawEgg(c, "egg_any", 0, 0, t, false, false, heg ? heg.shell % 97 : 5); } else { bob = [2.4, 2.2, 1.9, 1.35][heg.stage - 1] || 1.6; c.scale(bob, bob); S.drawPartner(c, heg.form, 0, 0, 1, 1, t, false, false, false); } } catch (eh) {}
-      c.restore();
     }
     c = ctxOf("hub-art-disc");
     if (c) {
@@ -508,14 +441,14 @@
     px($("setup-party-name"), on ? "ONLINE" : (n ? "YOU + " + n + " CPU" : "SOLO"));
     opt = $("setup-party-opt"); h = "";
     if (!on && !oneLife) {
-      for (i = 0; i <= max; i++) h += "<button type='button' class='btn setup-pick" + (i === n ? " is-on" : "") + "' data-cpu='" + i + "' aria-label='" + (i ? i + " CPU partners" : "Solo") + "'>" + (i ? "+" + i : "Solo") + "</button>";
+      for (i = 0; i <= max; i++) h += "<button type='button' class='btn setup-pick" + (i === n ? " is-on" : "") + "' data-cpu='" + i + "' aria-label='" + (i ? i + " CPU allies" : "Solo") + "'>" + (i ? "+" + i : "Solo") + "</button>";
     }
     opt.innerHTML = h;
     Array.prototype.forEach.call(opt.querySelectorAll("[data-cpu]"), function (b) { b.addEventListener("click", function () { m.setCpu(+b.getAttribute("data-cpu")); if (D.uiSfx) D.uiSfx("ui"); paintSetup(); }); });
-    $("setup-party-cap").textContent = on ? "Friends pick theirs too. You all meet in the lobby next." : oneLife ? "Ranked and the Weekly Map are you and your partner alone: no CPU partners." : (n ? "CPU partners fight beside you and join the brawls." : "Just you, your partner, and a rival somewhere out there.");
+    $("setup-party-cap").textContent = on ? "Friends pick theirs too. You all meet in the lobby next." : oneLife ? "Ranked and the Weekly Map are you alone: no CPU allies." : (n ? "CPU allies fight beside you and join the brawls." : "Just you and the wilds.");
     /* 17z33: no summary line any more; only a warning when something stops the start */
-    var warn = e && e.locked ? "This egg is still locked. Raise one to Knight in the Hatchery to open its line."
-      : modeBlocks(m, e) ? "A Hatchery partner can't enter a Ranked or Weekly run. Pick another egg, or another mode." : "";
+    var warn = e && e.locked ? "This egg is still locked. Turn a slime to its element during a run to open it for good, or use its Element Seed (from the Lab) to play it once."
+      : modeBlocks(m, e) ? "A Hatchery slime can't enter a Ranked or Weekly run. Pick another egg, or another mode." : "";
     $("setup-sum").textContent = warn; $("setup-sum").hidden = !warn;
     paintGear(m);
     go = $("btn-setup-start");
@@ -615,7 +548,6 @@
     c = ctxOf("setup-art-party");
     if (c) {
       n = m.online() ? 2 : m.cpu();
-      c.save(); c.translate(110 - n * 14, 170); c.scale(2.4, 2.4); try { S.drawKeeper(c, 0, 0, 1, t, false, false, false, "side", m.keeper(), null, D.outfits && D.outfits.mine()); } catch (e3) {} c.restore();
       c.save(); c.translate(176 - n * 14, 172); c.scale(1.6, 1.6); try { S.drawEgg(c, m.eggFrame(), 0, 0, t, false, false); } catch (e4) {} c.restore();
       for (i = 0; i < n && i < 3; i++) {
         c.save(); c.globalAlpha = 0.85; c.translate(214 + i * 34 - n * 8, 170); c.scale(1.5, 1.5);
@@ -632,7 +564,6 @@
       c.fillStyle = "#4f9a6a"; c.beginPath(); c.moveTo(0, 104); for (x = 0; x <= 560; x += 20) c.lineTo(x, 96 + Math.sin((x + t * 18) * 0.02) * 9); c.lineTo(560, 150); c.lineTo(0, 150); c.fill();
       c.fillStyle = "#3f9a44"; c.fillRect(0, 116, 560, 34);
       c.fillStyle = "#6cc35a"; for (i = 0; i < 47; i++) c.fillRect(((i * 12.3 - t * 40) % 572 + 572) % 572 - 6, 113 + (i % 3), 4, 4);
-      c.save(); c.translate(236, 124); c.scale(2, 2); try { S.drawKeeper(c, 0, 0, 1, t, false, true, false, "side", m.keeper(), null, D.outfits && D.outfits.mine()); } catch (e6) {} c.restore();
       e = curEgg();
       if (e && !e.locked) { c.save(); c.translate(318, 126 - Math.abs(Math.sin(t * 6)) * 5); c.scale(1.5, 1.5); try { if (e.hatchery) { c.scale(e.scale || 0.7, e.scale || 0.7); S.drawPartner(c, e.form, 0, 0, 1, 1, t, false, false, false); } else S.drawEgg(c, e.frame, 0, 0, t, false, false, e.random ? Math.floor(t / 0.55) * 3 : undefined); } catch (e7) {} c.restore(); }
     }
@@ -651,11 +582,10 @@
         if (state === "setup") openSetup();
         lastState = state;
       }
-      if (state === "hatchery" && D.hatchery) D.hatchery.paint(dt);
       if (state === "title" && frame % 2 === 0) paintHubArt();
       else if (state === "setup") paintSetupArt(dt);
     },
-    refresh: refreshHub, setupRefresh: function () { if (D.getState && D.getState() === "setup") paintSetup(); }, openTrophies: openTrophies,
+    refresh: refreshHub, setupRefresh: function () { if (D.getState && D.getState() === "setup") paintSetup(); },
     openSetup: openSetup,
     stepKeeper: stepKeeper, stepEgg: stepEgg
   };

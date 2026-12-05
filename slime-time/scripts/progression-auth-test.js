@@ -28,10 +28,9 @@ function dataFixture() {
     },
     tierOf: function (form) { return form === "plubomar" ? 5 : 1; },
     SHOP: {
-      catalog: [{ id: "meatPack", kind: "food", food: "meat", count: 3, price: 10 }],
+      catalog: [{ id: "lure", kind: "consumable", price: 10 }],
       firstAt: 90, every: 90, linger: 20
     },
-    FOOD: { meat: { fullness: 20, happiness: 4 } },
     CARE: { fullnessDecayPerSec: 1.05, fullnessMax: 100, happinessMax: 100 },
     FARM_CFG: {
       stayCapSeconds: 2,
@@ -105,8 +104,6 @@ function main() {
   const capForce = auth.act({ type: "capture", id: "p0", enemyId: foe._id, force: true, roll: 0, chance: 1, free: true });
   assert(!capForce.ok, "forced capture must reject");
   assert(p.bag.dataChip === 1, "forced capture must not consume chip");
-  const trainForge = auth.act({ type: "farm.trainStart", id: "p0", station: "track", gain: 99, trainStats: { agility: 50 }, score: 1 });
-  assert(!trainForge.ok, "forged training payload must reject");
   const hatchForge = auth.act({ type: "hatch", id: "p0", to: "plubomar" });
   assert(!hatchForge.ok, "hatch while not egg must fail");
   p.form = "eggform";
@@ -137,47 +134,16 @@ function main() {
   const reuse = auth.act({ type: "levelup", id: "p0", token: tok });
   assert(!reuse.ok, "spent token cannot be reused");
   p.bits = 100;
-  const shopClosed = auth.act({ type: "shop.buy", id: "p0", item: "meatPack" });
-  assert(!shopClosed.ok, "shop buy outside farm/merchant rejected");
-  auth.act({ type: "farm.enter", id: "p0" });
-  const shopOk = auth.act({ type: "shop.buy", id: "p0", item: "meatPack" });
-  assert(shopOk.ok && p.bits === 90 && p.bag.meat >= 3, "validated shop spend");
+  const shopClosed = auth.act({ type: "shop.buy", id: "p0", item: "lure" });
+  assert(!shopClosed.ok, "shop buy with Old Glop away rejected");
+  A.sim.merchant = { open: true };                               /* Dec 3: no ranch cottage; Old Glop has come by */
+  const shopOk = auth.act({ type: "shop.buy", id: "p0", item: "lure" });
+  assert(shopOk.ok && p.bits === 90 && p.bag.lure === 1, "validated shop spend");
   const shopUnknown = auth.act({ type: "shop.buy", id: "p0", item: "legendary-omen" });
   assert(!shopUnknown.ok, "unknown/legendary shop item rejected");
   console.log("ok forged-intent rejection (" + rejects.length + " onMessage types) and valid hatch/evo/level/shop");
 
-  /* ---- Ranch auto-return + care mistake + training ---- */
-  const F = makeAuth();
-  const fp = F.p;
-  fp.fullness = 34;                       /* 17z33: it won't train under a third full; 34 - 8 for the track leaves it hungry */
-  fp.happiness = 50;
-  fp.careMistakes = 0;
-  const ent = F.authority.act({ type: "farm.enter", id: "p0", scheduled: true });
-  assert(ent.ok && F.sim.farm.active, "farm.enter");
-  const forgedTrain = F.authority.act({ type: "farm.trainStart", id: "p0", station: "track", gain: 40 });
-  assert(!forgedTrain.ok, "trainStart with gain rejected");
-  const start = F.authority.act({ type: "farm.trainStart", id: "p0", station: "track" });
-  assert(start.ok, "valid trainStart");
-  const agi0 = (fp.trainStats && fp.trainStats.agility) || 0;
-  F.authority.act({ type: "farm.tick", id: "p0", dt: 8, inp: { x: 1, y: 0 } });
-  /* stayCap is 2s so tick(8) auto-returns (and finishes the lap). */
-  assert(!F.sim.farm.active, "auto-return after stay elapsed");
-  assert(F.sim.phase === "playing", "phase returns to playing");
-  assert(fp.careMistakes === 1, "hungry unfed auto-return is a care mistake");
-  assert(fp.trainStats.agility > agi0, "authority granted track agility (not client payload)");
-  const laps = start.activity ? null : null;
-  /* Second return is idempotent — no double mistake. */
-  const ret2 = F.authority.act({ type: "farm.return", id: "p0" });
-  assert(ret2.ok && ret2.already, "farm.return idempotent after auto-return");
-  assert(fp.careMistakes === 1, "no duplicate care mistake");
-  /* 17z33: the track is the Rockfall Run mini game (12 s), resolved on the authority */
-  const G = makeAuth();
-  G.data.FARM_CFG.stayCapSeconds = 20;
-  G.authority.act({ type: "farm.enter", id: "p0" });
-  G.authority.act({ type: "farm.trainStart", id: "p0", station: "track" });
-  G.authority.act({ type: "farm.tick", id: "p0", dt: 15, inp: { x: 0, y: 0 } });
-  assert((G.p.trainStats.agility || 0) > 0, "track training resolved on authority");
-  console.log("ok ranch auto-return, care mistake, idempotent return, track training");
+  /* (Dec 3) the ranch is gone: no auto-return or training to check */
 
   /* ---- Brawl rules: sim-owned winner, cap, revive, bets, ranch queue, payout reload ---- */
   const persist = { acc: null };

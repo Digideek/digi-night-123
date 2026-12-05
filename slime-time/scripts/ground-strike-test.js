@@ -24,7 +24,8 @@ function mk(seed, form, weapon) {
   A.join({ id: "local", kind: "host-client", hasKeeper: true, form, x: 0, y: 0, mx: 20, my: 0, level: 10 });
   sim.enemies.length = 0; sim.spawnEnemy = () => null;          /* nothing else around: only the order */
   const ev = []; const e0 = sim.emit.bind(sim); sim.emit = e => { ev.push(e); return e0(e); }; sim._ev = ev;
-  const p = sim.player("local"); if (weapon) p.weapons = [{ id: weapon, level: 3 }];
+  const p = sim.player("local"); if (A.progression) A.progression._pickEvo = () => null;   /* Dec 4: no morphing mid-test (food no longer holds it back) */
+  if (weapon) p.weapons = [{ id: weapon, level: 3 }];
   return { sim, A, p };
 }
 function find(test, from) {

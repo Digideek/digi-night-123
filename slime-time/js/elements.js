@@ -31,20 +31,22 @@
   "use strict";
   var D = root.DBH || null;
   var CFG = { strong: 1.5, resist: 0.75, same: 0.5, attrEdge: 1.2, attrBehind: 0.85, weakFloat: 1.2, resistFloat: 0.85, floatGap: 0.7 };
-  var ORDER = ["fire", "ice", "water", "nature", "wind", "machine", "beast", "slime", "dark", "holy"];
-  var NAMES = { fire: "Fire", ice: "Ice", water: "Water", nature: "Nature", wind: "Wind", machine: "Machine", beast: "Beast", slime: "Slime", dark: "Dark", holy: "Holy" };
-  var COLORS = { fire: "#ff8a2a", ice: "#7ecbff", water: "#4aa7ff", nature: "#6fc24a", wind: "#8fe0d0", machine: "#9aa7b8", beast: "#d0a060", slime: "#8a9a3a", dark: "#a060d0", holy: "#ffe27a" };
+  var ORDER = ["fire", "ice", "water", "nature", "wind", "machine", "beast", "slime", "dark", "holy", "magma"];
+  var NAMES = { fire: "Fire", ice: "Ice", water: "Water", nature: "Nature", wind: "Wind", machine: "Machine", beast: "Beast", slime: "Slime", dark: "Dark", holy: "Holy", magma: "Magma" };
+  var COLORS = { fire: "#ff8a2a", ice: "#7ecbff", water: "#4aa7ff", nature: "#6fc24a", wind: "#8fe0d0", machine: "#9aa7b8", beast: "#d0a060", slime: "#8a9a3a", dark: "#a060d0", holy: "#ffe27a", magma: "#ff5a10" };
   var BEATS = {
     fire: ["ice", "nature", "machine"],
     ice: ["wind", "nature", "water"],
-    water: ["fire", "machine"],
+    water: ["fire", "machine", "magma"],
     nature: ["water", "slime"],
-    wind: ["beast", "slime"],
-    machine: ["beast", "wind", "ice"],
+    wind: ["beast", "slime", "magma"],
+    machine: ["beast", "wind", "ice", "metal"],
     beast: ["nature", "dark"],
     slime: ["machine", "fire", "holy"],
     dark: ["holy", "beast"],
-    holy: ["dark", "slime"]
+    holy: ["dark", "slime"],
+    magma: ["ice", "dark", "metal"],           /* Dec 2: fire's heavy branch melts ice and lights up the dark; water puts it out, wind cools it */
+    metal: ["ice", "nature"]                   /* Dec 3: Metal (bought) shatters ice and cuts through earth; lightning and magma get through it */
   };
   var ATTR_BEATS = { Pure: "Plague", Plague: "Feral", Feral: "Pure" };
   var NEUTRAL_MOVES = { plainSpurt: 1, headbutt: 1, bouncySpatter: 1, squishPuddle: 1, jiggleSkip: 1, plainFlop: 1 };
@@ -84,6 +86,10 @@
     for (k in F) put(F[k].special, k);
     /* a family's own moves always carry that family's element */
     for (k in F) for (i = 0; i < F[k].ids.length; i++) put(F[k].ids[i], k);
+    /* Dec 3: Metal's moves (metal-moves.js): Exhaust moves smoke, Rust moves corrode (data.js STATUS.exhaust / rust) */
+    if (D.METAL_MOVES) for (k in D.METAL_MOVES.side) moveEl[k] = D.METAL_MOVES.side[k];
+    if (D.GUMMY_MOVES) for (k in D.GUMMY_MOVES.side) moveEl[k] = D.GUMMY_MOVES.side[k];
+    if (D.GOLD_MOVES) for (k in D.GOLD_MOVES.side) moveEl[k] = D.GOLD_MOVES.side[k];            /* Dec 3: Midas gilds, Jackpot dazzles */      /* Dec 3: Sweet moves stick, Sour moves sting */
   }
   function node(id) {
     var T = root.EVO_TREE;
@@ -95,7 +101,8 @@
     if (!id || !D) return null;
     if (elCache[id] !== undefined) return elCache[id];
     var sp = D.SPECIES && D.SPECIES[id], out = null;
-    if (sp && sp.hatchTo) out = null;                       /* eggs */
+    if (sp && (sp.hatchTo || sp.clear)) out = null;
+    else if (D.ENEMIES && D.ENEMIES[id] && D.ENEMIES[id].dwarf) out = null;   /* Dec 4: Night Siege's dwarves are neutral */         /* eggs, and the Clear Slime: no element, so nothing is strong or weak against it */
     else if (D.moveFamilyOf) out = D.moveFamilyOf(id);
     return (elCache[id] = out);
   }

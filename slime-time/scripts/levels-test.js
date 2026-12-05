@@ -43,7 +43,9 @@ const H = D.evoHardmode || D.EVO_HARDMODE || null;
 const gate = s => { const st = { _fromStage: s, level: 99, formTime: 99999, runTime: 0 }; return st; };
 const cm = global.EVO_TREE && global.EVO_TREE.conditionsMet;
 if (cm) {
-  ok(!cm({}, Object.assign(gate("King"), { runTime: 3500 })) && cm({}, Object.assign(gate("King"), { runTime: 3700 })) !== false, "an Emperor needs at least an hour of the run");
+  /* b174 (Isaac): level only, but the final morph (King to Emperor) still needs a 30-minute run; nothing else waits on time */
+  ok(!cm({}, Object.assign(gate("King"), { runTime: 1790 })) && cm({}, Object.assign(gate("King"), { runTime: 1810 })) !== false, "an Emperor needs at least 30 minutes of the run");
+  ok(cm({}, Object.assign(gate("Baron"), { runTime: 0, formTime: 0 })) !== false && cm({}, Object.assign(gate("Knight"), { runTime: 0, formTime: 0 })) !== false, "no other morph waits on the clock or time in the form");
 } else ok(true, "(no evolution checker exposed in this harness)");
 
 /* never empty */

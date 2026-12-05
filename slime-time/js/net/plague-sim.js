@@ -33,7 +33,7 @@
       return n;
     };
     /* may it be bitten, and may it catch the blight: the rank and file only */
-    function plain(e) { return e && !e.dead && !e.boss && !e.emperor && !e.lord && !e.rival && !e.spire; }
+    function plain(e) { return e && !e.dead && !e.boss && !e.emperor && !e.lord && !e.spire; }
 
     /* give it the blight. `from` is the one it caught it from (none: it wandered in with it). */
     MissionSim.prototype._infect = function (e, from) {
@@ -53,6 +53,7 @@
     MissionSim.prototype._updatePlague = function (dt) {
       var V = this.data.PLAGUE, defs, k, i, row, stages, pool, type, e;
       if (!V || this.noPlague) return;
+      if (V.spores) this._plagueSpores(dt);
       if (this._plagueAt == null) this._plagueAt = V.firstAt;
       if (this.time < this._plagueAt) return;
       if (!this._spawnsOpen() || this._plagueCount(true) >= V.wild || this._plagueCount() >= V.cap) { this._plagueAt = this.time + 5; return; }
@@ -68,6 +69,28 @@
       type = pool[(this.rng() * pool.length) | 0];
       e = this.spawnEnemy(type, { keepType: true, quiet: true });
       if (e && this._infect(e, null)) this.emit({ type: "plague.spawn", enemyId: e._id, enemyType: e.type, x: e.x, y: e.y });
+    };
+
+    /* Dec 4: a big infected one (stage >= spreadFrom) puffs out spores now and then: the nearest healthy wild slime in
+       reach catches it. A puff shows on screen either way. */
+    MissionSim.prototype._plagueSpores = function (dt) {
+      var V = this.data.PLAGUE, S = V.spores, i, j, e, o, best, bd, d, r2 = S.r * S.r;
+      for (i = 0; i < this.enemies.length; i++) {
+        e = this.enemies[i];
+        if (e.dead || !e.plague || this._plagueStage(e.type) < V.spreadFrom) continue;
+        if (e.plague.spT == null) e.plague.spT = S.every[0] + this.rng() * (S.every[1] - S.every[0]);
+        e.plague.spT -= dt;
+        if (e.plague.spT > 0) continue;
+        e.plague.spT = S.every[0] + this.rng() * (S.every[1] - S.every[0]);
+        best = null; bd = r2;
+        if (this._plagueCount() < V.cap) for (j = 0; j < this.enemies.length; j++) {
+          o = this.enemies[j];
+          if (o === e || o.dead || o.plague || o.boss || o.emperor || o.lord || o.spire || o.horde != null || o.rally || o.siege) continue;
+          d = dist2(e.x, e.y, o.x, o.y); if (d < bd) { bd = d; best = o; }
+        }
+        this.emit({ type: "fx", k: "spores", x: Math.round(e.x), y: Math.round(e.y - (e.radius || 12)), r: S.r });
+        if (best && this._infect(best, e)) this.emit({ type: "plague.spread", enemyId: best._id, enemyType: best.type, x: Math.round(best.x), y: Math.round(best.y), by: e._id });
+      }
     };
 
     /* Who it goes for. null: a keeper's side is in sight (`closest` is the squared distance to
@@ -140,6 +163,7 @@
       /* a kill by a slime fighting at a keeper's side counts toward that keeper's standing, at half */
       if (k && k.rally && this._trustKill) this._trustKill(this.player(k.rally), e, 0.5);
       if (k && k.rally && this._allyXp) this._allyXp(k, (e.boss || e.lord) ? 4 : 1);   /* its own kill teaches it most */
+      if (k && !k.dead && this._foeGrow) this._foeGrow(k, e.horde != null || e.rally ? "ally" : "wild", e);   /* Dec 4: it grows from the kill (foe-grow-sim.js) */
       e.dead = true; e.hp = 0;
       this.emit({ type: "kill", enemyId: e._id, enemyType: e.type, x: e.x, y: e.y, killer: "wild", boss: false, big: false, r: e.radius || 10, hp: Math.round(e.maxHp), plague: e.plague ? 1 : 0 });
       if (k && !k.dead && k.plague) this._plagueFed(k);

@@ -13,15 +13,15 @@ function ok(c, m) { if (!c) { failed++; console.log("  FAIL " + m); } else conso
 const B = D.BADGES, P = D.profile, has = id => !!P.get().ach[id], ME = "me";
 D.SPECIES = Object.assign(D.SPECIES || {}, { b: { stage: "Seedling" }, r: { stage: "Knight" }, c: { stage: "Baron" }, u: { stage: "King" }, m: { stage: "Emperor" } });
 D.ENEMIES = Object.assign(D.ENEMIES || {}, { wildemperor: { stageDisplay: "King (Emperor)" }, grunt: { stageDisplay: "Young (Knight)" } });
-D.saveInfo = () => info; let info = { eggs: 5, eggsTotal: 22, memTiers: {}, trophies: 0 };
+D.saveInfo = () => info; let info = { eggs: 5, eggsTotal: 22, memTiers: {} };
 const run = { time: 100, form: "r", level: 4, kills: 0 };
 const ev = (e) => P.onEvent(e, ME, run);
 
 /* the list */
 const ids = {}; let dup = 0; B.LIST.forEach(b => { if (ids[b.id]) dup++; ids[b.id] = 1; });
-ok(B.LIST.length >= 130 && dup === 0, B.LIST.length + " badges, every id its own");
+ok(B.LIST.length >= 120 && dup === 0, B.LIST.length + " badges, every id its own");
 ok(B.LIST.every(b => b.name && b.text && b.tier >= 1 && b.tier <= 4 && B.CATS.indexOf(b.cat) >= 0), "each has a name, a description, a tier and a kind");
-ok(B.LIST.filter(b => b.tier === 4).length >= 20 && B.LIST.filter(b => b.secret).length >= 8, B.LIST.filter(b => b.tier === 4).length + " prismatic (the hard ones), " + B.LIST.filter(b => b.secret).length + " secret");
+ok(B.LIST.filter(b => b.tier === 4).length >= 20 && B.LIST.filter(b => b.secret).length >= 7, B.LIST.filter(b => b.tier === 4).length + " prismatic (the hard ones), " + B.LIST.filter(b => b.secret).length + " secret");
 ["evo", "baron", "ultimate", "emperor", "hold", "burst", "dna", "shiny", "boss", "emperorslayer", "lord", "catch", "egg", "ko100", "ko1000", "ko10000", "year", "online"].forEach(id => { if (!B.BY[id]) { failed++; console.log("  FAIL old badge " + id + " is gone"); } });
 console.log("  ok all 18 old badges are still there, so nothing already earned is lost");
 
@@ -49,16 +49,11 @@ ev({ type: "level", id: ME, level: 25 }); ev({ type: "keeper.level", id: ME, lev
 ok(has("jl10") && has("jl25") && !has("jl50") && has("bl10"), "job level 25 and base level 10");
 ev({ type: "level", id: "other", level: 80 });
 ok(!has("jl75"), "someone else's level is not yours");
-/* rival */
-run.level = 4; ev({ type: "rival.down", by: ME, level: 9, wins: 1 });
-ok(has("rv1") && has("rvup") && !has("rvup10") && !has("rv3"), "beat a rival five levels up: Rivalry and Underdog");
-ev({ type: "rival.down", by: ME, level: 15, wins: 3 });
-ok(has("rvup10") && has("rv3"), "eleven levels up, third time this run: Upset of the Century and Hat Trick");
-ev({ type: "rival.won", id: ME }); ok(has("rvlose"), "the secret one for losing to it");
+/* Dec 4: the rival is gone, and its badges with it */
+ok(!B.LIST.some(b => b.cat === "Rival" || /^rv|^tr\d/.test(b.id)), "no rival badges");
 /* world and ranch */
 ev({ type: "prop.used", id: ME, kind: "spire" }); ev({ type: "prop.used", id: ME, kind: "cache" });
-ev({ type: "farm.feed", id: ME, balanced: true }); ev({ type: "farm.harvest", id: ME, n: 3 }); ev({ type: "farm.train", id: ME }); ev({ type: "farm.refuse", id: ME });
-ok(has("sp1") && has("ca1") && has("fd1") && has("bal") && has("hv1") && has("tn1") && has("picky") && P.get().stats.harvests === 3, "pylon, cache, feed, balanced meal, harvest, training, picky eater");
+ok(has("sp1") && has("ca1") && !B.LIST.some(b => b.cat === "Care"), "pylon, cache (and no feeding badges: Dec 4)");
 ev({ type: "coop.revive", id: "friend", by: ME }); ev({ type: "brawl.winner", winnerId: ME });
 ok(has("rev1") && has("brw1"), "reviving a friend and winning a brawl");
 /* during and after a run */
@@ -71,9 +66,9 @@ const fresh = { time: 210, kills: 0, form: "b" }; P.tick(fresh, "playing"); ok(h
 P.runEnded({ time: 50, kills: 0, form: "b", bits: 600 }); ok(has("quick") && has("hoard") && !has("emperordie"), "a run lost in under a minute holding 600 Drops");
 P.runEnded({ time: 2000, kills: 0, form: "m" }); ok(has("emperordie"), "losing with an Emperor");
 /* outside the run */
-info = { eggs: 22, eggsTotal: 22, memTiers: { a: 1, b: 3, c: 1, d: 2, e: 1 }, trophies: 12 };
+info = { eggs: 22, eggsTotal: 22, memTiers: { a: 1, b: 3, c: 1, d: 2, e: 1 } };
 P.lab().vital = 5; P.syncBadges();
-ok(has("eg10") && has("egall") && has("mem1") && has("mem5") && has("mem3") && has("tr10") && !has("tr40") && has("lab1") && has("labm") && !has("laball"), "eggs, memories, trophies and the Lab are picked up from the save");
+ok(has("eg10") && has("egall") && has("mem1") && has("mem5") && has("mem3") && has("lab1") && has("labm") && !has("laball"), "eggs, memories and the Lab are picked up from the save");
 const n = Object.keys(P.get().ach).length;
 ok(has("b25") && n >= 50 === has("b50"), n + " earned so far, and the badges for badges follow (Decorated at 25)");
 ok(!has("ball"), "Completionist needs every other badge");

@@ -1,5 +1,5 @@
 /* DOM-free mission simulation. Authority is the only legal mutator of
- * HP, enemy state, pickups, in-run drops, XP, and battle hunger.
+ * HP, enemy state, pickups, in-run drops and XP.
  * No document, canvas, or audio. Runnable in the browser and in Node.
  */
 (function (global) {
@@ -43,7 +43,7 @@
 
   function defaults() {
     return {
-      care: { fullnessDecayPerSec: 1.05, fullnessMax: 100, happinessMax: 100, hitHappinessLoss: 2, heavyHitHappinessLoss: 6, heavyHitRatio: 0.25, killStreakWindow: 4, killStreakEvery: 5, killStreakHappiness: 4, desperationHpRatio: 0.2, desperationHappinessDrain: 2, desperationDamageIn: 1, meatDropChance: 0.3, eliteMeatDropChance: 0.6, bossMeatDropChance: 1 },
+      care: { fullnessDecayPerSec: 0, fullnessMax: 100, heavyHitRatio: 0.25, killStreakWindow: 4, killStreakEvery: 5, desperationHpRatio: 0.2, desperationDamageIn: 1 },
       keeper: { speed: 168, radius: 10, iFrame: 0.6, maxHp: 100 },
       player: { iFrame: 0.35, pickupRadius: 18 },
       leash: { offsetBehind: 36, returnRadius: 140, roamRadius: 120, holdRange: 70 },
@@ -250,9 +250,18 @@
 
   /* cross: 0 walks, 1 swims, 2 flies (biomes.js crossOf: who can go over water) */
   MissionSim.prototype._slide = function (x, y, dx, dy, rad, cross) {
-    var w = this.data && this.data.world;
-    if (w && w.moveSlide) return w.moveSlide(x, y, dx, dy, rad, cross);
-    return { x: x + dx, y: y + dy };
+    var w = this.data && this.data.world, r = w && w.moveSlide ? w.moveSlide(x, y, dx, dy, rad, cross) : { x: x + dx, y: y + dy };
+    /* Dec 4: buildings nobody walks through (Night Siege's castle, siege-sim.js), even with no map loaded */
+    var S = this._solidBoxes, pad = Math.max(0, (rad || 0) * 0.5), i, b;
+    if (S && S.length) {
+      function hit(px, py) { for (i = 0; i < S.length; i++) { b = S[i]; if (px > b.x0 - pad && px < b.x1 + pad && py > b.y0 - pad && py < b.y1 + pad) return true; } return false; }
+      if (hit(r.x, r.y) && !hit(x, y)) {
+        if (!hit(r.x, y)) r = { x: r.x, y: y };
+        else if (!hit(x, r.y)) r = { x: x, y: r.y };
+        else r = { x: x, y: y };
+      }
+    }
+    return r;
   };
 
   MissionSim.prototype._snap = function (x, y, rad, maxR, cross) {
@@ -360,7 +369,6 @@
       budInvuln: 0,
       faint: 0,
       fullness: rec.fullness != null ? rec.fullness : 80,
-      happiness: rec.happiness != null ? rec.happiness : 60,
       bits: rec.bits || 0,
       lab: this._labClean(rec.lab),
       /* a Vault memory of this egg line: skill points waiting for the hatch */
@@ -396,8 +404,6 @@
       trainVisits: rec.trainVisits ? Object.assign({}, rec.trainVisits) : { bag: 0, board: 0, track: 0, bond: 0 },
       bondTrain: rec.bondTrain || 0,
       careMistakes: rec.careMistakes || 0,
-      foodEaten: rec.foodEaten || 0,
-      foodCounts: rec.foodCounts ? Object.assign({}, rec.foodCounts) : {},
       reserve: rec.reserve ? rec.reserve.slice() : [],
       partners: rec.partners ? rec.partners.slice() : [],
       statLevels: rec.statLevels ? Object.assign({}, rec.statLevels) : {},
@@ -409,7 +415,6 @@
       killsSpecies: rec.killsSpecies ? Object.assign({}, rec.killsSpecies) : {},
       bossesBeaten: rec.bossesBeaten || 0,
       faints: rec.faints || 0,
-      peakHappiness: rec.happiness || rec.peakHappiness || 0,
       lastFarmAt: rec.lastFarmAt || 0,
       pendingBrawl: !!rec.pendingBrawl,
       formsReached: rec.formsReached ? Object.assign({}, rec.formsReached) : {},
@@ -448,7 +453,7 @@
   MissionSim.prototype.syncHost = function (patch) {
     var p = this.player(this.localId) || this.players[0];
     if (!p || !patch) return p;
-    var k, allowed = ["form", "hp", "maxHp", "keeperHp", "keeperMaxHp", "fullness", "happiness", "bits", "xp", "xpNext", "level", "weapons", "atkBoost", "hatchLeft", "pendingLevels"];
+    var k, allowed = ["form", "hp", "maxHp", "keeperHp", "keeperMaxHp", "fullness", "bits", "xp", "xpNext", "level", "weapons", "atkBoost", "hatchLeft", "pendingLevels"];
     for (k = 0; k < allowed.length; k++) {
       if (patch[allowed[k]] != null) {
         if (allowed[k] === "weapons") p.weapons = patch.weapons.slice();
@@ -497,7 +502,7 @@
         x: run.x, y: run.y, mx: run.mx, my: run.my,
         hp: run.hp, maxHp: run.maxHp,
         keeperHp: run.keeperHp, keeperMaxHp: run.keeperMaxHp || run.keeperHp,
-        fullness: run.fullness, happiness: run.happiness,
+        fullness: run.fullness,
         bits: run.bits, xp: run.xp, xpNext: run.xpNext, level: run.level,
         kills: run.kills, weapons: run.weapons, hatchLeft: run.hatchLeft,
         farmVisitIndex: run.farmVisitIndex, lastFarmAt: run.lastFarmAt,
@@ -508,7 +513,7 @@
     } else {
       this.syncHost({
         form: run.form, hp: run.hp, maxHp: run.maxHp, keeperHp: run.keeperHp,
-        fullness: run.fullness, happiness: run.happiness, bits: run.bits,
+        fullness: run.fullness, bits: run.bits,
         xp: run.xp, xpNext: run.xpNext, level: run.level, weapons: run.weapons,
         hatchLeft: run.hatchLeft
       });
@@ -589,28 +594,32 @@
   MissionSim.prototype._gear = function (p) {
     if (p && p._gearMods) return p._gearMods;
     var I = this.data && this.data.ITEMS, m = { elem: {}, burst: 1, magnet: 1, hp: 1, leech: 0, farm: 0, earlyXp: 1, earlyUntil: 0, shiny: 1, burstTime: 0, xp: 1, crop: 1, dmg: 1, cd: 1, mspd: 1, guard: 1, crit: 0, regen: 0, hunger: 1 }, g = p && p.gear, ids, i, j, fx, fxs;
-    /* 17z33: a Hatchery slime's personality (hatch-life.js; data HATCH_LIFE.pers) works like gear */
-    var HL = this.data && this.data.HATCH_LIFE, pfx = null;
-    if (HL && p && p.pers) for (j = 0; j < HL.pers.length; j++) if (HL.pers[j].id === p.pers) pfx = HL.pers[j].fx;
-    if (pfx && !(I && g)) { g = { sigil: [] }; }
     if (I && g) {
       ids = (g.sigil || []).concat(g.charm ? [g.charm] : [], g.uses || (g.use ? [g.use] : []), (g.dv && g.dv.parts) || []);
       fxs = [];
       for (i = 0; i < ids.length; i++) for (j = 0; j < I.list.length; j++) if (I.list[j].id === ids[i]) fxs.push(I.list[j].fx || {});
-      if (pfx) fxs.push(pfx);
       /* 17z33 (Isaac): the Slimepod model's own buff (data.js SLIMEPOD) */
       var DV = this.data.SLIMEPOD;
       if (DV && g.dv && g.dv.model) for (j = 0; j < DV.models.length; j++) if (DV.models[j].id === g.dv.model && DV.models[j].fx) fxs.push(DV.models[j].fx);
       for (i = 0; i < fxs.length; i++) {
         fx = fxs[i];
         if (fx.dmg) m.dmg *= fx.dmg; if (fx.cd) m.cd *= fx.cd; if (fx.mspd) m.mspd *= fx.mspd; if (fx.guard) m.guard *= fx.guard;
-        if (fx.crit) m.crit += fx.crit; if (fx.regen) m.regen += fx.regen; if (fx.hunger) m.hunger *= fx.hunger;
+        if (fx.crit) m.crit += fx.crit; if (fx.regen) m.regen += fx.regen;
         if (fx.elem) m.elem[fx.elem] = 1.1;
         if (fx.burst) m.burst *= fx.burst; if (fx.magnet) m.magnet *= fx.magnet; if (fx.hp) m.hp *= fx.hp;
         if (fx.leech) m.leech += fx.leech; if (fx.farm) m.farm += fx.farm; if (fx.shiny) m.shiny *= fx.shiny; if (fx.burstTime) m.burstTime += fx.burstTime;
         if (fx.earlyXp) { m.earlyXp = fx.earlyXp; m.earlyUntil = fx.earlyUntil || 180; }
         if (fx.xp) m.xp *= fx.xp; if (fx.crop) m.crop *= fx.crop;          /* 17z33: one-run items */
       }
+    }
+    /* Dec 3: chest items for this run (loot-sim.js), each copy stacking */
+    var LF = this._lootFx ? this._lootFx(p) : [];
+    m.horde = m.horde || 1;
+    for (i = 0; i < LF.length; i++) {
+      fx = LF[i];
+      if (fx.dmg) m.dmg *= fx.dmg; if (fx.cd) m.cd *= fx.cd; if (fx.mspd) m.mspd *= fx.mspd; if (fx.guard) m.guard *= fx.guard;
+      if (fx.crit) m.crit += fx.crit; if (fx.regen) m.regen += fx.regen; if (fx.hp) m.hp *= fx.hp; if (fx.magnet) m.magnet *= fx.magnet;
+      if (fx.leech) m.leech += fx.leech; if (fx.xp) m.xp *= fx.xp; if (fx.horde) m.horde *= fx.horde;
     }
     if (p) p._gearMods = m;
     return m;
@@ -627,15 +636,13 @@
       if (fx.level && (p.level || 1) < fx.level) { p.skillPoints = (p.skillPoints || 0) + (fx.level - (p.level || 1)); p.level = fx.level; p.xp = 0; p.xpNext = this._xpNeeded(p.level); }
       if (fx.luckyShiny) p.luckyShiny = fx.luckyShiny;
       if (fx.wind) p.secondWind = true;
-      if (fx.bait) this.rivalBait = true;
-      /* 17z33: a head start: stat points, Drops, a full belly and a packed lunch */
+      /* 17z33: a head start: stat points, Drops, and the rest */
       if (fx.attr) { p.itemAttr = p.itemAttr || {}; for (k in fx.attr) p.itemAttr[k] = (p.itemAttr[k] || 0) + fx.attr[k]; p._statsKey = null; }
       if (fx.bits) p.bits = (p.bits || 0) + fx.bits;
-      if (fx.belly) { p.fullness = (this.data.CARE && this.data.CARE.fullnessMax) || 100; p.bag = p.bag || {}; p.bag.meat = (p.bag.meat || 0) + fx.belly; this._hungerCheck(p); }
     }
     if (g.scroll) p.scroll = g.scroll;
   };
-  /* a rival's scroll: the first time the partner is in a form whose tree has that skill, it learns
+  /* a scroll: the first time the partner is in a form whose tree has that skill, it learns
    * it (or, already knowing it, gains a level in it). Passives fit every line. */
   MissionSim.prototype._scrollTry = function (p) {
     var SK = this._sk(), id = p.scroll, tr, s, i, fits = false;
@@ -648,7 +655,7 @@
     if (!fits) return;
     p.skills = p.skills || {};
     var fresh = !(p.skills[id] > 0);
-    p.skills[id] = Math.min(SK.MAX || 10, (p.skills[id] || 0) + 1);
+    p.skills[id] = Math.min(SK.maxOf ? SK.maxOf(id) : (SK.MAX || 10), (p.skills[id] || 0) + 1);
     if (fresh && SK.learned) SK.learned(this.data, p.skills, id);
     p.scroll = null;
     this._syncMoves(p);
@@ -665,10 +672,10 @@
   /* multipliers (and ranch seconds) from a player's Lab levels */
   MissionSim.prototype._lab = function (p) {
     if (p && p._labMods) return p._labMods;
-    var L = this.data && this.data.LAB, m = { hp: 1, dmg: 1, magnet: 1, xp: 1, bits: 1, farm: 0, burst: 1, speed: 1, bxp: 1, data: 1, crop: 1, belly: 1, moveslot: 0 }, i, u, n;
+    var L = this.data && this.data.LAB, m = { hp: 1, dmg: 1, magnet: 1, xp: 1, bits: 1, farm: 0, burst: 1, speed: 1, bxp: 1, data: 1, crop: 1, belly: 1, moveslot: 0, reroll: 0 }, i, u, n;
     if (L && p && p.lab) for (i = 0; i < L.list.length; i++) {
       u = L.list[i]; n = Math.min(p.lab[u.id] || 0, u.max || 99); if (!n) continue;
-      if (u.stat === "farm" || u.stat === "moveslot") m[u.stat] += u.per * n; else if (m[u.stat] != null) m[u.stat] *= 1 + u.per * n;
+      if (u.stat === "farm" || u.stat === "moveslot" || u.stat === "reroll") m[u.stat] += u.per * n; else if (m[u.stat] != null) m[u.stat] *= 1 + u.per * n;
     }
     if (p) p._labMods = m;
     return m;
@@ -685,7 +692,6 @@
     var SK = this._sk(), pm = SK ? SK.passiveMul(p.skills || {}) : null;
     if (pm) key += "s" + pm.damage + "/" + pm.cooldown + "/" + pm.speed + "/" + pm.magnet;
     var PV = this._passives(p);
-    var VB = this.data.vegBoosts ? this.data.vegBoosts(p.foodCounts) : null;     /* 17z33: the garden's lasting boosts */
     var BP = this.data.BLOODLINE ? 1 + this.data.BLOODLINE.power * this._blood(p, "power") : 1;   /* 17z33: a bloodline's Power */
     var SPD = this.data.SPEEDS || {}, trackSpd = Math.min(SPD.trackMax || 0.6, ((p.trainStats && p.trainStats.agility) || 0) * (SPD.trackPer || 0.005));
     var boots = Math.min((SPD.boots && SPD.boots.max) || 5, (p.shopBought && p.shopBought.sprintBoots) || 0);
@@ -693,7 +699,7 @@
     var TS = p.trainStats || {}, TX = this.data.TRAIN_FX || {}, tfx = function (k, v) { var f = TX[k]; return f ? Math.min(f[1], Math.max(0, v || 0) * f[0]) : 0; };
     var trPhys = tfx("phys", TS.offense), trSpec = tfx("spec", TS.intelligence), trHp = tfx("bondHp", p.bondTrain), trCrit = tfx("bondCrit", p.bondTrain);
     key += "t" + Math.round(trPhys * 1000) + "." + Math.round(trSpec * 1000) + "." + Math.round(trHp * 1000) + "." + Math.round(trCrit * 100);
-    key += "v" + PV.key + "B" + BP + (VB ? "g" + VB.key : "") + (this.data.carePenalty && !this._isEgg(p.form) ? "c" + this.data.carePenalty(p.fullness, p.happiness).key : "") + (p.shiny ? "S" + (p.shinyBoost || 0) : "");
+    key += "v" + PV.key + "B" + BP + (p.shiny ? "S" + (p.shinyBoost || 0) : "") + (p.flavor ? "F" + p.flavor : "") + "E" + p.form + (p.devoted ? "d" : "") + "G" + this._gummySide(p);
     if (p._statsKey === key && p.stats) return p.stats;
     s = { speedMul: 1, magnetMul: 1, maxHpMul: 1, damageMul: 1, cooldownMul: 1, budSpeedMul: 1 };
     for (id in lv) if (defs[id] && defs[id].apply) for (i = 0; i < lv[id]; i++) defs[id].apply(s, i + 1);
@@ -710,17 +716,21 @@
     s.damageMul *= LB.dmg * BP * GR.dmg; s.magnetMul *= LB.magnet * GR.magnet;
     s.cooldownMul *= GR.cd; s.budSpeedMul *= GR.mspd;                  /* 17z33: Slimepod parts */
     s.budSpeedMul *= LB.speed;
+    var FLV = p.flavor && this.data.FLAVORS ? this.data.FLAVORS[p.flavor] : null;     /* Dec 2: its line's lean (data.js FLAVORS) */
+    /* Dec 2: its element leans it one way (data.js ELEMENT_STATS); doubling down at the split adds BRANCH.devoted */
+    var ELS = this.data.ELEMENT_STATS && this.data.fanElementOf && !this._isEgg(p.form) ? this.data.ELEMENT_STATS[this.data.fanElementOf(p.form)] : null;
+    if (ELS) { s.damageMul *= ELS.damage || 1; s.speedMul *= ELS.speed || 1; s.budSpeedMul *= ELS.speed || 1; s.cooldownMul *= ELS.cd || 1; s.magnetMul *= ELS.magnet || 1; s.areaMul = ELS.area || 1; s.element = this.data.fanElementOf(p.form); }
+    if (p.devoted && this.data.BRANCH && this.data.BRANCH.devoted) s.damageMul *= this.data.BRANCH.devoted.damage || 1;
+    var GSD = this._gummySide(p), GST = GSD && this.data.ELEMENT_STATS ? this.data.ELEMENT_STATS[GSD === "sour" ? "gummySour" : "gummySweet"] : null;
+    if (GST) { s.damageMul *= GST.damage || 1; s.takenMul = GST.taken || 1; s.gummySide = GSD; }       /* Dec 3: Sour fights, Sweet supports */
+    if (FLV) { s.damageMul *= FLV.damage || 1; s.speedMul *= FLV.speed || 1; s.budSpeedMul *= FLV.speed || 1; s.magnetMul *= FLV.magnet || 1; s.flavor = p.flavor; }
     if (p.shiny && p.shinyBoost) { var sb = 1 + p.shinyBoost; s.damageMul *= sb; s.budSpeedMul *= sb; s.cooldownMul /= sb; }   /* 17z33: a shiny is a little stronger in everything */
-    /* 17z33 (Isaac): hunger and misery slow the partner and weaken its attacks a little at a time, down to a floor
-     * (data.js carePenalty). They never cost health, so nobody starves or sulks to death. An egg isn't affected. */
-    if (this.data.carePenalty && !this._isEgg(p.form)) { var CP = this.data.carePenalty(p.fullness, p.happiness); s.budSpeedMul *= CP.speed; s.damageMul *= CP.damage; s.cooldownMul /= CP.rate; s.care = CP; }
     /* 17z33: three speeds. Attack speed is AGI (ro-stats.js); the partner's run speed grows with the running
      * track's Agility training; the keeper's own speed is Sprint Boots. The partner always keeps ahead of the
      * keeper (_movePartner). */
     s.budSpeedMul *= 1 + trackSpd; s.trackSpeed = trackSpd;
     if (boots) { s.speedMul *= 1 + boots * ((SPD.boots && SPD.boots.per) || 0.06); s.boots = boots; }
-    if (VB) { s.budSpeedMul *= 1 + VB.speed; s.cooldownMul /= 1 + VB.rate; s.damageMul *= 1 + VB.damage; s.magnetMul *= 1 + VB.magnet; }
-    s.allyMaxHp = PV.maxHp * LB.hp * GR.hp * (VB ? 1 + VB.hp : 1) * (1 + trHp); s.allyGuard = PV.guard * (VB ? 1 / (1 + VB.guard) : 1) * GR.guard; s.allyCrit = PV.crit + trCrit + GR.crit; s.allyDodge = PV.dodge; s.allyRegen = PV.regen + GR.regen; s.allyBurst = PV.burst;
+    s.allyMaxHp = PV.maxHp * LB.hp * GR.hp * (1 + trHp); s.allyGuard = PV.guard * GR.guard; s.allyCrit = PV.crit + trCrit + GR.crit; s.allyDodge = PV.dodge; s.allyRegen = PV.regen + GR.regen; s.allyBurst = PV.burst;
     /* status points (js/ro-stats.js): STR -> physical, INT -> special, AGI/DEX -> attack speed */
     s.physMul = (dv ? dv.physMul : 1) * (1 + trPhys);       /* 17z33: the punching bag */
     s.specMul = (dv ? dv.specMul : 1) * (1 + trSpec);       /* 17z33: the chalkboard */
@@ -800,13 +810,18 @@
     var speed = t.speed || 168;
     this._stats(p);
     if (p.stats && p.stats.speedMul) speed *= p.stats.speedMul;
+    if (p.stStun) speed = 0; else if (p.stSlow) speed *= p.stSlow;      /* Dec 2: frozen or shocked: held; wet, rooted, chilled: slowed (wild-moves-sim.js) */
     var ix = 0, iy = 0;
     if (inp && !(p.choosing > 0) && !(p.evoCine > 0)) {            /* choosing a skill or morphing: the keeper stands still */
       var l = len(inp.x || 0, inp.y || 0);
       ix = l > 1 ? inp.x / l : (inp.x || 0);
       iy = l > 1 ? inp.y / l : (inp.y || 0);
     }
-    var pos = this._slide(p.x, p.y, ix * speed * dt, iy * speed * dt, t.radius || 10);
+    /* Dec 2: your slime's own way over water (data.js WATER_WAYS) */
+    var ww = this._direct(p) && !this._isEgg(p.form) ? this._waterWay(p, ix, iy, dt) : null;
+    if (ww && ww.leaping) { p.vx = 0; p.vy = 0; p.moving = true; p.keeperInvuln = Math.max(0, p.keeperInvuln - dt); return; }
+    var pos = this._slide(p.x, p.y, ix * speed * dt, iy * speed * dt, t.radius || 10, ww ? ww.cross : undefined);
+    if (ww && ww.tryLeap && (ix || iy) && Math.abs(pos.x - p.x) + Math.abs(pos.y - p.y) < speed * dt * 0.3) this._tryLeap(p, ix, iy, t.radius || 10);
     p.x = pos.x; p.y = pos.y;
     p.vx = ix * speed; p.vy = iy * speed;
     p.moving = Math.abs(ix) + Math.abs(iy) > 0.15;
@@ -818,6 +833,61 @@
     }
     p.keeperInvuln = Math.max(0, p.keeperInvuln - dt);
     if (inp && inp.aim != null) p.aim = inp.aim;
+  };
+
+  /* Which element is this player's slime, for crossing water? */
+  MissionSim.prototype._waterEl = function (p) {
+    var E = this.data.ELEMENTS, f = p.burstForm || p.form;
+    if (this.data.fanElementOf) return this.data.fanElementOf(f);
+    return E && E.elementOf ? E.elementOf(f) : null;
+  };
+  /* Called before the player's step. Water: says it may swim. Ice: freezes the water just ahead. Wind: runs a leap
+   * that is under way (and says so), or says one may start. */
+  MissionSim.prototype._waterWay = function (p, ix, iy, dt) {
+    var W = this.data.WATER_WAYS, w = this.data.world, el, C, ax, ay, k;
+    if (!W || !w || !w.openWaterAt) return null;
+    if (p.leap) {
+      C = W.wind; p.leap.t += dt; k = Math.min(1, p.leap.t / p.leap.dur);
+      p.x = p.leap.x0 + (p.leap.x1 - p.leap.x0) * k; p.y = p.leap.y0 + (p.leap.y1 - p.leap.y0) * k;
+      p.budInvuln = Math.max(p.budInvuln || 0, 0.15);                  /* in the air: nothing reaches it */
+      if (k >= 1) { p.leap = null; p.leapCd = C.cd || 0.5; this.emit({ type: "leap.land", id: p.id, x: Math.round(p.x), y: Math.round(p.y) }); return { cross: 0 }; }
+      return { leaping: true };
+    }
+    if (p.leapCd > 0) p.leapCd -= dt;
+    el = this._waterEl(p);
+    if (el === "water") return { cross: 1 };
+    if (this.data.CROSSING && this.data.CROSSING.lavaProof[el]) return { cross: 3 };      /* Dec 2: fire and magma walk over lava (not water) */
+    if (el === "ice") {
+      C = W.ice;
+      if (ix || iy) {
+        ax = p.x + ix * (C.ahead || 22); ay = p.y + iy * (C.ahead || 22);
+        if ((w.openWaterAt(ax, ay) || (w.waterNear && w.waterNear(ax, ay, 10))) && this._freezeWater) {
+          /* not every tick: only when it has moved on from the last patch */
+          if (!p.iceAt || dist2(p.iceAt.x, p.iceAt.y, ax, ay) > 14 * 14 || this.time - p.iceAt.t > (C.sec || 14) * 0.5) {
+            this._freezeWater(ax, ay, C.r || 34, this.time + (C.sec || 14)); p.iceAt = { x: ax, y: ay, t: this.time };
+          }
+        }
+      }
+      return { cross: 0 };
+    }
+    if (el === "wind") return { cross: 0, tryLeap: !(p.leapCd > 0) };
+    return null;
+  };
+  /* A wind slime pushed against open water: find the nearest landing straight on, and spring to it. */
+  MissionSim.prototype._tryLeap = function (p, ix, iy, rad) {
+    var W = this.data.WATER_WAYS, C = W && W.wind, w = this.data.world, l = Math.sqrt(ix * ix + iy * iy), d, x, y, wet = false, st;
+    if (!C || !w || !l || !w.isRaised || !w.openWaterAt) return false;
+    ix /= l; iy /= l; st = C.step || 12;
+    for (d = st; d <= C.max; d += st) {
+      x = p.x + ix * d; y = p.y + iy * d;
+      if (w.openWaterAt(x, y)) { wet = true; continue; }
+      if (!wet) { if (d > st * 3) return false; continue; }           /* something other than water is in the way */
+      if (w.isRaised(x, y, rad, 0)) { if (w.isRaised(x, y, 2, 2)) return false; continue; }   /* a cliff on the far side: no; a thin bank: a little further */
+      p.leap = { x0: p.x, y0: p.y, x1: x, y1: y, t: 0, dur: Math.max(0.22, d / (C.speed || 560)) };
+      this.emit({ type: "leap", id: p.id, x0: Math.round(p.x), y0: Math.round(p.y), x1: Math.round(x), y1: Math.round(y), dur: Math.round(p.leap.dur * 100) / 100, h: C.height || 54 });
+      return true;
+    }
+    return false;
   };
 
   /* Footwork against another keeper's partner (Nov 21): it doesn't plant its feet and trade
@@ -884,6 +954,7 @@
     }
     var dKeeper = Math.sqrt(dist2(p.mx, p.my, p.x, p.y));
     var focusLeash = (L.focusRadius || (L.returnRadius || 310) * 1.6);
+    if (direct && this.data.HORDE && this._hordeSlots && this._hordeSlots(p) > 0) focusLeash = Math.max(focusLeash, this.data.HORDE.send || 900);   /* Dec 2: a clicked slime stays your horde's target as far as the horde can be sent */
     if (focus && Math.sqrt(dist2(focus.x, focus.y, p.x, p.y)) > focusLeash) focus = null;
     if (!focus) p.focusId = null;
     var target = focus || (this._isEgg(p.form) ? null : this._nearestEnemy(p.x, p.y));
@@ -1201,20 +1272,43 @@
     if (!def || !def.levels || !def.levels.length) def = this._weaponDef(null);
     var lv = def.levels[Math.min(weapon.level || 1, def.maxLevel || def.levels.length) - 1] || def.levels[0];
     var oStats = owner && owner.stats;
+    /* Dec 2: a wide-blast element (magma, data.js ELEMENT_STATS.area): its bursts, blasts, pools and swipes spread wider */
+    if (oStats && oStats.areaMul && oStats.areaMul !== 1) {
+      var am = oStats.areaMul, lv2 = {}, lk;
+      for (lk in lv) lv2[lk] = lv[lk];
+      if (lv2.radius) lv2.radius *= am; if (lv2.explode) lv2.explode *= am; if (lv2.width) lv2.width *= Math.sqrt(am); if (lv2.arc) lv2.arc *= Math.sqrt(am);
+      lv = lv2;
+    }
+    /* Dec 4: a Mastered move (skill-tree.js RULES.cap): one more shot and a wider area */
+    var SKr = this.data.SKILLS && this.data.SKILLS.RULES;
+    if (SKr && weapon.skill >= SKr.cap && SKr.masterArea) {
+      var ma = SKr.masterArea, lv3 = {}, lk3;
+      for (lk3 in lv) lv3[lk3] = lv[lk3];
+      if (lv3.radius) lv3.radius *= ma; if (lv3.explode) lv3.explode *= ma; if (lv3.width) lv3.width *= Math.sqrt(ma); if (lv3.arc) lv3.arc *= Math.sqrt(ma); if (lv3.range && def.type === "arc") lv3.range *= Math.sqrt(ma);
+      if (lv3.count || def.type === "projectile" || def.type === "missile" || def.type === "boomerang") lv3.count = (lv3.count || 1) + (SKr.masterShots || 0);
+      lv = lv3;
+    }
     var dmgMul = (oStats && oStats.damageMul) || 1;
     if (owner && owner.side && this.homes && this.homes.length && this._landDmg && this.player(owner.id) === owner) dmgMul *= this._landDmg(owner);   /* home-sim.js: your land, or deep in theirs */
     /* claws and bites are physical (Strength); everything else is special (Intelligence) */
-    if (oStats) dmgMul *= (def.type === "arc" ? oStats.physMul : oStats.specMul) || 1;
+    if (oStats) dmgMul *= (def.type === "arc" || def.phys ? oStats.physMul : oStats.specMul) || 1;   /* def.phys: the Clear Slime's physical moves (clear-moves.js) */
     dmgMul *= weapon.bonus || 1;   /* skill levels between a move's power steps */
     /* signatures and techniques grow with the partner's stage (moves.js GROW) */
     if (def.grows && owner && owner.form && this.data.MOVE_GROW && this.data.moveStageIdx) dmgMul *= this.data.MOVE_GROW[Math.max(0, Math.min(5, this.data.moveStageIdx(owner.form)))] || 1;
     if (owner && owner.form && this._emperorPunch(owner.form, def.id)) dmgMul *= this.data.EMPEROR_PUNCH;   /* an Emperor's main move hits harder */
     var BU = owner && owner.burstLeft > 0 ? this._burstCfg(owner) : null;
     if (BU) dmgMul *= BU.damageMul;
+    if (owner && owner.st && owner.st.daze && this.data.STATUS) dmgMul *= this.data.STATUS.holy.dealt;   /* Dec 2: dazed by a light move: weaker hits */
+    if (owner && owner.st && owner.st.smoke && this.data.STATUS && this.data.STATUS.exhaust) dmgMul *= this.data.STATUS.exhaust.dealt;   /* Dec 3: smoked by an exhaust move */
+    if (owner && owner.st && owner.st.sour && this.data.STATUS && this.data.STATUS.sour) dmgMul *= this.data.STATUS.sour.dealt;
+    if (owner && owner.form) dmgMul *= this._skyMul(owner);   /* Dec 4: the weather and the season power up their elements (weather.js elementBoost) */
+    if (owner && owner.sweetUntil > this.time) dmgMul *= owner.sweetMul || 1;                     /* Dec 3: powered up by a friend's Sweet move */            /* Dec 3: soured by a Sour move */
     if (def.type === "orbit") { this._orbitHit(ox, oy, def, lv, owner, dmgMul); return; }
     weapon.cd = (weapon.cd || 0) - dt;
     if (weapon.cd > 0) return;
-    weapon.cd = weapon.cdMax = (lv.cooldown || 0.7) * Math.max(0.35, ((oStats && oStats.cooldownMul) || 1) * ((oStats && (def.type === "arc" ? oStats.physCdMul : oStats.specCdMul)) || 1)) * ((this.data.MOVE_PACE && this.data.MOVE_PACE.cooldownMul) || 1) * (BU ? BU.cooldownMul : 1);
+    if (def.roll && this.data.GOLD_MOVES && this.data.GOLD_MOVES.roll) dmgMul *= this._jackpotPay(owner, def, ox, oy, target);   /* Dec 3: Jackpot pays and plays */
+    if (def.support && owner && owner.id != null && this._sweetSupport && (weapon.cd || 0) <= 0) this._sweetSupport(owner, def, lv);   /* Dec 3: Sweet moves (gummy-moves.js) */
+    weapon.cd = weapon.cdMax = (lv.cooldown || 0.7) * (weapon.cdMul || 1) * Math.max(0.35, ((oStats && oStats.cooldownMul) || 1) * ((oStats && (def.type === "arc" || def.phys ? oStats.physCdMul : oStats.specCdMul)) || 1)) * ((this.data.MOVE_PACE && this.data.MOVE_PACE.cooldownMul) || 1) * (BU ? BU.cooldownMul : 1);
     var ang = 0;
     if (target) ang = Math.atan2(target.y - oy, target.x - ox);
     var count = lv.count || 1;
@@ -1597,7 +1691,6 @@
       for (j = 0; j < this.enemies.length; j++) {
         e = this.enemies[j];
         if (e.dead) continue;
-        if (e.rival && b.ownerId === "rival") continue;
         if (this._spares && this._spares(b.ownerId, e)) continue;   /* passes through a biome that trusts you */
         if (b.miss && b.miss[e._id]) continue;
         if (b.once && b.once[e._id]) continue;
@@ -1697,7 +1790,7 @@
     var d = Math.sqrt(d2);
     if (d < 0.001) { var a = (e._id || 1) * 2.399; dx = Math.cos(a); dy = Math.sin(a); d = 1; }
     var nx = dx / d, ny = dy / d;
-    var pos = this._slide(e.x, e.y, x + nx * min - e.x, y + ny * min - e.y, Math.max(4, (e.radius || 10) * 0.6), this._crossOf(e.type));
+    var pos = this._slide(e.x, e.y, x + nx * min - e.x, y + ny * min - e.y, Math.max(4, (e.radius || 10) * 0.6), this._crossFor(e));
     e.x = pos.x; e.y = pos.y;
   };
 
@@ -1767,6 +1860,16 @@
     var RO = this._ro();
     if (!p || !RO || p.kind === "cpu") return 1;
     var dv = this._derived(p);
+    /* Dec 4 (Isaac): Weak Spot (skill-tree.js CLEAR_PASSIVES): every few hits is a sure critical */
+    var wsl = p.skills && p.skills.ws, CM = this.data.CLEAR_MOVES;
+    if (wsl > 0 && CM) {
+      p._wsHits = (p._wsHits || 0) + 1;
+      if (p._wsHits >= CM.weakSpotEvery(wsl)) {
+        p._wsHits = 0;
+        this.emit({ type: "fx", k: "crit", x: e.x, y: e.y - (e.radius || 10), ws: 1 });
+        return dv.critMul;
+      }
+    }
     if (this.rng() * 100 < dv.crit + (p.burstLeft > 0 && this.data.BURST ? this._burstCfg(p).critBonus : 0) + ((p.stats && p.stats.allyCrit) || 0)) {
       this.emit({ type: "fx", k: "crit", x: e.x, y: e.y - (e.radius || 10) });
       return dv.critMul;
@@ -1798,8 +1901,8 @@
     return keys[keys.length - 1][1];
   }
   /* ---- status effects and ground patches (data.js STATUS) ---- */
-  var DOT_SHOWN = { burn: 1, poison: 1, bleed: 1 };
-  var ST_BITS = { burn: 1, freeze: 2, wet: 4, root: 8, shock: 16, bleed: 32, poison: 64, curse: 128, daze: 256, chill: 512 };
+  var DOT_SHOWN = { burn: 1, poison: 1, bleed: 1, corrode: 1, sour: 1 };
+  var ST_BITS = { burn: 1, freeze: 2, wet: 4, root: 8, shock: 16, bleed: 32, poison: 64, curse: 128, daze: 256, chill: 512, smoke: 1024, corrode: 2048, sticky: 4096, sour: 8192, gilded: 16384, dazzled: 32768 };
   MissionSim.ST_BITS = ST_BITS;
   function stBits(e) { var b = 0, k; if (e.st) for (k in e.st) if (e.st[k].t > 0 && ST_BITS[k]) b |= ST_BITS[k]; return b; }
   MissionSim.prototype._setStatus = function (e, name, time, opt) {
@@ -1857,10 +1960,61 @@
 
   MissionSim.prototype._steam = function (x, y, k) { this.emit({ type: "fx", k: k || "steam", x: x, y: y }); };
   /* the hit's element meets the enemy: reactions first, then the element's own mark. Returns the knockback multiplier. */
-  MissionSim.prototype._applyElement = function (e, el, dmg, owner) {
+  /* how strong a move is, for its marks: 0 its element's starter (or any older move), 1-3 the fork it sits at */
+  MissionSim.prototype._moveFork = function (wid) {
+    var FI = this.data.FAN_INFO && wid ? this.data.FAN_INFO[wid] : null, M = this.data.MOVE_META && wid ? this.data.MOVE_META[wid] : null;
+    if (FI) return FI.fork || 0;
+    if (M && M.tier >= 4) return 2;
+    if (M && M.tier >= 2) return 1;
+    return 0;
+  };
+  /* Dec 2: a mark that took spreads to the slimes round it (STATUS.spread), and lightning arcs on (STATUS.arc) */
+  MissionSim.prototype._spreadStatus = function (e, name, fork, opt) {
+    var S = this.data.STATUS, SP = S && S.spread, n, r, i, o, list = [], pts = [];
+    if (!SP || fork < SP.minFork || !SP.kinds[name]) return;
+    n = SP.n[fork] || 0; r = SP.r[fork] || 0;
+    for (i = 0; i < this.enemies.length; i++) {
+      o = this.enemies[i];
+      if (o === e || o.dead || o.horde != null || (o.st && o.st[name] && o.st[name].t > 0)) continue;
+      if (dist2(e.x, e.y, o.x, o.y) <= r * r) list.push({ o: o, d: dist2(e.x, e.y, o.x, o.y) });
+    }
+    list.sort(function (a, b) { return a.d - b.d; });
+    for (i = 0; i < Math.min(n, list.length); i++) {
+      o = list[i].o;
+      if (name === "freeze" && (o.boss || o.emperor || o.lord)) this._setStatus(o, "chill", S.chillTime || 2.4, { quiet: true });
+      else this._setStatus(o, name, opt.time, { dps: opt.dps, owner: opt.owner, quiet: true });
+      pts.push(Math.round(o.x), Math.round(o.y - (o.radius || 10) * 0.6));
+    }
+    if (pts.length) this.emit({ type: "fx", k: "spread", s: name, x: Math.round(e.x), y: Math.round(e.y - (e.radius || 10) * 0.6), pts: pts, r: r });
+  };
+  MissionSim.prototype._arcFrom = function (e, dmg, fork, owner) {
+    var A = this.data.STATUS && this.data.STATUS.arc, n, i, o, best, bd, d, at = e, pts = [Math.round(e.x), Math.round(e.y - (e.radius || 10) * 0.6)], hit = {};
+    if (!A) return;
+    n = A.n[Math.min(fork, A.n.length - 1)] || 1; hit[e._id] = 1;
+    for (i = 0; i < n; i++) {
+      best = null; bd = A.r * A.r;
+      for (var j = 0; j < this.enemies.length; j++) {
+        o = this.enemies[j];
+        if (o.dead || hit[o._id] || o.horde != null) continue;
+        d = dist2(at.x, at.y, o.x, o.y);
+        if (d < bd) { bd = d; best = o; }
+      }
+      if (!best) break;
+      hit[best._id] = 1;
+      best.hp -= dmg * A.dmg; best.flash = 0.1;
+      this._setStatus(best, "shock", A.time * ((best.boss || best.emperor || best.lord) ? 0.4 : 1), { quiet: true });
+      this.emit({ type: "hit", enemyId: best._id, damage: dmg * A.dmg, x: best.x, y: best.y, r: best.radius || 10, f: 0, by: owner && owner.id != null ? owner.id : null, arc: 1 });
+      pts.push(Math.round(best.x), Math.round(best.y - (best.radius || 10) * 0.6));
+      at = best;
+      if (best.hp <= 0 && !best.dead) this._killEnemy(best, owner);
+    }
+    if (pts.length > 2) this.emit({ type: "fx", k: "arc", pts: pts });
+  };
+  MissionSim.prototype._applyElement = function (e, el, dmg, owner, wid) {
     var S = this.data && this.data.STATUS, c = S && S[el];
     if (!c) return 1;
-    var st = e.st || (e.st = {}), big = !!(e.boss || e.emperor || e.lord), tm = big ? (S.bossTime || 0.5) : 1, chance = c.chance, time = (c.time || 0) * tm, i, o, d, top = e.y - (e.radius || 10);
+    var fork = this._moveFork(wid), pw = (S.power && S.power[fork]) || 1;
+    var st = e.st || (e.st = {}), big = !!(e.boss || e.emperor || e.lord), tm = big ? (S.bossTime || 0.5) : 1, chance = Math.min(0.9, c.chance * pw), time = (c.time || 0) * tm * Math.sqrt(pw), i, o, d, top = e.y - (e.radius || 10);
     if (el === "water" && st.burn) { delete st.burn; this._steam(e.x, top); }
     if (el === "fire") {
       if (st.freeze) { delete st.freeze; this._setStatus(e, "wet", S.water.time * tm, { quiet: true }); this._steam(e.x, top); return 1; }
@@ -1884,11 +2038,21 @@
     }
     if (el === "machine" && st.wet) { chance *= 2; time *= 2; }
     if (this.rng() >= chance) return 1;
-    if (c.s === "burn") { if (!st.wet && !st.freeze) this._setStatus(e, "burn", time, { dps: dmg * c.dps, owner: owner }); }
-    else if (c.s === "freeze") { if (big) this._setStatus(e, "chill", S.chillTime || 2.4, {}); else this._setStatus(e, "freeze", time, {}); }
-    else if (c.s === "bleed" || c.s === "poison") this._setStatus(e, c.s, time, { dps: dmg * c.dps, owner: owner });
+    var SK = S.stack, pd;
+    if (c.s === "burn") { if (!st.wet && !st.freeze) { this._setStatus(e, "burn", time, { dps: dmg * c.dps, owner: owner }); this._spreadStatus(e, "burn", fork, { time: time, dps: dmg * c.dps * 0.6, owner: owner }); } }
+    else if (c.s === "freeze") { if (big) this._setStatus(e, "chill", S.chillTime || 2.4, {}); else this._setStatus(e, "freeze", time, {}); this._spreadStatus(e, "freeze", fork, { time: time * 0.8 }); }
+    else if (c.s === "poison") {
+      /* doses pile up (STATUS.stack): each one adds to what it takes a second, up to max doses */
+      pd = dmg * c.dps; if (st.poison && st.poison.t > 0 && SK) { st.poison.n = Math.min(SK.max, (st.poison.n || 1) + 1); st.poison.dps = Math.min(pd * SK.max, (st.poison.dps || 0) + pd); st.poison.t = Math.max(st.poison.t, time); }
+      else { this._setStatus(e, "poison", time, { dps: pd, owner: owner }); e.st.poison.n = 1; }
+      this._spreadStatus(e, "poison", fork, { time: time, dps: pd * 0.6, owner: owner });
+    }
+    else if (c.s === "bleed") this._setStatus(e, c.s, time, { dps: dmg * c.dps, owner: owner });
+    else if (c.s === "sour") { this._setStatus(e, "sour", time, { dps: dmg * c.dps, owner: owner }); this._spreadStatus(e, "sour", fork, { time: time, dps: dmg * c.dps * 0.6, owner: owner }); }
+    else if (c.s === "corrode") { this._setStatus(e, "corrode", time, { dps: dmg * c.dps, owner: owner }); this._spreadStatus(e, "corrode", fork, { time: time, dps: dmg * c.dps * 0.6, owner: owner }); }
     else if (c.s === "gust") { if (!big) this._setStatus(e, "stun", c.stun, { quiet: true }); this.emit({ type: "fx", k: "st", s: "gust", x: e.x, y: top - 8 }); return c.knock || 1; }
-    else this._setStatus(e, c.s, time, {});
+    else if (c.s === "shock") { this._setStatus(e, "shock", time, {}); this._arcFrom(e, dmg, fork, owner); }
+    else { this._setStatus(e, c.s, time, {}); this._spreadStatus(e, c.s, fork, { time: time }); }
     return 1;
   };
   /* timers, damage over time, and what the marks do to speed. Returns false if it died. */
@@ -2111,10 +2275,8 @@
     return hits;
   };
 
-  /* the rival lives in js/net/rival-sim.js */
   MissionSim.prototype.hurtEnemy = function (e, dmg, kbX, kbY, knock, owner, rolled, wid) {
     if (e && e.pvpOf) return this._pvpHit ? this._pvpHit(e, dmg, owner) : false;   /* a PvP stand-in (pvp-sim.js) */
-    if (e.rival && owner && owner.id === "rival") return false;        /* its own moves pass through it */
     if (!e || e.dead) return false;
     /* a biome that trusts you is left alone by your side's shots and blasts, unless you clicked it (faction-sim.js) */
     var hitter = owner && !owner.wild && owner.id != null ? this.player(owner.id) : null;
@@ -2131,7 +2293,7 @@
     var elM = 1;
     if (atk && atk.form) { elM = this._elemMul(wid, atk.form, e.type, e, e.x, e.y - (e.radius || 10) - 6); dmg *= elM; }
     /* a charm: its element hits a little harder, a critical gives a little back */
-    var GH = (atk && atk.gear && atk.id != null && atk === this.player(atk.id)) ? this._gear(atk) : null, gEl;
+    var GH = (atk && (atk.gear || atk.loot) && atk.id != null && atk === this.player(atk.id)) ? this._gear(atk) : null, gEl;
     if (GH) {
       gEl = this.data.ELEMENTS && this.data.ELEMENTS.moveElement ? this.data.ELEMENTS.moveElement(wid, atk.form) : null;
       if (gEl && GH.elem[gEl]) dmg *= GH.elem[gEl];
@@ -2145,7 +2307,11 @@
     /* the move's element leaves its mark, and may leave some of itself on the ground */
     var stEl = (atk && atk.form && this.data.ELEMENTS && this.data.STATUS) ? this.data.ELEMENTS.moveElement(wid, atk.form) : null, stKnock = 1;
     if (e.st && e.st.curse && this.data.STATUS) dmg *= this.data.STATUS.dark.taken;
-    if (stEl) { stKnock = this._applyElement(e, stEl, dmg, owner); this._maybePatch(e.x, e.y, stEl, dmg, owner, wid); }
+    if (e.st && e.st.corrode && this.data.STATUS && this.data.STATUS.rust) dmg *= this.data.STATUS.rust.taken;     /* Dec 3: corroded by a rust move */
+    if (e.st && e.st.dazzled && this.data.STATUS && this.data.STATUS.jackpot) dmg *= this.data.STATUS.jackpot.taken;   /* Dec 3: dazzled by a Jackpot move */
+    /* Dec 2: a magma slime's fire moves are magma (heavier burns, data.js STATUS.magma) */
+    if (stEl === "fire" && atk && atk.form && this.data.SPECIES[atk.form] && this.data.SPECIES[atk.form].family === "magma") stEl = "magma";
+    if (stEl) { stKnock = this._applyElement(e, stEl, dmg, owner, wid); this._maybePatch(e.x, e.y, stEl === "magma" ? "fire" : stEl, dmg, owner, wid, stEl === "magma" && this.rng() < 0.35); }
     if (e.vsBoss && atk && atk.id != null && this._vsBossHit) this._vsBossHit(e, this.player(atk.id), Math.min(dmg, Math.max(0, e.hp)));   /* Versus: who hurt the mini boss */
     if (this._warDmgMul && owner) dmg *= this._warDmgMul(owner, e);   /* 17z33: a war Captain hits its side's enemies harder */
     if (e.finale && this._finaleHit) this._finaleHit(e, owner);        /* who fought the Last Stand's Warlord */
@@ -2166,15 +2332,11 @@
     if (this._warLossOf) this._warLossOf(e, owner);                   /* its biome feels the loss at the front */
     if (this._nestLoss) this._nestLoss(e);                            /* and its nest is one fewer */
     if (e.wev && this._wevDown) this._wevDown(e, owner);               /* a world event's boss is down (event-sim.js) */
-    /* the rival's kills are its own: its XP, nothing dropped for you */
-    if (owner && owner.id === "rival" && this._rivalKill) return this._rivalKill(e);
     if (e.horde != null && this._hordeFell) this._hordeFell(e);        /* one of a keeper's horde: gone, its slots free (horde-sim.js) */
     var hOwn = this._hordeOwner ? this._hordeOwner(owner) : null;      /* a horde slime's kill is its keeper's */
     if (hOwn) owner = hOwn;
     /* a wild slime's kill (an infected one's, or one fighting it off) is nobody's: nothing dropped */
-    if (owner && owner.wild && e.rival && this._rivalFell) { this._rivalFell(e, owner); return this._wildKill(e, owner); }   /* 17z33: beaten out in the wild */
     if (owner && owner.wild && this._wildKill) return this._wildKill(e, owner);
-    if (e.rival && this._rivalDown) this._rivalDown(e, owner);
     e.dead = true;
     e.hp = 0;
     this.kills += 1;
@@ -2189,6 +2351,8 @@
       /* per-kind tally for catching: enough of one kind earns a try at that kind */
       p.killsBy = p.killsBy || {};
       p.killsBy[e.type] = (p.killsBy[e.type] || 0) + 1;
+      this._clearSoak(p, e);                                                       /* Dec 4: a Clear Slime soaks up its element */
+      if (e.dwarf && this._siegeKillHeat && this.siege) this._siegeKillHeat(p);        /* Dec 4: kills speed up your goo */
       if (owner && this.player(owner.id) === p) this._catchSpot(p, e);        /* enough of this kind: it lies there to be caught */
       p.killStreak = (p.killStreak || 0) + 1;
       /* 17z33: beating wild slimes out in the world freshens it up for training */
@@ -2199,13 +2363,9 @@
         if (p.trainKills >= (FR0.killsPer || 10)) { p.trainKills = 0; if (p.trainFresh < (FR0.max || 3)) { p.trainFresh += 1; this.emit({ type: "train.fresh", id: p.id, fresh: p.trainFresh }); } }
       }
       p.streakTimer = this._care().killStreakWindow || 4;
-      var c = this._care();
-      if (p.killStreak > 0 && p.killStreak % (c.killStreakEvery || 5) === 0) {
-        p.happiness = clamp((p.happiness || 0) + (c.killStreakHappiness || 4), 0, c.happinessMax || 100);
-      }
       /* Encounter totals that evolution branches read. */
       var kdef = this._enemies()[e.type] || {};
-      if (e.boss) { p.bossesBeaten = (p.bossesBeaten || 0) + 1; p.happiness = clamp((p.happiness || 0) + (c.bossJoy || 8), 0, c.happinessMax || 100); }   /* a big win together */
+      if (e.boss) { p.bossesBeaten = (p.bossesBeaten || 0) + 1; }
       p.killsSpecies = p.killsSpecies || {};
       p.killsSpecies[e.type] = (p.killsSpecies[e.type] || 0) + 1;
       if (kdef.attribute) {
@@ -2223,7 +2383,7 @@
       this.lairs = this.lairs || {}; this.lairs[e.lairKey] = "dead";
       for (oi = 0; oi < (LD.xpOrbs || 8); oi++) { oa = (Math.PI * 2 * oi) / (LD.xpOrbs || 8); this._spawnOrb("xp", e.x + Math.cos(oa) * 34, e.y + Math.sin(oa) * 26, Math.round((ldef.xp || 20) * (LD.xpMul || 2))); }
       this._spawnOrb("bits", e.x, e.y + 10, LD.bits || 60);
-      this.emit({ type: "lord.down", id: p ? p.id : null, enemyType: e.type, biome: e.lairBiome, x: e.x, y: e.y });
+      this.emit({ type: "lord.down", id: p ? p.id : null, enemyType: e.type, look: e.look || null, biome: e.lairBiome, x: e.x, y: e.y });
     }
     if (p && this._warKill && !(owner && owner.wild)) this._warKill(p, e);      /* 17z33: war merit, your land's pay, orders (warplay-sim.js) */
     if (e.lord && this._warLordDown) this._warLordDown(e);
@@ -2245,7 +2405,7 @@
   MissionSim.prototype._dropLoot = function (e) {
     var def = this._enemies()[e.type] || { xp: 6 };
     var rng = this.rng;
-    var xp = Math.round((def.xp || 6) * (0.85 + rng() * 0.3) * (e.boss && !def.boss ? 5 : 1));
+    var xp = Math.round((def.xp || 6) * (e.xpMul || 1) * (0.85 + rng() * 0.3) * (e.boss && !def.boss ? 5 : 1));   /* xpMul: a dwarf's night (dwarf-sim.js) */
     /* Classic-RPG-style: more for the field's toughness, scaled by how far it was above or below the one who beat it */
     var LVd = this.data.LEVELS;
     if (LVd) xp = Math.max(1, Math.round(xp * LVd.xpMul * this._xpGap(e, this._lootFor || this.player(this.localId) || this.players[0])));
@@ -2260,20 +2420,7 @@
       : (def.elite ? (heal.eliteChance != null ? heal.eliteChance : 0.6)
         : (heal.dropChance != null ? heal.dropChance : 0.3));
     if (rng() < chance) this._spawnOrb("heal", e.x + (rng() - 0.5) * 16, e.y + (rng() - 0.5) * 16, 1);
-    var care = (this.data && this.data.CARE) || this._defs.care;
-    var foodChance = (e.boss || def.boss) ? (care.bossMeatDropChance != null ? care.bossMeatDropChance : 1)
-      : (def.elite ? (care.eliteMeatDropChance != null ? care.eliteMeatDropChance : 0.6)
-        : (care.meatDropChance != null ? care.meatDropChance : 0.22));
-    if (rng() < foodChance) {
-      var roll = rng();
-      var kind = (this.data && this.data.rollFoodKind) ? this.data.rollFoodKind(roll) : "meat";
-      this._spawnOrb(kind, e.x + (rng() - 0.5) * 18, e.y + (rng() - 0.5) * 14, 1);
-    }
-    var sd = (this.data && this.data.SEED_DROP) || null;
-    if (sd && this.data.rollSeedKind) {
-      var seedChance = (e.boss || def.boss) ? sd.bossChance : (def.elite ? sd.eliteChance : sd.chance);
-      if (rng() < seedChance) this._spawnOrb(this.data.rollSeedKind(rng()), e.x + (rng() - 0.5) * 18, e.y + (rng() - 0.5) * 14, 1);
-    }
+    /* Dec 4: no food or seed drops (feeding is gone) */
   };
 
   MissionSim.prototype._spawnOrb = function (kind, x, y, value) {
@@ -2318,6 +2465,15 @@
     if (!flags.fieldEmperor && !flags.keepType && weatherApi()) {
       type = weatherApi().remapType(type, this, this.data, this.rng);
     }
+    /* Dec 4 (Isaac: the metal, gold and gummy slimes never show up in the wild): a paid slime asked for as a wild one
+     * comes as the plain slime it was made from (gold-line.js, gummy-line.js, metal-line.js wildAs) */
+    var pd = this._enemies()[type];
+    if (pd && pd.noWild && pd.wildAs && !flags.paidOk) type = pd.wildAs;
+    /* Dec 4 (Isaac: "get rid of all the enemy slimes. No enemy slimes in Night Siege"): in Night Siege only dwarves
+     * come (dwarf-sim.js), and dwarves never come anywhere else */
+    var isSiege = this._mode && this._mode() === "siege", dwd = this._enemies()[type];
+    if (isSiege && !(dwd && dwd.dwarf) && !flags.siegeOk) return null;
+    if (!isSiege && dwd && dwd.dwarf && !flags.dwarf) return null;
     var def = this._enemies()[type];
     if (!def) {
       var sp = this.data && this.data.SPECIES && this.data.SPECIES[type];
@@ -2395,7 +2551,7 @@
    * bosses, lords and field Emperors above; and the toughness that comes with it. */
   MissionSim.prototype._levelUp = function (e, def, flags) {
     var L = this.data && this.data.LEVELS, b, far, lv;
-    if (!L || e.rival) return;
+    if (!L ) return;
     b = (def && L.band[def.stageDisplay]) || [1, 4];
     far = Math.min(1, Math.sqrt(e.x * e.x + e.y * e.y) / L.farPx);
     lv = b[0] + (b[1] - b[0]) * (L.farFrac * far + (1 - L.farFrac) * this.rng());
@@ -2449,6 +2605,7 @@
     }
     /* rare world events (event-sim.js): their clock runs even while a partner is back in its egg */
     if (this._updateWev) this._updateWev(dt);
+    if (this._updateRally) this._updateRally(dt);                    /* Dec 4: Most Wanted, Sky Cache, turf news, truce (rally-sim.js) */
     this._updateMerchant();
     var heal = this._heal();
     this.worldFoodAcc += dt;
@@ -2574,7 +2731,7 @@
     this._ults = this._ults || [];
     var polys = this._ultPolys(U, p.mx, p.my, a);
     this._ults.push({ ownerId: p.id, U: U, t: 0, x: p.mx, y: p.my, a: a, fired: false, hits: [], leeched: 0, polys: polys });
-    this.emit({ type: "ult.start", id: p.id, w: U.id, name: U.name, form: p.form, pat: U.pat, x: p.mx, y: p.my, r: U.r, a: a, windup: U.windup, spread: U.spread, pop: U.pop || "", style: U.style || "", shield: U.shield || 0, say: U.say || "",
+    this.emit({ type: "ult.start", id: p.id, w: U.id, name: U.name, form: p.form, pat: U.pat, x: p.mx, y: p.my, r: U.r, a: a, windup: U.windup, spread: U.spread, pop: U.pop || "", style: U.style || "", el: U.el || "", shield: U.shield || 0, say: U.say || "",
       polys: polys, mark: U.mark || null, discs: !!(U.shape && U.shape.k === "discs") });
     return { ok: true, ult: U.id };
   };
@@ -2589,7 +2746,7 @@
       for (j = 0; j < this.enemies.length; j++) {
         e = this.enemies[j];
         if (e.dead || !(e.hp > 0) || !inPolys(z.polys, e.x, e.y, 1)) continue;
-        this._setStatus(e, z.status, 1.2, z.status === "burn" ? { dps: e.maxHp * ((e.boss || e.emperor || e.lord || e.rival) ? 0.004 : 0.04), owner: this.player(z.ownerId), quiet: !!(e.st && e.st.burn) } : { quiet: !!(e.st && e.st[z.status]) });
+        this._setStatus(e, z.status, 1.2, (z.status === "burn" || z.status === "poison") ? { dps: e.maxHp * ((e.boss || e.emperor || e.lord ) ? 0.004 : 0.04), owner: this.player(z.ownerId), quiet: !!(e.st && e.st[z.status]) } : { quiet: !!(e.st && e.st[z.status]) });
       }
     }
     for (i = list.length - 1; i >= 0; i--) {
@@ -2615,7 +2772,9 @@
         if (U.patch && this._addPatch) {
           for (k = 0; k < U.patch.n; k++) {
             a = u.a + (Math.PI * 2 * k) / Math.max(1, U.patch.n - 1);
-            q = this._addPatch(U.patch.kind, u.x + (k ? Math.cos(a) * U.r * 0.5 : 0), u.y + (k ? Math.sin(a) * U.r * 0.5 : 0), U.patch.r, p ? p.maxHp * 0.02 : 4, p, 9);
+            /* Dec 3: a line of them straight ahead (the Magma Fissure), or one in the middle and a ring round it */
+            if (U.patch.line) q = this._addPatch(U.patch.kind, u.x + Math.cos(u.a) * U.r * 2.1 * (k + 0.5) / U.patch.n, u.y + Math.sin(u.a) * U.r * 2.1 * (k + 0.5) / U.patch.n, U.patch.r, p ? p.maxHp * 0.02 : 4, p, 9);
+            else q = this._addPatch(U.patch.kind, u.x + (k ? Math.cos(a) * U.r * 0.5 : 0), u.y + (k ? Math.sin(a) * U.r * 0.5 : 0), U.patch.r, p ? p.maxHp * 0.02 : 4, p, 9);
             if (q && q.max != null) { q.t = q.max = U.patch.life; }
           }
         }
@@ -2634,7 +2793,7 @@
         h = u.hits[j]; if (h.t > u.t) continue;
         u.hits.splice(j, 1); e = h.e;
         if (e.dead || !(e.hp > 0)) continue;
-        big = !!(e.boss || e.emperor || e.lord || e.rival);
+        big = !!(e.boss || e.emperor || e.lord );
         dx = e.x - u.x; dy = e.y - u.y;
         if (h.lv >= 1) {
           /* x2.4 of its health, so a resisted hit still kills an ordinary enemy; the edge is only a quarter of that */
@@ -2643,6 +2802,8 @@
           this.hurtEnemy(e, dmg, n < 0 ? -dx : (dx || 1), n < 0 ? -dy : dy, Math.abs(n) * (big ? 0.3 : 1), p || { id: u.ownerId }, 1, U.id);
           if (U.leech && p && p.hp > 0 && u.leeched < U.leech) { u.leeched += 0.02; p.hp = Math.min(p.maxHp, p.hp + p.maxHp * 0.02); }
         }
+        /* Dec 3: the Jackpot pays out: everything it knocks out bursts into extra Goo */
+        if (U.loot && (e.dead || !(e.hp > 0)) && !e._jackpot) { e._jackpot = 1; this._spawnOrb("bits", e.x, e.y, U.loot * (big ? 5 : 1)); }
         if (e.dead || !(e.hp > 0)) continue;
         /* survivors, and the band just outside, are marked */
         k = (big ? 0.4 : 1) * (h.lv === 0 ? 0.6 : 1);
@@ -2709,6 +2870,7 @@
       p = this.players[i];
       if (p.atFarm || this._isEgg(p.form) || p.faint > 0 || p.downed || !(p.hp > 1)) continue;
       if (!w.hazardNear(p.mx, p.my, L.edge)) { p.burnT = 0; continue; }
+      if (this.data.CROSSING && this.data.fanElementOf && this.data.CROSSING.lavaProof[this.data.fanElementOf(p.burstForm || p.form)]) { p.burnT = 0; continue; }   /* Dec 2: fire and magma are at home on lava */
       p.burnT = (p.burnT || 0) + dt;
       if (p.burnT < L.every) continue;
       p.burnT -= L.every;
@@ -2754,6 +2916,7 @@
       e = this.spawnEnemy(type, { x: l.x, y: l.y, boss: true, keepType: true, quiet: true });
       if (!e) continue;
       e.lord = true; e.lairKey = l.key; e.lairBiome = l.biome;
+      if (this.data.LORD_LOOKS && this.data.LORD_LOOKS[l.biome]) e.look = this.data.LORD_LOOKS[l.biome].id;   /* Dec 4: its own lord (lords.js) */
       if (this.data.LEVELS) e.lv += this.data.LEVELS.lordLv - this.data.LEVELS.bossLv;   /* a lord is the top of its country */
       e.radius *= L.size;
       e.maxHp = e.hp = e.maxHp * L.hpMul * (1 + L.hpPerYear * year);
@@ -2774,6 +2937,38 @@
     for (i = 0; i < this.enemies.length; i++) { e = this.enemies[i]; if (e.pack && !e.dead) alive[e.pack] = 1; }
     for (k in this.packs) if (!alive[k]) delete this.packs[k];
     for (k in this.packs) if (!this.packs[k].awake && !this.packs[k].lord) this._packRoutine(this.packs[k], dt);
+    this._packFright(dt);
+  };
+  /* Dec 4 (Isaac: wild slimes "scatter when something big shows up"): a herd of small slimes that sees something
+   * big coming (a boss, a lord, a Crowned slime, a giant, or a keeper's slime at King or above) runs the other way */
+  MissionSim.prototype._packFright = function (dt) {
+    this._frightT = (this._frightT || 0) - dt;
+    if (this._frightT > 0) return;
+    this._frightT = 0.5;
+    var big = [], i, e, k, PK, j, b, d2, R = 300, si = this.data.moveStageIdx, small = {};
+    for (i = 0; i < this.enemies.length; i++) {
+      e = this.enemies[i];
+      if (e.dead) continue;
+      if (e.boss || e.lord || e.emperor || e.crown || e.giant) big.push(e);
+      if (e.pack && !(e.boss || e.lord || e.elite)) small[e.pack] = (small[e.pack] || 0) + 1;
+    }
+    for (i = 0; i < this.players.length; i++) { e = this.players[i]; if (e && e.form && !(e.faint > 0) && si && si(e.form) >= 4) big.push({ x: e.mx, y: e.my, pk: null }); }
+    if (!big.length) return;
+    for (k in this.packs) {
+      PK = this.packs[k];
+      if (PK.awake || PK.lord || PK.cx == null || !small[k] || PK.task === "flee" || PK.task === "sleep") continue;
+      for (j = 0; j < big.length; j++) {
+        b = big[j];
+        if (b.pack === k) continue;
+        d2 = (b.x - PK.cx) * (b.x - PK.cx) + (b.y - PK.cy) * (b.y - PK.cy);
+        if (d2 > R * R) continue;
+        var d = Math.sqrt(d2) || 1, ax = (PK.cx - b.x) / d, ay = (PK.cy - b.y) / d, nx = PK.cx + ax * 340, ny = PK.cy + ay * 340;
+        if (this._navReady && this._navReady() && this._lineClear && !this._lineClear(PK.cx, PK.cy, nx, ny, 14)) { nx = PK.cx + ay * 300; ny = PK.cy - ax * 300; }
+        PK.task = "flee"; PK.tx = nx; PK.ty = ny; PK.tT = 3.5;
+        this.emit({ type: "fx", k: "alert", x: PK.cx, y: PK.cy - 24 });
+        break;
+      }
+    }
   };
 
   /* ---------- Wild routines (Nov 20) ----------
@@ -2788,8 +2983,13 @@
     if (!PK.night && dark > 0.5) { if (PK.task !== "sleep") { PK.task = "sleep"; PK.tx = PK.cx; PK.ty = PK.cy; } return; }
     if (PK.task === "sleep") { PK.task = "graze"; PK.tT = 2 + this.rng() * 4; }
     PK.tT -= dt;
+    /* Dec 4 (Isaac: wild slimes with habits): a herd that has had a fright runs off, then settles where it ends up */
+    if (PK.task === "flee" && PK.tT <= 0) { PK.task = "graze"; PK.hx = PK.tx = PK.cx; PK.hy = PK.ty = PK.cy; PK.tT = 4 + this.rng() * 4; }
+    else if (PK.task === "play" && PK.tT <= 0) { PK.task = "graze"; PK.tT = 6 + this.rng() * 6; }
     if (PK.tT <= 0) {
       spot = this.rng() < (L.drinkChance || 0.45) ? this._drinkSpot(PK) : null;
+      /* and on a bright day, now and then, a herd stops grazing to play: they chase each other round in a ring */
+      if (!spot && dark < 0.3 && this.rng() < (L.playChance || 0.3)) { PK.task = "play"; PK.tx = PK.cx; PK.ty = PK.cy; PK.tT = 9 + this.rng() * 7; PK.ph = this.rng() * 6.28; return; }
       if (spot) { PK.task = "drink"; PK.tx = spot.x; PK.ty = spot.y; PK.tT = (L.drinkSec || 22) + this.rng() * 10; }
       else {
         PK.task = "graze";
@@ -2802,7 +3002,7 @@
     /* the herd's middle walks on, slowly; its members follow it about */
     d = Math.sqrt((PK.tx - PK.cx) * (PK.tx - PK.cx) + (PK.ty - PK.cy) * (PK.ty - PK.cy));
     if (d > 4) {
-      spd = (L.herdSpeed || 9) * (PK.night && dark > 0.5 ? (L.prowlSpeed || 1.6) : 1) * dt;
+      spd = (L.herdSpeed || 9) * (PK.night && dark > 0.5 ? (L.prowlSpeed || 1.6) : 1) * (PK.task === "flee" ? 8 : 1) * dt;
       n = Math.min(1, spd / d);
       nx = PK.cx + (PK.tx - PK.cx) * n; ny = PK.cy + (PK.ty - PK.cy) * n;
       if (w && w.isRaised && w.isRaised(nx, ny, 12)) { PK.tx = PK.cx; PK.ty = PK.cy; PK.tT = Math.min(PK.tT, 1); }
@@ -2878,7 +3078,7 @@
       if (e.dead) continue;
       if (e.crown) { n += 1; continue; }
       d = defs[e.type];
-      if (!d || d.boss || e.boss || e.emperor || e.lord || e.rival || e.plague || e.nem || e.nemesis || e.raider || e.spire || e.war || e.siege || e.rally || e.homeGuard) continue;
+      if (!d || d.boss || e.boss || e.emperor || e.lord || e.plague || e.nem || e.nemesis || e.raider || e.spire || e.war || e.siege || e.rally || e.homeGuard) continue;
       if (!seen[e.type]) { seen[e.type] = 1; pool.push(e.type); }
     }
     if (n >= cfg.maxAlive || !pool.length) return;
@@ -2951,10 +3151,10 @@
     if (this._updateNemeses) this._updateNemeses(dt);
     var SN = this.data.seasons, nightAggro = SN && SN.aggroScale ? SN.aggroScale(this) : 1, nightRate = SN && SN.atkRateScale ? SN.atkRateScale(this) : 1;
     /* Far from everyone (17z33): a plain wild slime further than LOD.far from every keeper,
-     * partner, ally, CPU teammate, rival and nemesis is updated one tick in LOD.every, with all the
+     * partner, ally, CPU teammate and nemesis is updated one tick in LOD.every, with all the
      * time it missed, so it ends up where it would have been. Nobody can see it (LOD.far is about
      * twice what any screen shows) and nothing near anyone changes; soldiers of a war, nemeses,
-     * rivals, the infected and slimes fighting each other are always updated every tick. */
+     * the infected and slimes fighting each other are always updated every tick. */
     var LOD = this.data.SIM_LOD, baseDt = dt, watchers = null, lodTick = 0, lodFar2 = 0, w2, wi;
     if (LOD && LOD.every > 1) {
       lodTick = this._lodTick = (this._lodTick || 0) + 1;
@@ -2963,13 +3163,13 @@
       for (p = 0; p < this.players.length; p++) { watchers.push(this.players[p].x, this.players[p].y, this.players[p].mx, this.players[p].my); }
       if (this.ally) watchers.push(this.ally.x, this.ally.y);
       for (ci = 0; ci < this.cpus.length; ci++) if (this.cpus[ci]) watchers.push(this.cpus[ci].x, this.cpus[ci].y);
-      for (i = 0; i < this.enemies.length; i++) { e = this.enemies[i]; if (!e.dead && (e.rival || e.nemesis)) watchers.push(e.x, e.y); }
+      for (i = 0; i < this.enemies.length; i++) { e = this.enemies[i]; if (!e.dead && e.nemesis) watchers.push(e.x, e.y); }
     }
     for (i = this.enemies.length - 1; i >= 0; i--) {
       e = this.enemies[i];
       dt = baseDt;
       if (e.dead) { this.enemies.splice(i, 1); continue; }
-      if (watchers && !e.rival && !e.nemesis && e.nemLead == null && !e.plague && !e.war && !e.rally && !(e.foeT > 0) && !e.lord && !e.wev) {
+      if (watchers && !e.nemesis && e.nemLead == null && !e.plague && !e.war && !e.rally && !(e.foeT > 0) && !e.lord && !e.wev) {
         w2 = 1e18;
         for (wi = 0; wi < watchers.length && w2 > lodFar2; wi += 2) w2 = Math.min(w2, dist2(e.x, e.y, watchers[wi], watchers[wi + 1]));
         if (w2 > lodFar2) {
@@ -2985,14 +3185,13 @@
       if (frozen) continue;                      /* a level-up breather: nobody moves, nobody bites */
       if (!this._tickStatus(e, dt)) continue;    /* burn, poison and the rest; it may die of them */
       if (e.stStun) continue;                    /* frozen solid or shocked */
-      if (e.rival && this._rivalAct) { this._rivalAct(e, dt); continue; }   /* the rival thinks for itself (rival-sim.js) */
       e.hitCd = Math.max(0, e.hitCd - dt * nightRate);
       e.hitCdM = Math.max(0, e.hitCdM - dt * nightRate);
       e.hitCdA = Math.max(0, (e.hitCdA || 0) - dt * nightRate);
       if (e.slowTime > 0) e.slowTime -= dt;
       else e.slow = 1;
       var wSpd = weatherApi() ? weatherApi().enemySpeedScale(this, this.data) : 1;
-      spd = (def.speed || 40) * (e.z0 >= 2 ? 1 : (wave.spdMul || 1)) * (e.slow || 1) * wSpd * (e.stSlow == null ? 1 : e.stSlow) * (e.rivalSpd || 1) * (e.vSpd || 1) * (e.spdMul || 1);
+      spd = (def.speed || 40) * (e.z0 >= 2 ? 1 : (wave.spdMul || 1)) * (e.slow || 1) * wSpd * (e.stSlow == null ? 1 : e.stSlow) * (e.vSpd || 1) * (e.spdMul || 1);
       closest = 1e15; ax = e.x; ay = e.y;
       var keeperSafe = !!this._keeper().invulnerable, tKey = null, fbD = 1e15, fbX = e.x, fbY = e.y, fbKey = null;
       var eFac = this._factionOf ? this._factionOf(e) : null;
@@ -3040,7 +3239,17 @@
           milling = true;
           e.zz = asleep ? 1 : 0;
           e.wT = (e.wT || 0) - dt;
-          if (e.wT <= 0) {
+          if (PK.task === "play" && PK.cx != null) {
+            /* playing: round and round a ring, each one chasing the one in front */
+            var pid = (e._id || 0) % 7, pa = (PK.ph || 0) + this.time * 1.7 + pid * 0.9, prr = 46 + pid * 4;
+            e.wx = PK.cx + Math.cos(pa) * prr; e.wy = PK.cy + Math.sin(pa) * prr * 0.7; e.wT = 0.3;
+            PC = { aggro: PC.aggro, wander: PC.wander, idleSpeed: (PC.idleSpeed || 0.4) * 2.4, forgetAt: PC.forgetAt };
+          } else if (PK.task === "flee" && PK.cx != null) {
+            /* frightened: everyone bolts, spread out, after the herd */
+            e.wx = PK.tx + (e.ox || 0) * 1.5; e.wy = PK.ty + (e.oy || 0) * 1.5; e.wT = 0.5;
+            PC = { aggro: PC.aggro, wander: PC.wander, idleSpeed: (PC.idleSpeed || 0.4) * 3.4, forgetAt: PC.forgetAt };
+          }
+          if (e.wT <= 0 && PK.task !== "play" && PK.task !== "flee") {
             e.wT = 1.5 + this.rng() * 3;
             var wa = this.rng() * Math.PI * 2, wr = this.rng() * PC.wander;
             if (PK.cx != null && !PK.lord) {
@@ -3099,7 +3308,7 @@
        * keeper's side into the Sprout zone (a whole pack chased a freshly hatched partner in, again and again);
        * it stops at the edge, and one that wandered in walks back out */
       var Zs = this.data.RESPAWN && this.data.RESPAWN.zone;
-      if (Zs && this._startZone && e.z0 != null && e.z0 < 2 && !e.rally && !e.rival && !e.nemesis && !e.plague && !e.siege) {   /* Night Siege attackers come in anyway */
+      if (Zs && this._startZone && e.z0 != null && e.z0 < 2 && !e.rally && !e.nemesis && !e.plague && !e.siege) {   /* Night Siege attackers come in anyway */
         if (this._startZone(e.x, e.y) >= 2) { var dz0 = Math.sqrt(e.x * e.x + e.y * e.y) || 1, rz0 = Zs.seedling + 120; ax = e.x / dz0 * rz0; ay = e.y / dz0 * rz0; tKey = null; milling = false; idle = false; }
         else if (tKey != null && this._startZone(ax, ay) >= 2) { tKey = null; idle = true; }
       }
@@ -3133,7 +3342,7 @@
       /* A freshly hit enemy is shoved back and briefly stops advancing. */
       if (e.kbStun > 0) e.kbStun -= dt;
       else if (!idle) {
-        var mv = this._slide(e.x, e.y, n.x * spd * dt, n.y * spd * dt, this._navRad(e), this._crossOf(e.type)), ex0 = e.x, ey0 = e.y;
+        var mv = this._slide(e.x, e.y, n.x * spd * dt, n.y * spd * dt, this._navRad(e), this._crossFor(e)), ex0 = e.x, ey0 = e.y;
         e.x = mv.x; e.y = mv.y;
         if (!milling && !(e.unT > 0) && spd > 1) {
           var moved = Math.sqrt((e.x - ex0) * (e.x - ex0) + (e.y - ey0) * (e.y - ey0));
@@ -3143,7 +3352,7 @@
         if (e.siege && this._siegeBlock) this._siegeBlock(e, ex0, ey0);      /* a standing fence stops it (siege-sim.js) */
       }
       if (e.kvx || e.kvy) {
-        var kpos = this._slide(e.x, e.y, e.kvx * dt, e.kvy * dt, Math.max(4, (e.radius || 10) * 0.6), this._crossOf(e.type));
+        var kpos = this._slide(e.x, e.y, e.kvx * dt, e.kvy * dt, Math.max(4, (e.radius || 10) * 0.6), this._crossFor(e));
         e.x = kpos.x; e.y = kpos.y;
         var kd = Math.exp(-(((this.data && this.data.KNOCKBACK) || {}).decay || 11) * dt);
         e.kvx *= kd; e.kvy *= kd;
@@ -3164,11 +3373,17 @@
         if (cm && cm.hp > 0 && !this._isEgg(cm.form)) this._separateFrom(e, cm.x, cm.y, this._actorRad(cm.form));
       }
       var wAtk = weatherApi() ? weatherApi().enemyAtkScale(this, this.data) : 1;
-      dmg = (def.damage || 7) * (e.z0 >= 2 ? 1 : (wave.dmgMul || 1)) * (e.dmgMul || 1) * wAtk * (e.st && e.st.daze && this.data.STATUS ? this.data.STATUS.holy.dealt : 1);
+      dmg = (def.damage || 7) * (e.z0 >= 2 ? 1 : (wave.dmgMul || 1)) * (e.dmgMul || 1) * wAtk * (e.st && e.st.daze && this.data.STATUS ? this.data.STATUS.holy.dealt : 1) * (e.st && e.st.smoke && this.data.STATUS && this.data.STATUS.exhaust ? this.data.STATUS.exhaust.dealt : 1) * (e.st && e.st.sour && this.data.STATUS && this.data.STATUS.sour ? this.data.STATUS.sour.dealt : 1);
       if (bite && bite.fence != null) { if (bite.fence >= 0) this._siegeFenceBite(e, bite.fence, dmg, def); }
       else if (bite && bite.egg != null) { if (bite.egg >= 0) this._siegeBite(e, bite.egg, dmg, def); }
       else if (bite) { if (!bite.wander) this._wildBite(e, bite, dmg * (e.horde != null && this._hordeDmg ? this._hordeDmg(e) : 1) * (e.war && this.data.WAR ? this.data.WAR.fightMul : (e._feuding && this.data.FEUD ? this.data.FEUD.dmgMul : 1)), dt); }
-      else this._contactHits(e, def, dmg, dt);
+      else {
+        if (!e.dwKeep) this._contactHits(e, def, dmg, dt);              /* Dec 4: a crossbowman never hits up close: it only shoots */
+        /* Dec 2: and, coming for a player's slime, its element's move (wild-moves-sim.js) */
+        if (this._wildMove && !milling && !idle && tKey && (tKey.charAt(0) === "m" || tKey.charAt(0) === "t") && tKey.charAt(1) === ":") this._wildMove(e, dmg, tKey, dt);
+      }
+      if (e.dwarf && this._dwarfMove) this._dwarfMove(e, dmg, dt);       /* Night Siege's dwarves (dwarf-sim.js) */
+      if (e.cast > 0) e.cast -= dt;
     }
     dt = baseDt;
     this._resolveBodies();
@@ -3202,6 +3417,15 @@
   /* ---------- Terrain steering and body collision (Nov 15) ---------- */
   MissionSim.prototype._navRad = function (e) { return Math.max(4, (e.radius || 10) * 0.6); };
   /* can this kind go over water? (by kind; a slime that morphs takes its new body's) */
+  /* Dec 2: how a slime in the world crosses (data.js CROSSING). One of your horde: by its element only. A wild one:
+   * by its body as before, but a fire or magma one that walks also walks on lava. */
+  MissionSim.prototype._crossFor = function (e) {
+    var C = this.data.CROSSING, el = C && this.data.fanElementOf ? this.data.fanElementOf(e.type) : null, b;
+    if (!C) return this._crossOf(e.type);
+    if (e.horde != null) return C.horde[el] || 0;
+    b = this._crossOf(e.type);
+    return b === 0 && C.lavaProof[el] ? 3 : b;
+  };
   MissionSim.prototype._crossOf = function (id) {
     var BI = this.data && this.data.biomes;
     return BI && BI.crossOf ? BI.crossOf(id) : 0;
@@ -3318,7 +3542,7 @@
 
   /* Unit direction an enemy should walk to reach (ax, ay). */
   MissionSim.prototype._steer = function (e, ax, ay, key, dt) {
-    var direct = norm(ax - e.x, ay - e.y), cross = this._crossOf(e.type);
+    var direct = norm(ax - e.x, ay - e.y), cross = this._crossFor(e);
     if (!key || !this._navReady()) return direct;
     /* 17z33: a crowd that starts hunting together spreads its first look at the ground over a few ticks */
     if (e.navT == null) { e.navT = ((e._id || 0) % 8) * 0.035; e.navKey = key; e.navDirect = true; return this._skirt(e, direct); }
@@ -3359,7 +3583,7 @@
     if (!dir || (!dir.x && !dir.y)) return false;
     var w = this.data && this.data.world, T = this._navT || this._tileSize() || 48, r = this._navRad(e), a = T * 0.55 + r;
     if (!w || !w.isRaised) return true;
-    return !w.isRaised(e.x + dir.x * a, e.y + dir.y * a, r, this._crossOf(e.type));
+    return !w.isRaised(e.x + dir.x * a, e.y + dir.y * a, r, this._crossFor(e));
   };
   /* Blocked straight ahead: turn along the shore (always the same way for a while, so it follows the edge
    * round instead of dithering), the smallest turn that is open. Open ahead: straight on. */
@@ -3391,6 +3615,36 @@
   /* Bodies only push the ones beside them. Bucketed on a coarse grid (17z33): it used to test every
    * slime on the map against every other, three times a tick, so a war's worth of soldiers next to
    * the host (or any crowd) cost the square of the crowd. Same pairs, same order, far fewer tests. */
+  /* Dec 4: what the sky does for this slime's moves now, worked out once a second */
+  MissionSim.prototype._skyMul = function (owner) {
+    var W = weatherApi(), SN = this.data.seasons, form = owner.burstForm || owner.form, c = owner._sky;
+    if (c && c.f === form && this.time - c.t < 1) return c.m;
+    var el = this.data.ultElementOf ? this.data.ultElementOf(form) : null, sid = SN && SN.info ? SN.info(this.time).id : null;
+    var m = W && W.elementBoost ? W.elementBoost(el, this.weather && this.weather.id, sid).mul : 1;
+    owner._sky = { f: form, t: this.time, m: m };
+    return m;
+  };
+  /* Dec 4: a Clear Slime soaks up the element of what it knocks out (data.js CLEAR.soak) */
+  MissionSim.prototype._clearSoak = function (p, e) {
+    var C = this.data.CLEAR, S = C && C.soak, B = this.data.BRANCH, el, k, order;
+    if (!S || !p || p.form !== C.form) return;
+    if (this._mode && this._mode() === "siege") return;          /* Night Siege: the element is picked at the start */
+    el = this.data.ultElementOf ? this.data.ultElementOf(e.type) : null;
+    order = C.order || [];
+    if (el && order.indexOf(el) < 0 && B && B.pairs) for (k in B.pairs) if (B.pairs[k] === el) el = k;   /* ice counts for water, magma for fire... */
+    if (!el || order.indexOf(el) < 0) return;                                                           /* gold, gummy, metal: not on offer */
+    p.soak = p.soak || {};
+    p.soak[el] = (p.soak[el] || 0) + 1;
+    this.emit({ type: "elem.soak", id: p.id, el: el, n: p.soak[el], need: S.need, x: e.x, y: e.y });
+    if (p.soak[el] === S.need) {
+      p.elemCan = p.elemCan || [];
+      if (p.elemCan.indexOf(el) < 0) p.elemCan.push(el);
+      if (p.kind === "cpu" || p.away || p.hasKeeper === false) return;
+      p.elemOffer = { n: (p.elemOfferN = (p.elemOfferN || 0) + 1), els: p.elemCan.slice(), fresh: el };
+      this.emit({ type: "elem.offer", id: p.id, el: el });
+    }
+  };
+  function byNum(p, q) { return p - q; }
   MissionSim.prototype._separateEnemies = function () {
     var list = this.enemies, n = list.length, i, j, a, b, dx, dy, min, d2, d, push, wa, wb, nx, ny, pa, pb, ang;
     var CELL = 96, grid = this._sepGrid || (this._sepGrid = {}), key, gx, gy, ox, oy, bucket, bi, big = 0, cells = this._sepCells || (this._sepCells = []);
@@ -3410,7 +3664,7 @@
       gx = Math.floor(a.x / CELL); gy = Math.floor(a.y / CELL);
       cells.length = 0;
       for (oy = -1; oy <= 1; oy++) for (ox = -1; ox <= 1; ox++) { bucket = grid[(gx + ox + 32768) * 65536 + (gy + oy + 32768)]; if (bucket) for (bi = 0; bi < bucket.length; bi++) if (bucket[bi] > i) cells.push(bucket[bi]); }
-      cells.sort(function (p, q) { return p - q; });
+      if (cells.length > 1) cells.sort(byNum);                          /* Dec 3 (perf): one comparator, not a new one per slime */
       for (bi = 0; bi < cells.length; bi++) {
         j = cells[bi];
         b = list[j];
@@ -3425,8 +3679,8 @@
         else { nx = dx / d; ny = dy / d; }
         push = (min - d) * 0.5;
         wa = (a.radius || 10) * (a.radius || 10); wb = (b.radius || 10) * (b.radius || 10);
-        pa = this._slide(a.x, a.y, -nx * push * 2 * wb / (wa + wb), -ny * push * 2 * wb / (wa + wb), this._navRad(a), this._crossOf(a.type));
-        pb = this._slide(b.x, b.y, nx * push * 2 * wa / (wa + wb), ny * push * 2 * wa / (wa + wb), this._navRad(b), this._crossOf(b.type));
+        pa = this._slide(a.x, a.y, -nx * push * 2 * wb / (wa + wb), -ny * push * 2 * wb / (wa + wb), this._navRad(a), this._crossFor(a));
+        pb = this._slide(b.x, b.y, nx * push * 2 * wa / (wa + wb), ny * push * 2 * wa / (wa + wb), this._navRad(b), this._crossFor(b));
         a.x = pa.x; a.y = pa.y; b.x = pb.x; b.y = pb.y;
       }
     }
@@ -3475,7 +3729,7 @@
   /* ---------- catching (17z33, Isaac) ----------
    * Beat enough of one kind (CAPTURE.koByStage) and the next of it you defeat doesn't vanish: it lies where it
    * fell for CAPTURE.waitSec, for you alone (online, nobody else can take it). Walk up and press E for one try
-   * (progression.js capture). Fail, or wait too long, and it fades away. Bosses, the infected, nemeses, rival
+   * (progression.js capture). Fail, or wait too long, and it fades away. Bosses, the infected, nemeses
    * keepers' partners and raiders never stay down to be caught, and not in Versus. */
   MissionSim.prototype._catchSpot = function (p, e) {
     /* Dec 1 (Isaac): catching is recruiting now. No tally and no dice: if your horde has room for it and it
@@ -3535,6 +3789,112 @@
     }
   };
 
+  /* Dec 3: a Jackpot move fires: it pays its Drops and plays its luck (gold-moves.js MONEY). Returns what its hit is
+   * multiplied by. Slot Machine and Big Investment do their own thing on top. */
+  MissionSim.prototype._jackpotPay = function (owner, def, ox, oy, target) {
+    var G = this.data.GOLD_MOVES, M = G.money, me = owner && owner.id != null ? this.player(owner.id) : null, i, e, d2;
+    if (!me) return 1;                                        /* a wild Gold slime plays for free */
+    var x = Math.round(ox), y = Math.round(oy), hh = Math.round(this.data.stageHeight && me.form ? this.data.stageHeight(me.form) : 50);   /* how tall it stands, so the reels sit over its head */
+    if (def.invest) {
+      var I = M.invest, sunk = Math.floor((me.bits || 0) * I.share);
+      if (sunk > 0) { me.bits -= sunk; this.emit({ type: "bits", id: me.id, amount: -sunk, bits: me.bits, source: "invest" }); }
+      var mul = I.base + I.per * Math.sqrt(sunk), crit = this.rng() < Math.min(I.critMax, sunk * I.critPer);
+      if (crit) mul *= I.crit;
+      var shower = sunk > 0 && this.rng() < Math.min(I.showerMax, sunk * I.showerPer);
+      this.emit({ type: "fx", k: "invest", w: def.id, id: me.id, x: x, y: y, tx: target ? Math.round(target.x) : x, ty: target ? Math.round(target.y) : y, sunk: sunk, crit: crit ? 1 : 0, shower: shower ? 1 : 0 });
+      if (shower && target) {
+        var sd = (def.levels[0].damage || 10) * mul * I.shower;
+        for (i = 0; i < this.enemies.length; i++) { e = this.enemies[i]; if (e.dead || e.horde || e === target) continue; d2 = (e.x - target.x) * (e.x - target.x) + (e.y - target.y) * (e.y - target.y); if (d2 <= I.showerR * I.showerR) this.hurtEnemy(e, sd, 0, 0, 0, me, 1, def.id); }
+      }
+      return mul;
+    }
+    if (def.slots) {
+      var S = M.slot;
+      if ((me.bits || 0) < S.cost) return M.broke;                       /* can't pay: a plain, weaker burst */
+      me.bits -= S.cost; this.emit({ type: "bits", id: me.id, amount: -S.cost, bits: me.bits, source: "slots" });
+      var sy = S.symbols, r0 = sy[Math.floor(this.rng() * sy.length)], reels = [r0];
+      for (i = 1; i < 3; i++) reels.push(this.rng() < S.stick ? r0 : sy[Math.floor(this.rng() * sy.length)]);
+      var hit = reels[0] === reels[1] && reels[1] === reels[2] ? reels[0] : null, out = 1;
+      this.emit({ type: "fx", k: "slots", w: def.id, id: me.id, x: x, y: y, h: hh, reels: reels, hit: hit });
+      if (hit === "seven") out = S.seven.mul;
+      else if (hit === "cherry") { if (me.maxHp) me.hp = Math.min(me.maxHp, (me.hp || 0) + me.maxHp * S.cherry.heal); }
+      else if (hit === "bell") { for (i = 0; i < this.enemies.length; i++) { e = this.enemies[i]; if (e.dead || e.horde) continue; d2 = (e.x - ox) * (e.x - ox) + (e.y - oy) * (e.y - oy); if (d2 <= S.bell.r * S.bell.r) this._setStatus(e, "dazzled", S.bell.time, {}); } }
+      else if (hit === "coin") { me.bits = (me.bits || 0) + S.coin.pay; this.emit({ type: "bits", id: me.id, amount: S.coin.pay, bits: me.bits, source: "slots" }); }
+      else if (hit === "skull") {
+        if (me.maxHp && this.hurtBud) this.hurtBud(me, me.maxHp * S.skull.hurt, null);
+        var sk = (def.levels[0].damage || 10) * S.skull.mul;
+        for (i = 0; i < this.enemies.length; i++) { e = this.enemies[i]; if (e.dead || e.horde) continue; d2 = (e.x - ox) * (e.x - ox) + (e.y - oy) * (e.y - oy); if (d2 <= S.skull.r * S.skull.r) this.hurtEnemy(e, sk, 0, 0, 0, me, 1, def.id); }
+      }
+      return out;
+    }
+    if ((me.bits || 0) < M.cost) return M.broke;                          /* broke: weaker, and no luck to play */
+    me.bits -= M.cost;
+    var RL = G.roll, rr = this.rng(), ri = 0, acc = 0;
+    for (ri = 0; ri < RL.length; ri++) { acc += RL[ri][1]; if (rr < acc) break; }
+    ri = Math.min(ri, RL.length - 1);
+    if (ri === RL.length - 1) this.emit({ type: "fx", k: "jackpot", w: def.id, id: me.id, x: x, y: y, h: hh });
+    return RL[ri][0];
+  };
+  /* Dec 3: a Jackpot Gold earns a quarter more Drops (pays for its moves) */
+  MissionSim.prototype._goldEarn = function (p) {
+    var G = this.data.GOLD_MOVES; if (!G || !G.money || !p) return 1;
+    var w = p.weapons || [], i;
+    for (i = 0; i < w.length; i++) if (G.side[w[i].id] === "jackpot") return G.money.earn;
+    return 1;
+  };
+  /* Dec 3: a Gummy that has picked its side is that side's slime (gummy-line.js): taking a Sour move turns a Boba Cube
+   * into a Lime Fizz, and so on up the line. Same stage, same health; it carries on growing up its own side. */
+  MissionSim.prototype._gummyTurn = function (p) {
+    var sd = this._gummySide(p), to;
+    if (!sd || !p.form) return false;
+    to = this.data.gummyForm(p.form, sd);
+    if (to === p.form) return false;
+    var from = p.form; p.form = to; p._statsKey = null;
+    p.formsReached = p.formsReached || {}; p.formsReached[to] = true;
+    this.emit({ type: "fx", k: "gummyTurn", id: p.id, from: from, to: to, side: sd, x: Math.round(p.mx != null ? p.mx : p.x), y: Math.round(p.my != null ? p.my : p.y) });
+    return true;
+  };
+  /* Dec 3: a Gold that has picked its side is that side's slime (gold-line.js): taking a Jackpot move turns a Gilded
+   * Goldie into a Lucky Goldie, and so on up the line, like the Gummy. */
+  MissionSim.prototype._goldSide = function (p) {
+    var G = this.data.GOLD_MOVES, w = (p && p.weapons) || [], i;
+    if (!G || !p || !this.data.SPECIES[p.form] || this.data.SPECIES[p.form].family !== "gold") return "";
+    function sd(id) { var s = G.side[id]; return s === "midas" || s === "jackpot" ? s : ""; }      /* (the starter is both sides') */
+    for (i = 0; i < w.length; i++) if (sd(w[i].id)) return sd(w[i].id);
+    if (p.skills) for (i in p.skills) if (sd(i) && p.skills[i] > 0) return sd(i);
+    return "";
+  };
+  MissionSim.prototype._goldTurn = function (p) {
+    var sd = this._goldSide(p), to;
+    if (!sd || !p.form || !this.data.goldForm) return false;
+    to = this.data.goldForm(p.form, sd);
+    if (to === p.form) return false;
+    var from = p.form; p.form = to; p._statsKey = null;
+    p.formsReached = p.formsReached || {}; p.formsReached[to] = true;
+    this.emit({ type: "fx", k: "goldTurn", id: p.id, from: from, to: to, side: sd, x: Math.round(p.mx != null ? p.mx : p.x), y: Math.round(p.my != null ? p.my : p.y) });
+    return true;
+  };
+  /* Dec 3: a Gummy's side ("sour" / "sweet" / ""), from the first fork it picked (horde-sim.js _hordeSide) */
+  MissionSim.prototype._gummySide = function (p) {
+    if (!this._hordeSide || !p) return "";
+    return this._hordeSide(p, "sour") ? "sour" : this._hordeSide(p, "sweet") ? "sweet" : "";
+  };
+  /* Dec 4: qz-line.js QZ.reflect (notes: private-art/NOTES.md) */
+  MissionSim.prototype._qzReflect = function (p, dmg, from) {
+    var Q = this.data.QZ, W = this.data.WEAPONS, EL = this.data.ELEMENTS, def, a, ch, e, back;
+    if (!Q || !Q.is(p.form) || !from || !from.w || !W) return false;
+    def = W[from.w];
+    if (!def || def.type === "arc" || def.phys || !(EL && EL.moveElement && EL.moveElement(from.w))) return false;
+    a = this._ro() ? this._attrsEff(p) : { luk: 1, int: 1 };
+    ch = Math.min(Q.reflect.max, Q.reflect.base + Q.reflect.perLuk * (a.luk || 0));
+    if (this.rng() >= ch) return false;
+    p.budInvuln = Math.max(p.budInvuln || 0, 0.2);
+    e = from.eid != null ? this._enemyById(from.eid) : null;
+    back = dmg * Math.min(Q.reflect.dmgMax, Q.reflect.dmgBase + Q.reflect.perInt * (a.int || 0));
+    this.emit({ type: "fx", k: "reflect", x: p.mx, y: p.my - 18, id: p.id, tx: e ? e.x : null, ty: e ? e.y : null });
+    if (e && !e.dead) this.hurtEnemy(e, back, e.x - p.mx, e.y - p.my, 60, p, 1, "crystalGleam");
+    return true;
+  };
   MissionSim.prototype.hurtBud = function (p, dmg, from) {
     if (this._isEgg(p.form)) return;
     if (p.faint > 0 || p.budInvuln > 0 || p.hp <= 0) return;
@@ -3549,17 +3909,20 @@
         return;
       }
     }
+    if (from && this._qzReflect(p, dmg, from)) return;                                     /* Dec 4: qz-line.js */
     /* Vitality's soft defence shaves a flat amount off every hit (never below 1) */
     if (dv) dmg = Math.max(1, dmg - dv.softDef);
+    if (p.st && p.st.curse && this.data.STATUS) dmg *= this.data.STATUS.dark.taken;          /* Dec 2: cursed by a dark move: hits hurt more */
+    if (p.st && p.st.corrode && this.data.STATUS && this.data.STATUS.rust) dmg *= this.data.STATUS.rust.taken;
     if (p.burstLeft > 0 && this.data.BURST) dmg *= this._burstCfg(p).guard;
     if (p.stats && p.stats.allyGuard) dmg *= p.stats.allyGuard;
+    if (p.stats && p.stats.takenMul) dmg *= p.stats.takenMul;                                 /* Dec 3: Sour Gummy shrugs hits off, Sweet feels them */
     if (from && from.type) dmg = Math.max(1, dmg * this._elemMul(null, from.type, p.form, p, p.mx, p.my - 26, p.id));
+    if (from && this._foeCrit) dmg *= this._foeCrit(from, p);                               /* Dec 4: a grown enemy's luck (foe-grow-sim.js) */
     var incoming = dmg * (p.desperation ? (c.desperationDamageIn || 1) : 1);
     p.hp -= incoming;
     p.sinceHit = 0;
     p.budInvuln = this._player().iFrame || 0.35;
-    if (incoming >= p.maxHp * (c.heavyHitRatio || 0.25)) p.happiness = clamp((p.happiness || 0) - (c.heavyHitHappinessLoss || 6), 0, c.happinessMax || 100);
-    else p.happiness = clamp((p.happiness || 0) - (c.hitHappinessLoss || 2), 0, c.happinessMax || 100);
     this.emit({ type: "hurt", who: "bud", id: p.id, amount: incoming, hp: p.hp });
     var R = rarityApi();
     if (R && R.noteBudHit) R.noteBudHit(p);
@@ -3571,9 +3934,9 @@
     }
     if (p.hp <= 0) {
       p.hp = 0;
+      if (this._foeGrow && this._foeOf) { var kf = this._foeOf(from); if (kf) this._foeGrow(kf, "player", null); }   /* Dec 4: whoever knocked you out grows from it */
       p.faints = (p.faints || 0) + 1;
       if (R && R.noteFaintSignal) R.noteFaintSignal(p);
-      p.happiness = clamp((p.happiness || 0) + (c.faintJoy != null ? c.faintJoy : -12), 0, c.happinessMax || 100);   /* fainting is no fun */
       if (!this._keeper().invulnerable) {
         p.faint = 4;
         this.emit({ type: "faint", id: p.id });
@@ -3626,11 +3989,9 @@
        * Scan Range, level-up picks...). Then it flies straight to that keeper and keeps to it. Nothing
        * drifts, and the partner doesn't pull drops in (a job level-up still does: levelMagnet). */
       best = null; bd = 1e18;
-      var isFood = !!(this.data && this.data.FOOD && this.data.FOOD[o.kind]);
       for (p = 0; p < this.players.length; p++) {
         pl = this.players[p];
         if (pl.atFarm || pl.away) continue;
-        if (isFood && this._bagFull(pl)) continue;                          /* 17z33: a full bag leaves food on the ground */
         tx = pl.hasKeeper === false ? pl.mx : pl.x; ty = pl.hasKeeper === false ? pl.my : pl.y;
         d = Math.sqrt(dist2(o.x, o.y, tx, ty));
         if (d < rad + 8) { this._eatOrb(pl, o); eaten = true; break; }
@@ -3668,9 +4029,6 @@
     }
   };
 
-  /* 17z33: how much food a keeper carries (seeds don't count), and the cap */
-  MissionSim.prototype._foodCount = function (p) { var F = this.data && this.data.FOOD, n = 0, k; for (k in (p.bag || {})) if (F && F[k] && !F[k].rare) n += p.bag[k] || 0; return n; };
-  MissionSim.prototype._bagFull = function (p) { var c = this._care(); return !!c.bagMax && this._foodCount(p) >= c.bagMax; };
   /* ranch gates this keeper's side holds: nests in land its side owns (farm-gates.js shows the same) */
   MissionSim.prototype._gateCount = function (p) {
     var W = this.data && this.data.world, k, st, n = 0, span;
@@ -3697,7 +4055,7 @@
         this._tryLevel(p);
       }
     } else if (o.kind === "bits") {
-      p._bitFrac = (p._bitFrac || 0) + (o.value || 0) * this._lab(p).bits * (this._homeOn && p.free && this.data.HOME ? this.data.HOME.free.bits : 1);   /* home-sim.js: a freelancer's pay */
+      p._bitFrac = (p._bitFrac || 0) + (o.value || 0) * this._lab(p).bits * this._goldEarn(p) * (this._homeOn && p.free && this.data.HOME ? this.data.HOME.free.bits : 1);   /* home-sim.js: a freelancer's pay */
       p.bits = (p.bits || 0) + Math.floor(p._bitFrac); p._bitFrac -= Math.floor(p._bitFrac);
     } else if (o.kind === "evo") {
       if (this._vsMeterAdd) this._vsMeterAdd(p, o.value || 1, true, o.x, o.y);   /* Versus: a cache's MORPH orb */
@@ -3708,10 +4066,6 @@
       if (p.hasKeeper) p.keeperHp = Math.min(p.keeperMaxHp, p.keeperHp + p.keeperMaxHp * (h.keeperHp != null ? h.keeperHp : 0.2));
     } else if (String(o.kind).indexOf("chest_") === 0) {
       if (this._openChest) this._openChest(p, o.kind);                 /* a pylon's chest (spire-sim.js) */
-    } else if (this.data && ((this.data.FOOD && this.data.FOOD[o.kind]) || (this.data.isSeed && this.data.isSeed(o.kind)))) {
-      /* Food is stored, never eaten in battle. No bag limit. */
-      p.bag = p.bag || {};
-      p.bag[o.kind] = (p.bag[o.kind] || 0) + (o.value || 1);
     }
     this.emit({ type: "pickup", kind: o.kind, id: p.id, value: o.value, x: o.x, y: o.y, bits: p.bits, xp: p.xp, hp: p.hp });
   };
@@ -3740,7 +4094,7 @@
       p.keeperLevel += 1;
       p.keeperXpNext = this._keeperNeed(p.keeperLevel);
       /* classic RPG rule: reaching the level after L gives floor(L / 5) + 3 status points */
-      var RO = this._ro(), gain = RO ? RO.pointsFor(p.keeperLevel - 1) : (TL.points || 10);
+      var RO = this._ro(), gain = this.data.STAT_PICKS && this.data.STAT_PICKS.on ? 0 : (RO ? RO.pointsFor(p.keeperLevel - 1) : (TL.points || 10));   /* Dec 4: stats come from level-up picks now */
       this._attrs(p);
       p.statPoints = (p.statPoints || 0) + gain;
       p._statsKey = null;
@@ -3762,10 +4116,14 @@
     p.skills["#lv"] = p.level || 1;
     if (this._lab && this._lab(p).moveslot) p.skills["#x"] = 1; else delete p.skills["#x"];
     if ((p.hordeSlots || 0) > 0) p.skills["#hd"] = 1; else delete p.skills["#hd"];      /* Dec 1: the horde's cards (skill-tree.js) */
+    if (this._hordeCrowd && this._hordeCrowd(p)) p.skills["#hc"] = 1; else delete p.skills["#hc"];   /* Dec 3: Gummy takes every Room for More */
+    if ((this.data.CLEAR && p.form === this.data.CLEAR.form) || (this.data.QZ && this.data.QZ.is(p.form))) p.skills["#cl"] = 1; else delete p.skills["#cl"];   /* Dec 4: the Clear Slime's own passive (Weak Spot) */
   };
   MissionSim.prototype._syncMoves = function (p) {
     var SK = this._sk();
     if (!SK || !p) return;
+    if (this.data.gummyForm) this._gummyTurn(p);
+    if (this.data.goldForm) this._goldTurn(p);
     p.skills = p.skills || {};
     this._stampSkills(p);
     var act = SK.active(this.data, p.skills), old = p.weapons || [], out = [], i, j, w;
@@ -3778,7 +4136,7 @@
       act = act.filter(function (a) { return on[a.id]; }).sort(function (a, b) { return on[a.id] - on[b.id]; });
     }
     for (i = 0; i < act.length; i++) {
-      w = { id: act[i].id, level: act[i].level, cd: 0.15, bonus: act[i].bonus * ((SK.EQUIP && SK.fixEquip && SK.EQUIP.focus) || 1), skill: act[i].skill };
+      w = { id: act[i].id, level: act[i].level, cd: 0.15, bonus: act[i].bonus * ((SK.EQUIP && SK.fixEquip && SK.EQUIP.focus) || 1), skill: act[i].skill, cdMul: act[i].cdMul || 1 };   /* cdMul: levels past 10 (skill-tree.js) */
       for (j = 0; j < old.length; j++) if (old[j].id === w.id) w.cd = old[j].cd || 0;
       out.push(w);
     }
@@ -3805,6 +4163,39 @@
     this._syncMoves(p);
   };
   /* Level-up cards: make sure a partner with a point to spend has an offer. */
+  /* Dec 4: a stat pick with every job level (data.js STAT_PICKS): `count` stats at random, sometimes a horde slot */
+  MissionSim.prototype._statPickGain = function (p, n) {
+    var SP = this.data.STAT_PICKS;
+    if (!SP || !SP.on || !p || p.kind === "cpu" || p.hasKeeper === false) return;
+    p.statPicks = (p.statPicks || 0) + (n || 1);
+    this._rollStatOffer(p);
+  };
+  MissionSim.prototype._rollStatOffer = function (p) {
+    var SP = this.data.STAT_PICKS, RO = this._ro(), pool, out = [], k;
+    if (!SP || !RO || !p) return;
+    if (!((p.statPicks || 0) > 0)) { p.statOffer = null; p.statAmt = null; return; }
+    if (p.statOffer && p.statOffer.length) return;
+    this._attrs(p);
+    pool = RO.ORDER.filter(function (s) { return (p.attrs[s] || 1) < RO.CFG.cap; });
+    var want = Math.min(SP.count, pool.length);
+    while (out.length < want) { k = pool.splice(Math.floor(this.rng() * pool.length) % pool.length, 1)[0]; out.push(k); }
+    if (SP.hordeChance && this._hordeSlotCost && this._hordeSlotCost(p) != null && this.rng() < SP.hordeChance) out[out.length - 1] = "horde";
+    p.statOffer = out;
+    /* Dec 4: each one rolls its tier (data.js STAT_PICKS.tiers): mostly +1, now and then +2, +3, rarely +4 */
+    var T = SP.tiers, sum = 0, rng = this.rng, i;
+    if (T && T.length) for (i = 0; i < T.length; i++) sum += T[i].w;
+    p.statAmt = out.map(function (s) {
+      if (s === "horde" || !T || !T.length) return 1;
+      var r = rng() * sum, j; for (j = 0; j < T.length; j++) { r -= T[j].w; if (r < 0) return T[j].raise; } return T[0].raise;
+    });
+  };
+  /* Dec 4: level-up rerolls (data.js REROLL): the run's starting stock, set the first time it is asked for */
+  MissionSim.prototype._rerolls = function (p) {
+    var R = this.data.REROLL;
+    if (!R || !R.on || !p) return 0;
+    if (p.rerolls == null) p.rerolls = (R.start || 0) + Math.round((this._lab && this._lab(p).reroll) || 0);
+    return p.rerolls;
+  };
   MissionSim.prototype._rollOffer = function (p) {
     var SK = this._sk();
     if (!SK || !SK.offer || !this.data.SKILL_CARDS || !p || this._isEgg(p.form)) return;
@@ -3838,6 +4229,8 @@
       p.skillPoints = (p.skillPoints || 0) + 1;
       this._stampSkills(p);
       this._rollOffer(p);
+      if (this._statPickGain) this._statPickGain(p, 1);              /* Dec 4: and a stat to raise (data.js STAT_PICKS) */
+      if (this._rerolls && this.data.REROLL && this.data.REROLL.every && p.kind !== "cpu") { this._rerolls(p); if (p.level % this.data.REROLL.every === 0) p.rerolls += 1; }   /* Dec 4: a reroll every few levels */
       /* a level-up pulls in everything lying about nearby */
       var PL = this.data.PACING, oi2;
       if (PL && PL.levelMagnet) for (oi2 = 0; oi2 < this.orbs.length; oi2++) if (dist2(this.orbs[oi2].x, this.orbs[oi2].y, p.mx, p.my) < PL.levelMagnet * PL.levelMagnet) this.orbs[oi2].magnet = true;
@@ -3869,30 +4262,13 @@
       p.xpNext = this._xpNeeded(p.level);
       p.pendingLevels = (p.pendingLevels || 0) + 1;
       if (p.id === this.localId || !this.localId) this.pendingLevels = p.pendingLevels;
-      p.happiness = clamp((p.happiness || 0) + (this._care().levelJoy || 3), 0, this._care().happinessMax || 100);
       this.emit({ type: "level", id: p.id, level: p.level, pending: p.pendingLevels });
     }
   };
 
-  /* starving / hungry from the belly right now. Called every care tick, and the moment it eats (the ranch
-   * doesn't run the care tick, so a partner fed there used to stay slow until you left; 17z33, Isaac). */
-  MissionSim.prototype._hungerCheck = function (p) {
-    var c = this._care(), egg = this._isEgg(p.form);
-    var starving = !egg && (p.fullness || 0) <= (c.starveAt != null ? c.starveAt : 10);
-    if (starving !== !!p.starving) { p.starving = starving; p._statsKey = null; this.emit({ type: "starving", id: p.id, on: starving }); }
-    p.hungry = !egg && (p.fullness || 0) < (c.hungryAt || 35);
-    return starving;
-  };
   MissionSim.prototype._updateCare = function (p, dt) {
-    var c = this._care(), egg = this._isEgg(p.form), hmax = c.happinessMax || 100, i, e, q, near;
-    if (this.phase === "playing" && !egg) {
-      p.fullness = Math.max(0, (p.fullness || 0) - (c.fullnessDecayPerSec || 1.05) / this._lab(p).belly * (this._curseK ? this._curseK("hungry") : 1) * (p.pers ? this._gear(p).hunger : 1) * dt);
-    }
-    /* 17z33: hunger is a need (slower and weaker when starving), happiness is how you treat it */
-    var starving = this._hungerCheck(p);
-    /* 17z33: playing at the ranch (Bond) makes happiness drop a little slower */
-    var joyKeep = 1 - (this.data.TRAIN_FX && this.data.TRAIN_FX.bondCare ? Math.min(this.data.TRAIN_FX.bondCare[1], (p.bondTrain || 0) * this.data.TRAIN_FX.bondCare[0]) : 0);
-    if (starving && this.phase === "playing") p.happiness = Math.max(0, (p.happiness || 0) - (c.starveJoyPerSec || 0.8) * joyKeep * dt);
+    var c = this._care(), egg = this._isEgg(p.form), i, e, q, near;
+    p.fullness = c.fullnessMax || 100;                                   /* Dec 4: no feeding, so the belly is always full */
     /* a rest somewhere quiet: standing still, fed, nothing wild close by */
     p._restChk = (p._restChk || 0) - dt;
     if (p._restChk <= 0) {
@@ -3901,20 +4277,17 @@
       for (i = 0; i < this.enemies.length && !near; i++) { e = this.enemies[i]; if (!e.dead && !e.pvpOf && dist2(e.x, e.y, p.mx, p.my) < q) near = true; }
       p._quiet = !near;
     }
-    if (!egg && p._quiet && !p.budMoving && !p.moving && p.faint <= 0 && !p.downed && !p.atFarm && (p.fullness || 0) > (c.hungryAt || 35) && this.phase === "playing") {
+    if (!egg && p._quiet && !p.budMoving && !p.moving && p.faint <= 0 && !p.downed && !p.atFarm && this.phase === "playing") {
       p.restT = (p.restT || 0) + dt;
-      if (p.restT > (c.restAfter || 2.5) && (p.happiness || 0) < (c.restJoyCap || 85)) p.happiness = Math.min(c.restJoyCap || 85, (p.happiness || 0) + (c.restJoyPerSec || 0.9) * dt);
     } else p.restT = 0;
     p.resting = (p.restT || 0) > (c.restAfter || 2.5);
     p._gateChk = (p._gateChk || 0) - dt;
     if (p._gateChk <= 0) { p._gateChk = 2; p.farmGates = this._gateCount(p); }
-    p.happiness = clamp(p.happiness || 0, 0, hmax);
     if (p.streakTimer > 0) {
       p.streakTimer -= dt;
       if (p.streakTimer <= 0) p.killStreak = 0;
     }
     p.desperation = p.hp > 0 && p.hp / p.maxHp < (c.desperationHpRatio || 0.2);
-    if (p.desperation) p.happiness = Math.max(0, p.happiness - (c.desperationHappinessDrain || 2) * joyKeep * dt);
     if (p.atkBoost > 0) p.atkBoost = Math.max(0, p.atkBoost - dt);
   };
 
@@ -3996,11 +4369,13 @@
     if (this._updateFactions) this._updateFactions(dt);
     if (this._updateHorde) this._updateHorde(dt);
     if (this._updateWildHordes) this._updateWildHordes(dt);
+    if (this._updateFoeShots) this._updateFoeShots(dt);
+    if (this._tickPlayerStatus) this._tickPlayerStatus(dt);
+    if (this._meltBridges) this._meltBridges(dt);                      /* Dec 2: fire on an ice bridge melts it and falls in */            /* Dec 2: burns, freezes and the rest on players' slimes */                /* Dec 2: wild slimes' moves in flight (wild-moves-sim.js) */
     if (this._updateWarplay) this._updateWarplay(dt);                  /* 17z33: ranks and orders (warplay-sim.js) */
     if (this._updateWarEnd) this._updateWarEnd(dt);                    /* 17z33: the ruler's world, the Last Stand (warend-sim.js) */
     if (this._updateWarfront) this._updateWarfront(dt);                /* 17z33: raids, outposts, caravans (warfront-sim.js) */
     this._updateStorm(dt);
-    this._updateRival(dt);
     this._updateLava(dt);
     this._updateOrbs(dt);
     this._tickCatches(dt);
@@ -4021,8 +4396,7 @@
     p.worldSeed = this.seed;
     var dx = (p.x || 0) - (p.mx || 0), dy = (p.y || 0) - (p.my || 0);
     var dist = Math.sqrt(dx * dx + dy * dy);
-    R.tick(p, dt, { dist: dist, clock: this._clock(), time: this.time, silentHunger: false });
-    if ((p.happiness || 0) > (p.peakHappiness || 0)) p.peakHappiness = p.happiness;
+    R.tick(p, dt, { dist: dist, clock: this._clock(), time: this.time });
   };
 
   MissionSim.prototype.snapshot = function (full) {
@@ -4039,23 +4413,24 @@
         keeperHp: p.keeperHp, keeperMaxHp: p.keeperMaxHp, keeperInvuln: p.keeperInvuln,
         mx: p.mx, my: p.my, mfacing: p.mfacing, budMoving: p.budMoving,
         hp: p.hp, maxHp: p.maxHp, budInvuln: p.budInvuln, faint: p.faint,
-        fullness: p.fullness, happiness: p.happiness, rvd: p.beingRevived ? 1 : 0,
+        fullness: p.fullness, rvd: p.beingRevived ? 1 : 0,
         bits: p.bits, xp: p.xp, xpNext: p.xpNext, level: p.level, kills: p.kills,
-        aim: p.aim, ack: p.seqAck, desperation: p.desperation, atkBoost: p.atkBoost, hungry: !!p.hungry, starving: !!p.starving, resting: !!p.resting, focusId: p.focusId || null, strike: p.strike ? [Math.round(p.strike.x), Math.round(p.strike.y)] : null, trust: p.trust || null, allied: p.allied || null, war: this._warOut ? this._warOut(p) : null, side: p.side && !p.free ? p.side : null, atFarm: !!p.atFarm, pvpFlag: !!p.pvpFlag, pvpOffAt: p.pvpOffAt || 0,
+        aim: p.aim, ack: p.seqAck, desperation: p.desperation, atkBoost: p.atkBoost, resting: !!p.resting, focusId: p.focusId || null, strike: p.strike ? [Math.round(p.strike.x), Math.round(p.strike.y)] : null, trust: p.trust || null, allied: p.allied || null, war: this._warOut ? this._warOut(p) : null, side: p.side && !p.free ? p.side : null, atFarm: !!p.atFarm, pvpFlag: !!p.pvpFlag, wanted: !!p.wanted, pvpOffAt: p.pvpOffAt || 0,
         md: { pk: p.peakLevel || 0, rs: p.respawns || 0, bo: p.bounty || 0, st: p.pvpStreak || 0, mg: p.emperorAt || 0, pw: p.pvpWins || 0, lo: p.lordsBeaten || 0 },
         weapons: p.weapons, wc: wcOf(p), choosing: p.choosing > 0 ? 1 : 0, mag: p.stats && p.stats.magnetMul ? Math.round(p.stats.magnetMul * 100) / 100 : 1, downLeft: p.downLeft != null ? Math.max(0, Math.round(p.downLeft * 10) / 10) : null, equip: p.equip || null, equipN: p.equipN || 0, bag: p.bag, items: p.items, shopBought: p.shopBought, garden: p.garden || [],
         captureKills: p.captureKills, killsBy: p.killsBy || null, trainStats: p.trainStats, trainVisits: p.trainVisits,
-        bondTrain: p.bondTrain, careMistakes: p.careMistakes, foodEaten: p.foodEaten,
-        foodCounts: p.foodCounts, reserve: p.reserve, partners: p.partners,
+        bondTrain: p.bondTrain, careMistakes: p.careMistakes,
+        reserve: p.reserve, partners: p.partners,
         statLevels: p.statLevels, evoLock: p.evoLock, hatchLeft: p.hatchLeft,
         skills: p.skills || null, skillPoints: p.skillPoints || 0, skillOffer: p.skillOffer || null,
         keeperLevel: p.keeperLevel || 1, keeperXp: p.keeperXp || 0, keeperXpNext: p.keeperXpNext || this._keeperNeed(p.keeperLevel || 1),
-        statPoints: (this._attrs(p), p.statPoints || 0), attrs: p.attrs || null,
+        statPoints: (this._attrs(p), p.statPoints || 0), attrs: p.attrs || null, statPicks: p.statPicks || 0, statOffer: p.statOffer || null, statAmt: p.statAmt || null, rerolls: this._rerolls ? this._rerolls(p) : 0,
+        loot: p.loot || null, chestN: p.chestN || 0, chestCost: this._chestCost ? this._chestCost(p) : 0,
         horde: this._hordeSlots ? { slots: this._hordeSlots(p), bought: p.hordeSlots || 0, used: this._hordeUsed(p), next: this._hordeSlotCost(p), list: this._hordeList(p).map(function (h) { return [h._id, h.type, h.hordeCost || 1, Math.round(100 * h.hp / Math.max(1, h.maxHp))]; }) } : null,
         attrBonus: this._ro() ? this._jobBonus(p) : null, attrParts: this._ro() ? this._attrParts(p) : null,
         moveMul: p.stats ? [Math.round(p.stats.budSpeedMul * 100), Math.round(p.stats.speedMul * 100), Math.round((p.stats.trackSpeed || 0) * 100), p.stats.boots || 0, Math.round(p.stats.magnetMul * 100)] : null,
         burst: Math.floor(p.burst || 0), burstLeft: p.burstLeft > 0 ? Math.round(p.burstLeft * 10) / 10 : 0, burstForm: p.burstLeft > 0 ? p.burstForm : null, burstStyle: p.burstLeft > 0 ? p.burstStyle : null, shiny: !!p.shiny, shinyBoost: p.shinyBoost || 0, passives: p.passives || [],
-        evoOffer: p.evoOffer || null, evoCount: p.evoCount || 0, holdbacks: p.holdbacks || 0, evoHoldUntil: p.evoHoldUntil || 0,
+        evoOffer: p.evoOffer || null, elemOffer: p.elemOffer || null, soak: p.soak || null, elemCan: p.elemCan || null, branchOffer: p.branchOffer || null, devoted: p.devoted ? 1 : 0, stb: stBits(p), flavor: p.flavor || null, evoCount: p.evoCount || 0, holdbacks: p.holdbacks || 0, evoHoldUntil: p.evoHoldUntil || 0,
         farmVisitIndex: p.farmVisitIndex, pendingFarm: p.pendingFarm,
         lastFarmAt: p.lastFarmAt || 0, farmDueAt: p.farmDueAt,
         pendingBrawl: !!p.pendingBrawl, lastBrawlLevel: p.lastBrawlLevel,
@@ -4063,12 +4438,11 @@
         levelOffers: p.levelOffers || [],
         bond: p.bond, mood: p.mood, ignoredSeconds: p.ignoredSeconds || 0,
         ignoredDuringEvent: !!p.ignoredDuringEvent,
-        starveCycles: p.starveCycles || 0, refusedFoodCycles: p.refusedFoodCycles || 0,
-        refusedThisCycle: !!p.refusedThisCycle, windows: p.windows,
+        windows: p.windows,
         omenSeen: !!p.omenSeen, miracleShimmer: p.miracleShimmer || 0,
         proximityClose: !!p.proximityClose, deliberateLoss: !!p.deliberateLoss,
-        undamagedKills: p.undamagedKills || 0, peakHappiness: p.peakHappiness,
-        trainFresh: p.trainFresh, trainTired: p.trainTired || 0, trainBoost: p.trainBoost || 0, evoFruit: p.evoFruit || 0, shopVisit: p.shopVisit || null, trainKills: p.trainKills || 0, farmGates: p.farmGates || 0,
+        undamagedKills: p.undamagedKills || 0,
+        trainFresh: p.trainFresh, trainTired: p.trainTired || 0, trainBoost: p.trainBoost || 0, shopVisit: p.shopVisit || null, trainKills: p.trainKills || 0, farmGates: p.farmGates || 0,
         clock: p.clock, formsReached: p.formsReached || {},
         downed: !!p.downed
       });
@@ -4076,7 +4450,7 @@
     for (i = 0; i < this.enemies.length; i++) {
       e = this.enemies[i];
       if (e.dead) continue;
-      outE.push({ _id: e._id, type: e.type, x: e.x, y: e.y, hp: e.hp, maxHp: e.maxHp, facing: e.facing, flash: e.flash, radius: e.radius, dead: false, boss: e.boss, emperor: e.emperor, lord: !!e.lord, rival: !!e.rival, plague: !!e.plague, dmgMul: e.dmgMul, st: stBits(e), zz: e.zz ? 1 : 0, war: e.war || null, fac: this._factionOf ? this._factionOf(e) : null, rally: e.rally || null, alv: e.alv || 0, lv: e.lv || 1, nem: e.nem || 0, nemTitle: e.nemTitle || null, nemScale: e.nemScale || 1, raider: e.raider ? 1 : 0, crown: e.crown ? 1 : 0, giant: e.giant || 0, capt: e.capt || 0, hd: e.horde != null ? (e.hordeCost || 1) : 0, wh: e.wh != null && this.wildHordes && this.wildHordes[e.wh] ? 1 : 0 });
+      outE.push({ _id: e._id, type: e.type, look: e.look || null, x: e.x, y: e.y, hp: e.hp, maxHp: e.maxHp, facing: e.facing, flash: e.flash, radius: e.radius, dead: false, boss: e.boss, emperor: e.emperor, lord: !!e.lord, plague: !!e.plague, dmgMul: e.dmgMul, st: stBits(e), zz: e.zz ? 1 : 0, war: e.war || null, fac: this._factionOf ? this._factionOf(e) : null, rally: e.rally || null, alv: e.alv || 0, lv: e.lv || 1, grew: e.grew || 0, nem: e.nem || 0, nemTitle: e.nemTitle || null, nemScale: e.nemScale || 1, raider: e.raider ? 1 : 0, crown: e.crown ? 1 : 0, giant: e.giant || 0, capt: e.capt || 0, hd: e.horde != null ? (e.hordeCost || 1) : 0, wh: e.wh != null && this.wildHordes && this.wildHordes[e.wh] ? 1 : 0 });
     }
     for (i = 0; i < this.orbs.length; i++) {
       o = this.orbs[i];
@@ -4103,7 +4477,6 @@
       arcs: this.arcs,
       cpus: outC,
       ally: this.ally,
-      rival: this._rivalView ? this._rivalView() : null,
       events: ev,
       kills: this.kills,
       pendingLevels: this.pendingLevels,
@@ -4116,7 +4489,7 @@
       catches: (this.catches || []).map(function (c) { return [c.id, c.type, c.x, c.y, c.owner, Math.max(0, Math.round((c.until - this.time) * 10) / 10), c.cost || 1]; }, this),
       spireChests: (this.spireChests || []).map(function (c) { return [c.id, c.tier, Math.round(c.x), Math.round(c.y)]; }),
       nest: this.siege && this.siege.nest ? { x: this.siege.nest.x, y: this.siege.nest.y, eggs: this.siege.nest.eggs.map(function (g) { return [g.x, g.y, Math.round(g.hp), g.max, g.k || 0]; }), cost: this._siegeRepairCost ? this._siegeRepairCost() : 0, night: !!this.siege.inNight,
-        fences: (this.siege.nest.fences || []).map(function (f) { return [f.x, f.y, Math.round(f.hp), f.max, f.built ? 1 : 0]; }), wood: this.siege.nest.wood } : null,
+        heat: this.siege.nest.heat || null, fences: (this.siege.nest.fences || []).map(function (f) { return [f.x, f.y, Math.round(f.hp), f.max, f.built ? 1 : 0]; }), wood: this.siege.nest.wood } : null,
       rejected: this.rejected,
       farm: this.farm || null,
       brawl: (this.brawlSim && this.brawlSim.snapshot()) || this.brawl || null,
@@ -4149,13 +4522,17 @@
     return ev;
   };
 
-  if (isNode) require("./rival-sim.js")(MissionSim, { dist2: dist2, norm: norm });
-  else if (root.DBH && root.DBH.installRival) root.DBH.installRival(MissionSim, { dist2: dist2, norm: norm });
   if (isNode) require("./plague-sim.js")(MissionSim, { dist2: dist2, norm: norm });
   else if (root.DBH && root.DBH.installPlague) root.DBH.installPlague(MissionSim, { dist2: dist2, norm: norm });
+  /* Dec 3: chests and their items (loot-sim.js) */
+  if (isNode) require("./loot-sim.js")(MissionSim, { dist2: dist2, norm: norm });
+  else if (root.DBH && root.DBH.installLoot) root.DBH.installLoot(MissionSim, { dist2: dist2, norm: norm });
   /* Dec 1: the horde (horde-sim.js) */
   if (isNode) require("./horde-sim.js")(MissionSim, { dist2: dist2, norm: norm });
   else if (root.DBH && root.DBH.installHorde) root.DBH.installHorde(MissionSim, { dist2: dist2, norm: norm });
+  /* Dec 2: wild slimes use their element's moves (wild-moves-sim.js) */
+  if (isNode) require("./wild-moves-sim.js")(MissionSim, { dist2: dist2, norm: norm });
+  else if (root.DBH && root.DBH.installWildMoves) root.DBH.installWildMoves(MissionSim, { dist2: dist2, norm: norm });
   /* 17z33: every slime against every other biome (feud-sim.js) */
   if (isNode) require("./feud-sim.js")(MissionSim, { dist2: dist2, norm: norm });
   else if (root.DBH && root.DBH.installFeud) root.DBH.installFeud(MissionSim, { dist2: dist2, norm: norm });
@@ -4183,11 +4560,17 @@
   else if (root.DBH && root.DBH.installHome) root.DBH.installHome(MissionSim, { dist2: dist2, norm: norm });
   if (isNode) require("./curse-sim.js")(MissionSim, { dist2: dist2, norm: norm });
   else if (root.DBH && root.DBH.installCurses) root.DBH.installCurses(MissionSim, { dist2: dist2, norm: norm });
+  if (isNode) require("./foe-grow-sim.js")(MissionSim, { dist2: dist2, norm: norm });
+  else if (root.DBH && root.DBH.installFoeGrow) root.DBH.installFoeGrow(MissionSim, { dist2: dist2, norm: norm });
+  if (isNode) require("./dwarf-sim.js")(MissionSim, { dist2: dist2, norm: norm });
+  else if (root.DBH && root.DBH.installDwarves) root.DBH.installDwarves(MissionSim, { dist2: dist2, norm: norm });
   ["story", "siege", "versus", "spire"].forEach(function (m) {
     var fn = { story: "installStory", siege: "installSiege", versus: "installVersus", spire: "installSpires" }[m];
     if (isNode) require("./" + m + "-sim.js")(MissionSim, { dist2: dist2, norm: norm });
     else if (root.DBH && root.DBH[fn]) root.DBH[fn](MissionSim, { dist2: dist2, norm: norm });
   });
+  if (isNode) require("./rally-sim.js")(MissionSim, { dist2: dist2, norm: norm });      /* Dec 4: last: it wraps modes-sim's bounty, pvp-sim's foes check and spire-sim's chests */
+  else if (root.DBH && root.DBH.installRally) root.DBH.installRally(MissionSim, { dist2: dist2, norm: norm });
   var api = { MissionSim: MissionSim, isIllegal: MissionSim.isIllegal };
   D.net = D.net || {};
   D.net.mission = api;

@@ -75,7 +75,7 @@
     box = document.createElement("div"); box.className = "profile-overlay"; box.id = "bug-box";
     box.innerHTML = "<div class='profile-box bug-card'><button type='button' class='profile-x' id='bug-x' aria-label='Close'>&times;</button>" +
       "<h2>Report a bug</h2><p class='profile-lead'>Something broke, looked wrong, or felt unfair? Say what happened and what you expected. The game adds what it was doing, so the more you say about <i>what you did</i>, the easier it is to fix.</p>" +
-      "<label class='bug-l'>What happened?<textarea id='bug-text' maxlength='3000' rows='5' placeholder='e.g. I opened a pylon chest during the night and my partner froze in place. It happened twice.'></textarea></label>" +
+      "<label class='bug-l'>What happened?<textarea id='bug-text' maxlength='3000' rows='5' placeholder='e.g. I opened a pylon chest during the night and my slime froze in place. It happened twice.'></textarea></label>" +
       "<label class='bug-l bug-name'>Your name (so I know who to ask)<input type='text' id='bug-name' maxlength='24' value='" + esc(name) + "'></label>" +
       "<label class='bug-chk'><input type='checkbox' id='bug-ctx' checked> Include the game's details (no passwords, nothing personal)</label>" +
       "<details class='bug-det'><summary>What the game will send</summary><pre>" + esc(JSON.stringify(c, null, 1)) + "</pre></details>" +

@@ -146,7 +146,7 @@
         p = this.players[i];
         if (!p.hasKeeper || p.away) continue;
         n = 0;
-        for (j = 0; j < this.enemies.length; j++) { e = this.enemies[j]; if (!e.dead && !e.rally && !e.war && !e.rival && dist2(e.x, e.y, p.x, p.y) < L.wanderNear * L.wanderNear) n++; }
+        for (j = 0; j < this.enemies.length; j++) { e = this.enemies[j]; if (!e.dead && !e.rally && !e.war && dist2(e.x, e.y, p.x, p.y) < L.wanderNear * L.wanderNear) n++; }
         if (n >= L.wanderMin) continue;
         a = this.rng() * Math.PI * 2; r = L.wanderDist[0] + this.rng() * (L.wanderDist[1] - L.wanderDist[0]);
         c = this._snap(p.x + Math.cos(a) * r, p.y + Math.sin(a) * r, 14, 300);

@@ -14,17 +14,12 @@
     try { if (!(D.net && D.net.brawl)) require("./brawl-sim.js"); } catch (err) {}
     try { if (!D.partyRules) require("../party-rules.js"); } catch (err) {}
     try { if (!D.weather) require("../weather.js"); } catch (err) {}
-    try { if (!D.minigames) require("./minigames.js"); } catch (err) {}
   }
-  function MG() { return D.minigames || null; }
   function rarityApi() { return (D.net && D.net.rarity) || (D.rarity) || null; }
 
   var INTENTS = {
-    capture: 1, "horde.slot": 1, "horde.release": 1, hatch: 1, evolve: 1, "evolve.hold": 1, "pvp.flag": 1, "side.pick": 1, "dna.ask": 1, "dna.answer": 1, burst: 1, "breather.end": 1, "evo.done": 1, "prop.use": 1, "chest.open": 1, "stat.add": 1, "skill.add": 1, "skill.equip": 1, levelup: 1,
+    capture: 1, "horde.slot": 1, "horde.release": 1, hatch: 1, evolve: 1, "evolve.hold": 1, "element.pick": 1, "element.decline": 1, "element.menu": 1, "stat.pick": 1, reroll: 1, "branch.pick": 1, "pvp.flag": 1, "side.pick": 1, "dna.ask": 1, "dna.answer": 1, burst: 1, "breather.end": 1, "evo.done": 1, "prop.use": 1, "chest.open": 1, "stat.add": 1, "skill.add": 1, "skill.equip": 1, levelup: 1,
     "shop.buy": 1,
-    "farm.enter": 1, "farm.tick": 1, "farm.pet": 1, "farm.feed": 1, "farm.plant": 1, "farm.harvest": 1,
-    "field.feed": 1,
-    "farm.item": 1, "farm.trainStart": 1, "farm.trainInput": 1, "farm.return": 1,
     "brawl.begin": 1, "brawl.bet": 1, "brawl.ready": 1, "brawl.conclude": 1,
     "brawl.dismiss": 1, "lifecycle.ack": 1, "shiny.guard": 1, "bag.discard": 1, "bag.use": 1, "siege.repair": 1, "siege.build": 1, "down.giveup": 1, "gear.dv": 1
   };
@@ -173,12 +168,8 @@
     var data = this.data;
     var stats = {
       level: p.level || 1,
-      meals: p.foodEaten || 0,
-      joy: p.happiness || 0,
-      happiness: p.happiness || 0,
       hpRatio: p.maxHp ? p.hp / p.maxHp : 1,
       careMistakes: p.careMistakes || 0,
-      foodCounts: p.foodCounts || {},
       killsAttribute: p.killsAttribute || {},
       killsSpecies: p.killsSpecies || {},
       bossesBeaten: p.bossesBeaten || 0,
@@ -197,7 +188,6 @@
       formHolds: p.formHolds || 0,
       holdbacks: p.holdbacks || 0
     };
-    if (data.uniqueMostFood) stats.mostFood = data.uniqueMostFood(stats.foodCounts) || "__none__";
     if (data.rarity && data.rarity.attachStats) data.rarity.attachStats(stats, p);
     else if (rarityApi() && rarityApi().attachStats) rarityApi().attachStats(stats, p);
     return stats;
@@ -239,8 +229,16 @@
     }
     if (p.shiny && !p.shinyBoost) p.shinyBoost = SH ? (SH.evoBoost || 0.025) : 0.025;
     if (grew && kind !== "hatch" && kind !== "dna.revert") p.luckyShiny = 0;
+    /* Dec 2: a line's lean (data.js FLAVORS), taken from the egg it hatched from */
+    if (hatching && data.EGGS) {
+      var fe = null, fi; for (fi = 0; fi < data.EGGS.length; fi++) if (data.EGGS[fi].egg === prev) fe = data.EGGS[fi];
+      if (fe) { p.flavor = fe.flavor || null; p._statsKey = null; if (p.flavor) this.emit({ type: "flavor", id: p.id, flavor: p.flavor }); }
+    }
+    var FLV = p.flavor && data.FLAVORS ? data.FLAVORS[p.flavor] : null;
+    /* Dec 2: what its element does to it (data.js ELEMENT_STATS), and doubling down at the split (BRANCH.devoted) */
+    var ELS = data.ELEMENT_STATS && data.fanElementOf ? data.ELEMENT_STATS[data.fanElementOf(to)] : null, DEV = p.devoted && data.BRANCH ? data.BRANCH.devoted : null;
     if (base.maxHp) {
-      p.maxHp = Math.round(base.maxHp * Math.pow(1.16, (p.statLevels && p.statLevels.maxHp) || 0) * ((p.perks && p.perks.hp) || 1) * this._vitMul(p) * this._skillHpMul(p) * (1 + (p.shiny ? p.shinyBoost || 0 : 0)));
+      p.maxHp = Math.round(base.maxHp * ((FLV && FLV.hp) || 1) * ((ELS && ELS.hp) || 1) * ((DEV && DEV.hp) || 1) * Math.pow(1.16, (p.statLevels && p.statLevels.maxHp) || 0) * ((p.perks && p.perks.hp) || 1) * this._vitMul(p) * this._skillHpMul(p) * (1 + (p.shiny ? p.shinyBoost || 0 : 0)));
       /* a fresh form arrives in good shape: at least most of its health */
       p.hp = clamp(p.maxHp * Math.max(ratio, grew ? (EB.minHpRatio || 0.75) : 0.45) + 12, 1, p.maxHp);
       p._allyHpMul = 1;   /* an ally's max-health passive is put back on by the sim */
@@ -334,6 +332,17 @@
       this.emit({ type: "rejected", reason: "forged-form", kind: "evolve", want: intent.to, legal: pick.to });
       return { ok: false, reason: "rejected" };
     }
+    /* Dec 2: the morph into a Baron is the element split (data.js BRANCH, js/branches.js): stay, or turn */
+    if (this.data.branchDue && this.data.branchDue(p, pick.to)) {
+      var simB = this.sim(), opts = this.data.branchOptions(p, pick.to, (simB && simB.rng) || Math.random);
+      if (opts.stay && opts.go) {
+        p.branchOffer = { n: (p.branchOfferN = (p.branchOfferN || 0) + 1), from: opts.from, to: opts.to, stay: opts.stay, go: opts.go };
+        p.evoOffer = null;
+        if (p.kind === "cpu" || p.away || p.hasKeeper === false) return this.act({ type: "branch.pick", id: p.id, choice: ((simB && simB.rng) || Math.random)() < 0.5 ? "stay" : "go" });
+        this.emit({ type: "branch.offer", id: p.id, from: opts.from, to: opts.to });
+        return { ok: true, branch: true };
+      }
+    }
     /* Luck: now and then a morph goes somewhere it had no business
      * going, onto one of this form's other real routes. Rare, and only
      * when the player chose to morph from the prompt. */
@@ -398,7 +407,7 @@
 
   /* the level-up window was closed early: the breather ends with it */
   /* Press E beside a gloom pylon or a data cache (data.js TERRAIN, world.js).
-   * A pylon breaks and an evil mini boss steps out; a cache spills Drops and XP.
+   * A pylon breaks and an evil mini boss steps out; a cache is a chest: pay Drops for an item (loot-sim.js).
    * Each can be used once a run. */
   function strHash(s) { var h = 2166136261, i; for (i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return ((h >>> 0) % 100000) / 100000; }
   Progression.prototype._handlers["prop.use"] = function (intent) {
@@ -413,14 +422,18 @@
     var tile = (sim._tileSize && sim._tileSize()) || 48, px = (tx + 0.5) * tile, py = (ty + 0.9) * tile, r = (T.useRadius || 78) + 30;
     var dx = (p.x || 0) - px, dy = (p.y || 0) - py, i, a, C, S, defs, year, s2, want, k, type = null, c, e, SC;
     if (dx * dx + dy * dy > r * r) return { ok: false, reason: "Get closer" };
+    /* Dec 3: a cache is a chest: it costs Drops, and each one you open makes the next dearer (loot-sim.js) */
+    var got = null;
+    if (kind === "cache" && sim._chestOpen) { got = sim._chestOpen(p, px, py); if (!got.ok) return got; }
     sim.usedProps[key] = 1;
     if (w.markUsed) w.markUsed(key);
     if (kind === "cache") {
       C = T.cache || {};
-      sim._spawnOrb("bits", px, py + 16, Math.round((C.bits ? C.bits[0] + sim.rng() * (C.bits[1] - C.bits[0]) : 8)));
+      var cb = Math.round((C.bits ? C.bits[0] + sim.rng() * (C.bits[1] - C.bits[0]) : 8));
+      if (cb > 0) sim._spawnOrb("bits", px, py + 16, cb);
       for (i = 0; i < (C.xpOrbs || 3); i++) { a = Math.PI * (0.15 + 0.7 * i / Math.max(1, (C.xpOrbs || 3) - 1)); sim._spawnOrb("xp", px + Math.cos(a) * 26, py + 10 + Math.sin(a) * 18, Math.round(5 + sim.time / 40)); }
-      this.emit({ type: "prop.used", kind: kind, key: key, x: px, y: py, id: p.id });
-      return { ok: true, kind: kind };
+      this.emit({ type: "prop.used", kind: kind, key: key, x: px, y: py, id: p.id, item: got && got.item, cost: got && got.cost });
+      return { ok: true, kind: kind, item: got && got.item, cost: got && got.cost };
     }
     /* 17z33: a gamble (spire-sim.js): most often a swarm of little ones, now and then a pack with a
      * Knight at its head, rarely something huge after a rumble; beat everything for a chest */
@@ -605,10 +618,8 @@
   Progression.prototype._luckyRoute = function (p, pick) {
     var TL = this.data.KEEPER_LEVEL, sim = this.sim();
     var luk = (sim && sim._ro && sim._ro()) ? sim._attrsEff(p).luk : ((p.attrs && p.attrs.luk) || 0);
-    var fruit = p.evoFruit || 0;                                    /* an Evo Fruit (data.js FOOD): spent on this morph */
-    p.evoFruit = 0;
-    if (!fruit && (!TL || !luk || !p.evoOffer)) return null;
-    var chance = Math.max(fruit, TL ? Math.min(TL.luckyEvoMax || 0.25, (luk || 0) * (TL.luckyEvoPer || 0.004)) : 0);
+    if ((!TL || !luk || !p.evoOffer)) return null;
+    var chance = (TL ? Math.min(TL.luckyEvoMax || 0.25, (luk || 0) * (TL.luckyEvoPer || 0.004)) : 0);
     var rng = (sim && sim.rng) || Math.random;
     if (rng() >= chance) return null;
     var tree = this.data.EVO_TREE || (typeof EVO_TREE !== "undefined" ? EVO_TREE : null);
@@ -620,7 +631,6 @@
       if (!(this.data.SPECIES && this.data.SPECIES[b.to])) continue;
       seen[b.to] = 1; pool.push(b);
     }
-    if (!pool.length && fruit) p.evoFruit = fruit;                  /* nowhere rare to go from here: the fruit keeps */
     return pool.length ? pool[Math.floor(rng() * pool.length) % pool.length] : null;
   };
 
@@ -668,8 +678,46 @@
     /* the point is spent, and so is its offer; the next point gets a new one */
     p.skillOffer = null;
     if (sim._rollOffer) sim._rollOffer(p);
+    if (SK.RULES && SK.RULES.cap && p.skills[id] === SK.RULES.cap && !SK.PASSIVE_BY[id]) this.emit({ type: "skill.mastered", id: p.id, skill: id });   /* Dec 4 */
     this.emit({ type: "skill.add", id: p.id, skill: id, level: p.skills[id], left: p.skillPoints });
     return { ok: true, skill: id, level: p.skills[id], left: p.skillPoints };
+  };
+
+  /* Dec 4 (Isaac): a reroll deals new cards for whatever is still waiting: the skill cards and the stat picks together.
+   * A skill already taken this level leaves only the stats to reroll, and the other way round. */
+  Progression.prototype._handlers.reroll = function (intent) {
+    var sim = this.sim(), p = this.player(intent.id), sk, st;
+    if (!sim || !p || !sim._rerolls) return { ok: false, reason: "no-player" };
+    if (!(sim._rerolls(p) > 0)) return { ok: false, reason: "No rerolls left" };
+    sk = (p.skillPoints || 0) > 0 && p.skillOffer && p.skillOffer.length;
+    st = (p.statPicks || 0) > 0 && p.statOffer && p.statOffer.length;
+    if (!sk && !st) return { ok: false, reason: "Nothing to reroll" };
+    p.rerolls -= 1;
+    if (sk) { p.skillOffer = null; sim._rollOffer(p); }
+    if (st) { p.statOffer = null; p.statAmt = null; sim._rollStatOffer(p); }
+    this.emit({ type: "reroll", id: p.id, left: p.rerolls, skills: !!sk, stats: !!st });
+    return { ok: true, left: p.rerolls, skills: !!sk, stats: !!st };
+  };
+  /* Dec 4: a level-up's stat pick (data.js STAT_PICKS): one of the stats on offer goes up, or a horde slot */
+  Progression.prototype._handlers["stat.pick"] = function (intent) {
+    var p = this.player(intent.id), sim = this.sim(), RO = sim && sim._ro && sim._ro(), SP = this.data.STAT_PICKS, stat = String(intent.stat || ""), at, was, amt;
+    if (!p || !RO || !SP) return { ok: false, reason: "no-player" };
+    if (!((p.statPicks || 0) > 0) || !p.statOffer || p.statOffer.indexOf(stat) < 0) return { ok: false, reason: "not-offered" };
+    if (stat === "horde") {
+      if (!sim._hordeSlotCost || sim._hordeSlotCost(p) == null) return { ok: false, reason: "Your horde can't grow any more" };
+      p.hordeSlots = (p.hordeSlots || 0) + 1;
+      if (sim._stampSkills) sim._stampSkills(p);
+    } else {
+      at = sim._attrs(p); was = this._vitMul(p);
+      amt = (p.statAmt && p.statAmt[p.statOffer.indexOf(stat)]) || SP.raise || 1;            /* Dec 4: its tier */
+      at[stat] = Math.min(RO.CFG.cap, (at[stat] || 1) + amt);
+      if (stat === "vit" && p.maxHp) { var old = p.maxHp; p.maxHp = Math.round(p.maxHp / was * this._vitMul(p)); p.hp = Math.min(p.maxHp, (p.hp || 0) + Math.max(0, p.maxHp - old)); }
+      p._statsKey = null;
+    }
+    p.statPicks -= 1; p.statOffer = null; p.statAmt = null;
+    if (sim._rollStatOffer) sim._rollStatOffer(p);
+    this.emit({ type: "stat.pick", id: p.id, stat: stat, amt: amt || 1, value: stat === "horde" ? p.hordeSlots : at[stat], left: p.statPicks });
+    return { ok: true, stat: stat, amt: amt || 1, value: stat === "horde" ? p.hordeSlots : at[stat], left: p.statPicks };
   };
 
   /* Spend status points. Each raise costs more the higher the stat already
@@ -696,6 +744,70 @@
     p._statsKey = null;
     this.emit({ type: "stat.add", id: p.id, stat: stat, value: at[stat], left: p.statPoints });
     return { ok: true, stat: stat, value: at[stat], left: p.statPoints, raised: done };
+  };
+
+  /* The Clear Slime takes its element (data.js CLEAR). intent.el: one of CLEAR.elements; none = any of them.
+   * It becomes a young slime of that element: one of that element's lines, picked by the run's dice. */
+  Progression.prototype._handlers["element.pick"] = function (intent) {
+    var p = this.player(intent.id), C = this.data.CLEAR, sim = this.sim(), rng = (sim && sim.rng) || Math.random, els, el, list, pick, res;
+    if (!p) return { ok: false, reason: "no-player" };
+    if (!C || p.form !== C.form) return { ok: false, reason: "not-clear" };
+    if (C.soak && intent.el != null && !(p.elemCan || []).some(function (x) { return x === String(intent.el); }) && !this.allowDebugIntents && !(p.kind === "cpu" || p.away || p.hasKeeper === false)) return { ok: false, reason: "not-earned" };   /* Dec 4: soak it up first */
+    if (!C.soak && (p.level || 1) < C.level && !this.allowDebugIntents) return { ok: false, reason: "too-early" };
+    if ((p.evoLock || 0) > 0) return { ok: false, reason: "locked" };
+    els = C.elements || [];
+    if (!els.length) return { ok: false, reason: "no-elements" };
+    el = intent.el != null ? String(intent.el) : els[Math.floor(rng() * els.length) % els.length];
+    list = C.pool && C.pool[el];
+    if (els.indexOf(el) < 0 || !list || !list.length) {
+      this.emit({ type: "rejected", reason: "forged-element", kind: "element.pick", want: String(intent.el).slice(0, 20) });
+      return { ok: false, reason: "rejected" };
+    }
+    pick = list[Math.floor(rng() * list.length) % list.length];
+    p.flavor = pick.flavor || null; p._statsKey = null;           /* its line's lean (data.js FLAVORS), before the form so the health counts it */
+    res = this._applyForm(p, pick.form, "standard");
+    if (!res.ok) return res;
+    p.elemOffer = null; p.element = el;
+    if (this.data.STAT_PICKS && this.data.STAT_PICKS.on) { if (sim && sim._statPickGain) sim._statPickGain(p, this.data.STAT_PICKS.clearPicks || 0); }   /* Dec 4: the reward is stat picks now */
+    else if (C.bonusPoints > 0 && p.kind !== "cpu" && p.hasKeeper !== false) p.statPoints = (p.statPoints || 0) + C.bonusPoints;   /* the clear start's reward */
+    if (pick.egg && this.data.SPECIES[pick.egg]) p.eggForm = pick.egg;      /* a respawn comes back as that line's egg, not clear again */
+    this.emit({ type: "elem.picked", id: p.id, el: el, to: pick.form, line: pick.line, points: C.bonusPoints || 0, flavor: p.flavor || null });
+    res.el = el; res.to = pick.form;
+    return res;
+  };
+
+  /* Dec 4: "not now": the offer closes, what's been earned stays earned (Z brings it back: element.menu) */
+  Progression.prototype._handlers["element.decline"] = function (intent) {
+    var p = this.player(intent.id);
+    if (!p) return { ok: false, reason: "no-player" };
+    if (p.elemOffer && p.elemOffer.siege) return { ok: false, reason: "siege-pick" };     /* Night Siege: pick before you go */
+    p.elemOffer = null;
+    return { ok: true };
+  };
+  Progression.prototype._handlers["element.menu"] = function (intent) {
+    var p = this.player(intent.id), C = this.data.CLEAR;
+    if (!p || !C || p.form !== C.form) return { ok: false, reason: "not-clear" };
+    if (!(p.elemCan && p.elemCan.length)) return { ok: false, reason: "none-yet" };
+    p.elemOffer = { n: (p.elemOfferN = (p.elemOfferN || 0) + 1), els: p.elemCan.slice() };
+    return { ok: true, els: p.elemCan.slice() };
+  };
+  /* Dec 2: the element split answered. intent.choice: "stay" (double down: data.js BRANCH.devoted) or "go" (turn) */
+  Progression.prototype._handlers["branch.pick"] = function (intent) {
+    var p = this.player(intent.id), B = this.data.BRANCH, o, ch, to, res;
+    if (!p) return { ok: false, reason: "no-player" };
+    o = p.branchOffer;
+    if (!o || !B) return { ok: false, reason: "no-offer" };
+    ch = intent.choice === "go" ? "go" : (intent.choice === "stay" ? "stay" : null);
+    if (!ch) return { ok: false, reason: "bad-choice" };
+    to = ch === "go" ? o.go : o.stay;
+    p.devoted = ch === "stay"; p.branchDone = true; p._statsKey = null;
+    res = this._applyForm(p, to, "standard");
+    if (!res.ok) { p.devoted = false; p.branchDone = false; return res; }
+    p.branchOffer = null; p.evoOffer = null;
+    var el = ch === "go" ? o.to : o.from, sp = this.data.SPECIES[to];
+    this.emit({ type: "branch.picked", id: p.id, choice: ch, el: el, to: to, line: sp && !sp.molten ? sp.line || null : null });
+    res.el = el; res.choice = ch;
+    return res;
   };
 
   /* "Not yet." The partner stays as it is and keeps levelling; the offer
@@ -888,7 +1000,7 @@
       if (c.owner !== p.id) { other = c; continue; }
       if (d <= bd) { bd = d; best = c; }
     }
-    if (!best) return { ok: false, reason: other ? "That one is for the keeper who beat it" : "Nothing to catch here" };
+    if (!best) return { ok: false, reason: other ? "That one is for the player who beat it" : "Nothing to catch here" };
     /* Dec 1 (Isaac): no dice. With room in the horde it gets up and joins (horde-sim.js). */
     var why = sim._hordeFree ? (sim._hordeFree(p) < (best.cost || 1) ? "No room in your horde for it" : "") : "off";
     if (why) return { ok: false, reason: why };
@@ -951,8 +1063,7 @@
     var data = this.data;
     var item = data.shopItem ? data.shopItem(intent.item) : (data.SHOP && data.SHOP.catalog && catalogItem(data.SHOP.catalog, intent.item));
     if (!item) return { ok: false, reason: "unknown-item" };
-    var farmOpen = sim.phase === "farm" || (sim.farm && sim.farm.active);
-    var shopOk = farmOpen || (sim.merchant && sim.merchant.open) || merchantActive(sim, data);
+    var shopOk = (sim.merchant && sim.merchant.open) || merchantActive(sim, data);
     if (!shopOk) return { ok: false, reason: "Old Glop isn't here" };
     p.shopBought = p.shopBought || {};
     var bought = p.shopBought[item.id] || 0;
@@ -961,7 +1072,9 @@
     /* 17z33: your side's War Standard is always there for a Soldier or above (warplay-sim.js) */
     var sideGear = item.id === "warStandard";
     if (sideGear && !(p.side && !p.free && sim._warRank && sim._warRank(p) >= 1)) return { ok: false, reason: "Reach Soldier rank on a side first" };
-    if (!sideGear && data.shopStock && data.shopStock(skey, p.id).indexOf(item.id) < 0) return { ok: false, reason: "Not in stock this visit" };
+    var homeGear = item.kind === "home";                                    /* Dec 3: for your home, always there */
+    if (homeGear && !(sim._homeOf && sim._homeOf(p))) return { ok: false, reason: p.free ? "Freelancers have no home" : "You have no home" };
+    if (!sideGear && !homeGear && data.shopStock && data.shopStock(skey, p.id).indexOf(item.id) < 0) return { ok: false, reason: "Not in stock this visit" };
     if (!p.shopVisit || p.shopVisit.key !== skey) p.shopVisit = { key: skey, n: {} };
     if (item.perVisit && (p.shopVisit.n[item.id] || 0) >= item.perVisit) return { ok: false, reason: "Sold out this visit" };
     var price = data.shopPrice ? data.shopPrice(item.id, bought) : (item.price || 0);
@@ -970,24 +1083,20 @@
     }
     if (item.kind === "upgrade" && bought >= (item.max || 1)) return { ok: false, reason: "Maxed out" };   /* 17z33: Sprint Boots */
     if ((p.bits || 0) < price) return { ok: false, reason: "Need " + price + " Drops (have " + (p.bits || 0) + ")" };
+    var homeRes = null;
+    if (homeGear) { homeRes = sim._homeUp(p, item.up); if (!homeRes.ok) return homeRes; }
     p.bits -= price;
     p.shopBought[item.id] = bought + 1;
     p.shopVisit.n[item.id] = (p.shopVisit.n[item.id] || 0) + 1;
     p.bag = p.bag || {};
-    if (item.kind === "food") p.bag[item.food] = (p.bag[item.food] || 0) + (item.count || 3);
-    else if (item.kind === "seed") p.bag[item.seed] = (p.bag[item.seed] || 0) + (item.count || 1);
-    else if (item.id === "ticket") {                        /* a fresh training session, now */
-      var FR = (data.FARM_CFG && data.FARM_CFG.fresh) || { start: 3 };
-      p.trainFresh = (p.trainFresh == null ? (FR.start != null ? FR.start : 3) : p.trainFresh) + 1;
-    }
-    else if (item.kind === "consumable" || item.kind === "instant") p.bag[item.id] = (p.bag[item.id] || 0) + 1;
+    if (item.kind === "consumable" || item.kind === "instant") p.bag[item.id] = (p.bag[item.id] || 0) + 1;
     else if (item.kind === "key") {
       p.items = p.items || [];
       var key = item.item || item.id;
       if (p.items.indexOf(key) < 0) p.items.push(key);
     }
-    this.emit({ type: "shop", id: p.id, item: item.id, price: price, bits: p.bits });
-    return { ok: true, item: item.id, price: price, bits: p.bits };
+    this.emit({ type: "shop", id: p.id, item: item.id, price: price, bits: p.bits, lv: homeRes && homeRes.lv });
+    return { ok: true, item: item.id, price: price, bits: p.bits, lv: homeRes && homeRes.lv };
   };
 
   function catalogItem(list, id) {
@@ -1003,265 +1112,8 @@
     return cycle < (S.linger || 20);
   }
 
-  /* ---------- Ranch ---------- */
-  Progression.prototype._handlers["farm.enter"] = function (intent) {
-    var p = this.player(intent.id);
-    var sim = this.sim();
-    if (!p || !sim) return { ok: false, reason: "no-run" };
-    if (sim._cursed && sim._cursed("nofarm")) return { ok: false, reason: "The ranch is closed (curse)" };
-    var fh = sim._homeOf ? sim._homeOf(p) : null;
-    if (fh && !fh.alive) return { ok: false, reason: "Your home has fallen: the ranch went with it" };
-    if (sim.phase === "brawl") {
-      p.pendingFarm = true;
-      return { ok: false, reason: "queued", queued: true };
-    }
-    var c = (this.data.FARM_CFG) || {};
-    var stay = (c.stayCapSeconds || 45) + (sim._lab ? sim._lab(p).farm : 0) + (sim._gear ? sim._gear(p).farm : 0);
-    if (c.onDemand) {
-      /* Nov 20: the world does not stop. The keeper and partner step out of it (p.atFarm: nothing can
-       * reach them, they reach nothing) and come back to the same spot. Not with enemies close. */
-      /* already there only if a visit is really open; a PvP knock-out (pvp-sim.js) sets atFarm first and
-       * sends you here, and used to stop at this line, so no visit opened, farm.return found none to
-       * close and atFarm stayed on for good: partner frozen, invisible to friends (17z33) */
-      if (p.atFarm && sim.farm && sim.farm.active) return { ok: true, already: true };
-      if (!p.atFarm && sim._hostileNear && sim._hostileNear(p, c.blockRadius || 380)) return { ok: false, reason: "Enemies are too close" };
-      p.atFarm = true;
-      stay = 1e9;
-    } else {
-      sim.phase = "farm";
-      if (D.weather) D.weather.clearPhase(sim, { data: this.data, phase: "farm" });
-    }
-    if (D.partyRules) D.partyRules.clearHold(sim);
-    var scheduled = !!intent.scheduled;
-    var R = rarityApi();
-    var dueIn = R && R.farmDueIn ? R.farmDueIn(p, sim.time, c) : 1;
-    /* A client may request enter; only a due (or already-pending) visit is scheduled. */
-    if (scheduled && dueIn > 0.05 && !p.pendingFarm) scheduled = false;
-    if (scheduled) {
-      p.lastFarmAt = sim.time;
-      p.farmVisitIndex = (p.farmVisitIndex || 0) + 1;
-    }
-    p.pendingFarm = false;
-    if (sim.lifecycle) sim.lifecycle.pendingFarm = false;
-    p.farmDueAt = R && R.farmDueAt ? R.farmDueAt(p, c) : ((p.lastFarmAt || 0) + 180);
-    var yc = this._yardClamp(c, c.yardW ? c.yardW / 2 : 660, c.yardH ? c.yardH / 2 : 420);
-    sim.farm = {
-      active: true,
-      since: sim.time || 0,                      /* 17z33: which visit (the shop's stock follows it) */
-      scheduled: scheduled,
-      x: yc.x, y: yc.y, mx: yc.x + ((c.follow && c.follow.gap) || 84), my: yc.y + 8,   /* 17z33: it waits a few steps off, so feeding means walking up to it */
-      facing: 1, mfacing: -1, moving: false, budMoving: false,
-      time: 0,
-      stayLeft: stay,
-      stayMax: stay,
-      trained: false,
-      trainCd: 0,
-      fed: 0,
-      petted: 0,
-      refused: 0,
-      usedItem: false,
-      careMistake: false,
-      hungryExit: false,
-      activity: null
-    };
-    this.emit({ type: "farm.enter", id: p.id, scheduled: !!intent.scheduled, stay: stay });
-    return { ok: true, stay: stay };
-  };
+  /* ---------- Ranch: gone (Dec 3, Isaac: "take the ranch away and the hatchery away... get rid of them for good") ---------- */
 
-  Progression.prototype._handlers["farm.tick"] = function (intent) {
-    var sim = this.sim();
-    var p = this.player(intent.id);
-    if (!sim || !sim.farm || !sim.farm.active || !p) return { ok: false, reason: "no-farm" };
-    var dt = intent.dt || sim.dt || 0.04;
-    var inp = intent.inp || { x: 0, y: 0 };
-    var farm = sim.farm;
-    farm.time += dt;
-    farm.stayLeft = Math.max(0, farm.stayLeft - dt);
-    farm.trainCd = Math.max(0, farm.trainCd - dt);
-    var c = this.data.CARE || {};
-    var fc = this.data.FARM_CFG || {};
-    var mult = fc.hungerDrainMult != null ? fc.hungerDrainMult : 0.05;
-    p.fullness = Math.max(0, (p.fullness || 0) - (c.fullnessDecayPerSec || 1.05) * mult / (sim._lab ? sim._lab(p).belly : 1) * dt);
-    if (sim._hungerCheck) sim._hungerCheck(p);                        /* the belly still counts at the ranch */
-    this._tickFarmYard(p, farm, dt, inp, fc);
-    if (farm.activity) this._tickFarmActivity(p, farm, dt, inp);
-    var R = rarityApi();
-    if (R && R.tick) {
-      var dx = (farm.x || 0) - (farm.mx || 0), dy = (farm.y || 0) - (farm.my || 0);
-      p.time = sim.time;
-      R.tick(p, dt, { dist: Math.sqrt(dx * dx + dy * dy), clock: sim._clock ? sim._clock() : p.clock, time: sim.time, silentHunger: false });
-    }
-    if (farm.stayLeft <= 0 && !fc.noTimeLimit) return this.act({ type: "farm.return", id: p.id, reason: "auto" });
-    return { ok: true, farm: farm, fullness: p.fullness };
-  };
-
-  Progression.prototype._tickFarmActivity = function (p, farm, dt, inp) {
-    var a = farm.activity;
-    var st = ((this.data.FARM_CFG && this.data.FARM_CFG.stations) || {})[a.id];
-    if (!st) { farm.activity = null; return; }
-    if (a.mg) {
-      MG().tick(a.mg, dt, inp, (this.sim() && this.sim().rng) || Math.random);
-      a.t = a.mg.t;
-      if (a.mg.kind === "lanes") { var lp = MG().lanesPos(a.mg); a.mx = lp.x; a.my = lp.y; if (Math.abs(lp.dx) > 1) farm.mfacing = lp.dx > 0 ? 1 : -1; }
-      farm.mx = a.mx; farm.my = a.my;
-      if (a.mg.done) this._finishTrain(p, farm);
-      return;
-    }
-    a.t += dt;
-    farm.mx = a.mx; farm.my = a.my;
-    if (a.t >= a.dur) this._finishTrain(p, farm);
-  };
-
-  function trackGeom(data) {
-    var c = (data && data.FARM_CFG) || {};
-    var st = (c.stations || {}).track || {};
-    var W = c.yardW || 1320, H = c.yardH || 820;
-    var width = st.width != null ? st.width : 44;
-    var inset = st.inset != null ? st.inset : 30;
-    return {
-      cx: st.cx != null ? st.cx : W / 2,
-      cy: st.cy != null ? st.cy : H / 2,
-      rx: st.rx != null ? st.rx : (W - 40) / 2 - inset - width / 2,
-      ry: st.ry != null ? st.ry : (H - 60) / 2 - inset - width / 2,
-      width: width,
-      lapsTarget: st.lapsTarget != null ? st.lapsTarget : 1.25
-    };
-  }
-
-
-  Progression.prototype._finishTrain = function (p, farm) {
-    var a = farm.activity;
-    if (!a) return { ok: false };
-    var st = ((this.data.FARM_CFG && this.data.FARM_CFG.stations) || {})[a.id];
-    farm.activity = null;
-    if (!st) return { ok: false, reason: "no-station" };
-    p.trainVisits = p.trainVisits || { bag: 0, board: 0, track: 0, bond: 0 };
-    p.trainStats = p.trainStats || { offense: 0, intelligence: 0, agility: 0 };
-    var FC = this.data.FARM_CFG || {}, FR = FC.fresh || { max: 3, start: 3 };
-    /* 17z33: the gain is the station's, after repeats, tiredness, ranch gates and a Protein Steak (minigames.js
-     * preview), times how well the mini game went */
-    var pv = MG().preview(FC, st, p);
-    var score = a.mg ? MG().score(a.mg) : (a.score || 0.7), grade = MG().gradeOf(score);
-    if (p.trainFresh == null) p.trainFresh = FR.start != null ? FR.start : 3;
-    if (p.trainFresh > 0) { p.trainFresh -= 1; p.trainTired = 0; } else p.trainTired = (p.trainTired || 0) + 1;
-    p.trainBoost = 0;
-    var gain = Math.max(1, Math.round(pv.base * score));
-    p.trainVisits[a.id] = pv.visits + 1;
-    var before;
-    if (st.stat === "bond") {
-      before = p.bondTrain || 0;
-      p.bondTrain = clamp(before + gain, 0, 100);
-      p.happiness = clamp((p.happiness || 0) + Math.round(gain * 0.35), 0, 100);
-    } else {
-      before = p.trainStats[st.stat] || 0;
-      p.trainStats[st.stat] = before + gain;
-      p.happiness = clamp((p.happiness || 0) + (FC.trainJoy || 6) * 0.5, 0, 100);
-    }
-    farm.trained = true;
-    farm.trainCd = FC.trainCooldown || 0;
-    var next = MG().preview(FC, st, p);
-    p.trainCount = (p.trainCount || 0) + 1;                  /* Story's training goal */
-    this.emit({ type: "farm.train", id: p.id, station: a.id, gain: gain, stat: st.stat, before: before, after: before + gain,
-      grade: grade.id, gradeLabel: grade.label, score: Math.round(score * 100) / 100, detail: a.mg ? MG().summary(a.mg) : "",
-      base: Math.round(pv.base * 10) / 10, repeat: Math.round(pv.repeat * 100), fresh: pv.fresh, tired: Math.round(pv.tired * 100),
-      gates: p.farmGates || 0, gateMul: Math.round(pv.gate * 100), boost: pv.boost > 1 ? pv.boost : 0, freshLeft: p.trainFresh, nextGreat: next.great });
-    return { ok: true, gain: gain, stat: st.stat, grade: grade.id };
-  };
-
-  Progression.prototype._handlers["farm.trainStart"] = function (intent) {
-    var p = this.player(intent.id);
-    var sim = this.sim();
-    if (!p || !sim || !sim.farm || !sim.farm.active) return { ok: false, reason: "no-farm" };
-    if (sim.farm.activity) return { ok: false, reason: "busy" };
-    if (sim.farm.trainCd > 0) return { ok: false, reason: "cooldown" };
-    var st = ((this.data.FARM_CFG && this.data.FARM_CFG.stations) || {})[intent.station];
-    if (!st) return { ok: false, reason: "no-station" };
-    var FC = this.data.FARM_CFG || {};
-    if (st.fullnessCost && (p.fullness || 0) < (FC.trainMinFull || 33)) return { ok: false, reason: "Too hungry to train: feed it first" };   /* 17z33: food is the stamina */
-    if (st.fullnessCost) p.fullness = Math.max(0, (p.fullness || 0) - st.fullnessCost);
-    /* 17z33: the punching bag, chalkboard and track are short mini games (net/minigames.js); play is as before */
-    var mg = MG() && MG().KIND[st.id] ? MG().create(st.id, sim.rng || Math.random, st.id === "track" ? trackGeom(this.data) : null) : null;
-    sim.farm.activity = {
-      id: st.id, t: 0, dur: mg ? mg.dur : (st.timeCost || 6), hits: 0, score: mg ? 0 : 0.65, cheer: 0, mg: mg,
-      mx: st.x + 28, my: st.y + 8
-    };
-    return { ok: true, activity: sim.farm.activity };
-  };
-
-  Progression.prototype._handlers["farm.trainInput"] = function (intent) {
-    var sim = this.sim();
-    var farm = sim && sim.farm;
-    var a = farm && farm.activity;
-    if (!a) return { ok: false, reason: "no-activity" };
-    if (a.mg) {
-      var r = MG().input(a.mg, intent.kind, intent.value, sim.rng || Math.random);
-      if (!r) return { ok: false, reason: "bad-input" };
-      if (a.mg.done) { var p = this.player(intent.id); if (p) this._finishTrain(p, farm); }
-      return { ok: true, res: r };
-    }
-    if (a.id === "bond" && (intent.kind === "interact" || intent.kind === "confirm")) {
-      a.cheer = (a.cheer || 0) + 1;
-      a.score = Math.min(1.2, a.score + 0.08);
-      return { ok: true, score: a.score };
-    }
-    return { ok: false, reason: "bad-input" };
-  };
-
-  Progression.prototype._handlers["farm.pet"] = function (intent) {
-    var p = this.player(intent.id);
-    var sim = this.sim();
-    if (!p || !sim || !sim.farm || !sim.farm.active) return { ok: false, reason: "no-farm" };
-    if (sim.farm.activity) return this.act({ type: "farm.trainInput", id: intent.id, kind: "interact" });
-    var joy = (this.data.FARM_CFG && this.data.FARM_CFG.petJoy) || 8;
-    p.happiness = clamp((p.happiness || 0) + joy, 0, (this.data.CARE && this.data.CARE.happinessMax) || 100);
-    sim.farm.petted += 1;
-    this.emit({ type: "farm.pet", id: p.id, joy: joy });
-    return { ok: true, joy: joy };
-  };
-
-  /* One meal: off the bag, into the belly. Vegetables restore a little
-   * health; a balanced diet (meat + veg) makes every meal count for more. */
-  Progression.prototype._eat = function (p, kind, def) {
-    p.bag[kind] -= 1;
-    /* 17z33: favourite a third, ordinary a quarter, disliked a sixth (data.js foodFill) */
-    var fill = this.data.foodFill ? this.data.foodFill(p.form, kind) : (def.fullness || 20);
-    p.fullness = clamp((p.fullness || 0) + fill, 0, (this.data.CARE && this.data.CARE.fullnessMax) || 100);
-    var simE = this.sim(); if (simE && simE._hungerCheck) simE._hungerCheck(p);   /* fed: back up to speed at once */
-    p._lastFill = fill;
-    p._disAte = !!(this.data.isDisliked && this.data.isDisliked(p.form, kind));
-    if (p._disAte) p.happiness = clamp((p.happiness || 0) + ((this.data.CARE && this.data.CARE.dislikeJoy) || -3), 0, (this.data.CARE && this.data.CARE.happinessMax) || 100);
-    p.happiness = clamp((p.happiness || 0) + (def.happiness || 4), 0, (this.data.CARE && this.data.CARE.happinessMax) || 100);
-    p._favAte = !!(this.data.isFavourite && this.data.isFavourite(p.form, kind));      /* its favourite: a lot happier (17z33) */
-    if (p._favAte) p.happiness = clamp(p.happiness + ((this.data.CARE && this.data.CARE.favJoy) || 12), 0, (this.data.CARE && this.data.CARE.happinessMax) || 100);
-    p.foodEaten = (p.foodEaten || 0) + 1;
-    p.foodCounts = p.foodCounts || {};
-    p.foodCounts[kind] = (p.foodCounts[kind] || 0) + 1;
-    var diet = this.data.dietOf ? this.data.dietOf(p.foodCounts) : null;
-    var dcfg = this.data.DIET || {};
-    if (diet && diet.balanced) p.happiness = clamp((p.happiness || 0) + (def.happiness || 4) * (dcfg.joyBonus || 0.5), 0, (this.data.CARE && this.data.CARE.happinessMax) || 100);
-    /* 17z33: meals don't heal; a vegetable's lasting boost comes from foodCounts (data.js vegBoosts, mission-sim _stats) */
-    p._rareFx = def.rare ? this._rareEat(p, kind, def) : null;
-    return diet;
-  };
-  /* What a rare food (data.js FOOD, rare: true) does beyond filling the belly. Returns what happened. */
-  Progression.prototype._rareEat = function (p, kind, def) {
-    var sim = this.sim(), rng = (sim && sim.rng) || Math.random, out = { kind: kind }, keys, k;
-    if (def.trainMul) { p.trainBoost = Math.max(p.trainBoost || 1, def.trainMul); out.trainBoost = p.trainBoost; }
-    if (def.statUp) {
-      p.trainStats = p.trainStats || { offense: 0, intelligence: 0, agility: 0 };
-      keys = ["offense", "intelligence", "agility"]; k = keys[Math.floor(rng() * keys.length) % keys.length];
-      p.trainStats[k] = (p.trainStats[k] || 0) + def.statUp;
-      out.stat = k; out.statUp = def.statUp;
-    }
-    if (def.evoChance) { p.evoFruit = Math.max(p.evoFruit || 0, def.evoChance); out.evoFruit = true; }
-    if (def.mistakes) { p.careMistakes = (p.careMistakes || 0) + def.mistakes; out.mistakes = def.mistakes; out.careMistakes = p.careMistakes; }
-    if (kind === "golden_meat") out.full = true;
-    if (kind === "sweet_nut") out.joy = true;
-    return out;
-  };
-
-  /* Feeding in the middle of a battle: walk up to your slime and hand it
-   * something from the bag. Instant; it keeps fighting. */
   /* the shiny moment (17z33): a few seconds where nothing can hurt the keeper or the partner, once per new shiny */
   /* 17z33: use a tool from Old Glop's stall out in the world. The Gate Key and the Treasure Map are spent here
    * (the screen opens the ranch / marks the pylons); a Lure calls a pack of the kind you're closest to catching. */
@@ -1283,7 +1135,6 @@
     if (!p || !sim) return { ok: false, reason: "no-run" };
     if (["gateKey", "lure", "map", "warStandard"].indexOf(item) < 0) return { ok: false, reason: "Can't use that here" };
     if (!(p.bag && p.bag[item] > 0)) return { ok: false, reason: "None left" };
-    if (sim.farm && sim.farm.active) return { ok: false, reason: "Use it out in the world" };
     if (item === "warStandard") {
       /* 17z33: plant your side's standard: some of its slime come and fight beside you for a while */
       var WS = (this.data.WARPLAY && this.data.WARPLAY.standard) || { allies: 2, sec: 90 }, ty;
@@ -1356,216 +1207,6 @@
     this.emit({ type: "shiny.guard", id: p.id, sec: sec });
     return { ok: true, sec: sec };
   };
-  Progression.prototype._handlers["field.feed"] = function (intent) {
-    var p = this.player(intent.id);
-    var sim = this.sim();
-    if (!p || !sim) return { ok: false, reason: "no-run" };
-    if (sim.farm && sim.farm.active) return this.act({ type: "farm.feed", id: intent.id, food: intent.food });
-    if (!(this.data.FARM_CFG && this.data.FARM_CFG.fieldFeed)) return { ok: false, reason: "Feed it at the ranch" };   /* 17z33: meals are at the ranch */
-    if (sim.phase && sim.phase !== "playing") return { ok: false, reason: "Not now" };
-    if (p.downed) return { ok: false, reason: "It is down" };
-    var kind = intent.food;
-    var def = this.data.FOOD && this.data.FOOD[kind];
-    if (!def) return { ok: false, reason: "no-food" };
-    p.bag = p.bag || {};
-    if (!(p.bag[kind] > 0)) return { ok: false, reason: "None left" };
-    if ((p.fullness || 0) >= ((this.data.CARE && this.data.CARE.fullRefuse) || 96)) return { ok: false, reason: "It's full!", full: true };
-    /* no distance check: the keeper can feed from anywhere */
-    var grudge = this._grudge(p, kind);
-    var diet = this._eat(p, kind, def);
-    this.emit({ type: "field.feed", id: p.id, food: kind, fullness: p.fullness, balanced: !!(diet && diet.balanced), fav: !!p._favAte, grudge: grudge });
-    return { ok: true, food: kind, fullness: p.fullness, balanced: !!(diet && diet.balanced), fav: !!p._favAte, grudge: grudge };
-  };
-
-  /* 17z33 (Isaac): a partner never refuses food any more. A sulking one (rarity-sim shouldRefuseFeed: stubborn or
-   * sulky after going hungry) eats grudgingly instead, and that grudging meal counts where a refusal used to
-   * (refusedFoodCycles, once per hunger cycle), so the rare routes that need a sulky partner still open. */
-  Progression.prototype._grudge = function (p, kind) {
-    var fn = (this.data.rarity && this.data.rarity.shouldRefuseFeed) || (rarityApi() && rarityApi().shouldRefuseFeed);
-    if (!fn || !fn(p)) return false;
-    var cyc = p.starveCycles || 0;
-    if (p.grudgeCycle !== cyc) { p.grudgeCycle = cyc; p.refusedFoodCycles = (p.refusedFoodCycles || 0) + 1; }
-    p.refusedThisCycle = false;
-    this.emit({ type: "farm.refuse", id: p.id, food: kind, grudge: true });      /* badges: Picky Eater */
-    return true;
-  };
-
-  Progression.prototype._handlers["farm.feed"] = function (intent) {
-    var p = this.player(intent.id);
-    var sim = this.sim();
-    if (!p || !sim || !sim.farm || !sim.farm.active) return { ok: false, reason: "no-farm" };
-    if (sim.farm.activity) return { ok: false, reason: "busy" };
-    var kind = intent.food;
-    var def = this.data.FOOD && this.data.FOOD[kind];
-    if (!def) return { ok: false, reason: "no-food" };
-    p.bag = p.bag || {};
-    if (!(p.bag[kind] > 0)) return { ok: false, reason: "empty" };
-    if ((p.fullness || 0) >= ((this.data.CARE && this.data.CARE.fullRefuse) || 96)) return { ok: false, reason: "It's full!", full: true };
-    var grudge = this._grudge(p, kind);
-    var diet = this._eat(p, kind, def);
-    sim.farm.fed += 1;
-    this.emit({ type: "farm.feed", id: p.id, food: kind, fullness: p.fullness, balanced: !!(diet && diet.balanced), fav: !!p._favAte, dis: !!p._disAte, fill: p._lastFill, rare: p._rareFx || null, grudge: grudge });
-    return { ok: true, food: kind, fullness: p.fullness, balanced: !!(diet && diet.balanced), fav: !!p._favAte, dis: !!p._disAte, fill: p._lastFill, rare: p._rareFx || null, grudge: grudge };
-  };
-
-  Progression.prototype._plotNear = function (sim, idx) {
-    var plots = this.data.gardenPlots ? this.data.gardenPlots(this.data.FARM_CFG) : [];
-    var pl = plots[idx];
-    if (!pl) return null;
-    var f = sim.farm || {};
-    if (f.x != null && f.y != null) {
-      var dx = Math.max(pl.x - f.x, 0, f.x - (pl.x + pl.w));
-      var dy = Math.max(pl.y - f.y, 0, f.y - (pl.y + pl.h));
-      if (Math.sqrt(dx * dx + dy * dy) > (pl.radius || 46) + 20) return null;
-    }
-    return pl;
-  };
-
-  Progression.prototype._handlers["farm.plant"] = function (intent) {
-    var p = this.player(intent.id);
-    var sim = this.sim();
-    if (!p || !sim || !sim.farm || !sim.farm.active) return { ok: false, reason: "no-farm" };
-    if (sim.farm.activity) return { ok: false, reason: "busy" };
-    var idx = intent.plot | 0;
-    if (!this._plotNear(sim, idx)) return { ok: false, reason: "far" };
-    var seed = intent.seed;
-    var crop = this.data.cropOfSeed ? this.data.cropOfSeed(seed) : null;
-    var def = crop && this.data.CROPS && this.data.CROPS[crop];
-    if (!def) return { ok: false, reason: "no-seed" };
-    p.bag = p.bag || {};
-    if (!(p.bag[seed] > 0)) return { ok: false, reason: "empty" };
-    p.garden = p.garden || [];
-    if (p.garden[idx] && p.garden[idx].crop) return { ok: false, reason: "occupied" };
-    p.bag[seed] -= 1;
-    p.garden[idx] = { crop: crop, plantedAt: sim.time, readyAt: sim.time + (def.growSec || 180) / (sim._lab ? sim._lab(p).crop : 1) / (sim._gear ? (sim._gear(p).crop || 1) : 1) };
-    this.emit({ type: "farm.plant", id: p.id, plot: idx, crop: crop });
-    return { ok: true, plot: idx, crop: crop };
-  };
-
-  Progression.prototype._handlers["farm.harvest"] = function (intent) {
-    var p = this.player(intent.id);
-    var sim = this.sim();
-    if (!p || !sim || !sim.farm || !sim.farm.active) return { ok: false, reason: "no-farm" };
-    if (sim.farm.activity) return { ok: false, reason: "busy" };
-    var idx = intent.plot | 0;
-    if (!this._plotNear(sim, idx)) return { ok: false, reason: "far" };
-    var plot = p.garden && p.garden[idx];
-    if (!plot || !plot.crop) return { ok: false, reason: "empty" };
-    if (sim.time < plot.readyAt) return { ok: false, reason: "growing", left: plot.readyAt - sim.time };
-    var def = (this.data.CROPS && this.data.CROPS[plot.crop]) || { yield: [1, 2] };
-    var lo = def.yield ? def.yield[0] : 1, hi = def.yield ? def.yield[1] : 2;
-    var rng = sim.rng || Math.random;
-    var n = lo + Math.floor(rng() * (hi - lo + 1));
-    p.bag = p.bag || {};
-    p.bag[plot.crop] = (p.bag[plot.crop] || 0) + n;
-    var crop = plot.crop;
-    p.garden[idx] = null;
-    this.emit({ type: "farm.harvest", id: p.id, plot: idx, crop: crop, n: n });
-    return { ok: true, plot: idx, crop: crop, n: n };
-  };
-
-  Progression.prototype._handlers["farm.item"] = function (intent) {
-    var p = this.player(intent.id);
-    var sim = this.sim();
-    if (!p || !sim || !sim.farm || !sim.farm.active) return { ok: false, reason: "no-farm" };
-    var id = intent.item;
-    if (id === "meat" || id === "fish" || id === "berry") return this.act({ type: "farm.feed", id: intent.id, food: id });
-    p.bag = p.bag || {};
-    if (!(p.bag[id] > 0) && id !== "shellstone" && id !== "sigil") return { ok: false, reason: "empty" };
-    if (id !== "shellstone" && id !== "sigil") p.bag[id] -= 1;
-    sim.farm.usedItem = true;
-    var cap = this.data.CAPTURE || {};
-    var care = this.data.CARE || {};
-    var joyMax = care.happinessMax || 100;
-    var effect = null;
-    if (id === "atkBoost") {
-      p.pendingAtkBoost = (p.pendingAtkBoost || 0) + (cap.atkBoostTime != null ? cap.atkBoostTime : 12);
-      effect = "boost";
-    } else if (id === "vitamin") {
-      p.happiness = clamp((p.happiness || 0) + 16, 0, joyMax);
-      p.bondTrain = (p.bondTrain || 0) + 12;
-      effect = "vitamin";
-    } else if (id === "joyToy") {
-      p.happiness = clamp((p.happiness || 0) + (cap.toyJoy != null ? cap.toyJoy : 30), 0, joyMax);
-      effect = "toy";
-    } else if (id === "eraser") {
-      p.careMistakes = Math.max(0, (p.careMistakes || 0) - 1);
-      effect = "eraser";
-    } else if (id === "medicine") {
-      var frac = cap.medicineHeal != null ? cap.medicineHeal : 0.35;
-      p.hp = Math.min(p.maxHp, (p.hp || 0) + p.maxHp * frac);
-      if (p.keeperMaxHp) p.keeperHp = Math.min(p.keeperMaxHp, (p.keeperHp || 0) + p.keeperMaxHp * frac);
-      if (p.faint > 0 && p.hp > 0) p.faint = 0;
-      effect = "medicine";
-    }
-    this.emit({ type: "farm.item", id: p.id, item: id, effect: effect });
-    return { ok: true, item: id, effect: effect };
-  };
-
-  Progression.prototype._handlers["farm.return"] = function (intent) {
-    var p = this.player(intent.id);
-    var sim = this.sim();
-    if (!p || !sim || !sim.farm) return { ok: false, reason: "no-farm" };
-    if (!sim.farm.active) return { ok: true, already: true, careMistake: !!sim.farm.careMistake, hungryExit: !!sim.farm.hungryExit };
-    if (sim.farm.activity) this._finishTrain(p, sim.farm);
-    var fc = this.data.FARM_CFG || {};
-    var max = (this.data.CARE && this.data.CARE.fullnessMax) || 100;
-    var ratio = fc.careMistakeFullnessRatio != null ? fc.careMistakeFullnessRatio : 0.3;
-    var hungry = (p.fullness || 0) <= max * ratio;
-    sim.farm.hungryExit = hungry;
-    var mistake = hungry && sim.farm.fed <= 0 && sim.farm.refused <= 0;
-    if (mistake) {
-      p.careMistakes = (p.careMistakes || 0) + 1;
-      var TXc = this.data && this.data.TRAIN_FX && this.data.TRAIN_FX.bondCare, keepJ = TXc ? 1 - Math.min(TXc[1], (p.bondTrain || 0) * TXc[0]) : 1;   /* 17z33: Bond softens it */
-      p.happiness = Math.max(0, (p.happiness || 0) - (fc.careMistakeJoyHit != null ? fc.careMistakeJoyHit : 8) * keepJ);
-      p.bondTrain = Math.max(0, (p.bondTrain || 0) - (fc.careMistakeBondHit != null ? fc.careMistakeBondHit : 6));
-      sim.farm.careMistake = true;
-    }
-    var report = {
-      type: "farm.return",
-      id: p.id,
-      reason: intent.reason || "ready",
-      careMistake: !!mistake,
-      hungryExit: !!hungry,
-      fed: sim.farm.fed,
-      refused: sim.farm.refused,
-      seconds: sim.farm.time
-    };
-    var ignored = sim.farm.petted <= 0 && sim.farm.fed <= 0 && !sim.farm.trained;
-    var R = rarityApi();
-    if (R && R.onFarmCycle) {
-      R.onFarmCycle({
-        run: p,
-        ignored: ignored,
-        refusedFood: sim.farm.refused > 0,
-        fed: sim.farm.fed > 0,
-        seconds: sim.farm.time,
-        event: "farm",
-        careMistake: !!mistake,
-        hungryExit: !!hungry
-      });
-    }
-    sim.farm.active = false;
-    if (p.atFarm) {
-      /* back where you left, with a moment to get your bearings */
-      p.atFarm = false;
-      var shield = Math.max(fc.returnShield || 2, p.pvpShield || 0);   /* longer after being beaten by another keeper (pvp-sim.js) */
-      p.pvpShield = 0;
-      p.budInvuln = Math.max(p.budInvuln || 0, shield);
-      p.keeperInvuln = Math.max(p.keeperInvuln || 0, shield);
-    } else {
-      sim.phase = "playing";
-      if (D.weather) D.weather.resumePlaying(sim, { data: this.data });
-    }
-    if (p.pendingAtkBoost) {
-      p.atkBoost = (p.atkBoost || 0) + p.pendingAtkBoost;
-      p.pendingAtkBoost = 0;
-    }
-    this.emit(report);
-    this._planResume(sim, p, 0.35);
-    return { ok: true, careMistake: !!mistake, hungryExit: !!hungry, refused: sim.farm.refused };
-  };
-
   /* ---------- Brawl: sim-owned fight, bets, revive, payouts ---------- */
   Progression.prototype._brawlApi = function () {
     return (this.data && this.data.net && this.data.net.brawl)
@@ -1790,7 +1431,57 @@
     } else {
       if (p.evoLock > 0) p.evoLock = Math.max(0, p.evoLock - dt);
       if ((p.evoLock || 0) > 0) return;
+      if (p.branchOffer) return;            /* waiting on the element split (branch.pick) */
       var sim = this.sim();
+      /* the Clear Slime (data.js CLEAR): at level 5 it is asked which element to take. A CPU slime, or one whose
+       * player has stepped away, takes one at random. */
+      var CL = this.data.CLEAR;
+      if (CL && p.form === CL.form) {
+        /* Dec 4 (Isaac: "you're not going to be killing slimes, so you're not going to be getting the element. So, right
+         * off the bat, you get to pick your element before you jump into the game in Night Siege mode only"): in Night
+         * Siege a Clear Slime picks its element at once, from all of them, and has to (no "not now") */
+        if (sim && sim._mode && sim._mode() === "siege" && !p.downed) {
+          if (p.kind === "cpu" || p.away || p.hasKeeper === false) { this.act({ type: "element.pick", id: p.id }); return; }
+          if (!p.elemOffer) {
+            p.elemCan = (CL.order || CL.elements || []).slice();
+            p.elemOffer = { n: (p.elemOfferN = (p.elemOfferN || 0) + 1), els: p.elemCan.slice(), siege: 1 };
+            this.emit({ type: "elem.offer", id: p.id, siege: 1 });
+          }
+          return;
+        }
+        /* Dec 4: qz-line.js (notes: private-art/NOTES.md) */
+        var QZ = this.data.QZ;
+        if (QZ && !p.downed && (p.level || 1) >= QZ.level && (!sim || (sim.time || 0) >= QZ.runTime) && !(p.evoLock > 0)) {
+          var qzTo = QZ.pick((sim && sim.rng) || Math.random), qres;
+          p.elemOffer = null;
+          qres = this._applyForm(p, qzTo, "special");
+          if (qres && qres.ok) {
+            /* its three special moves, learned the moment it turns (clear-moves.js QZ_MOVES) */
+            p.skills = p.skills || {};
+            (this.data.QZ_MOVES || []).forEach(function (id) { if (!(p.skills[id] > 0)) p.skills[id] = 1; });
+            if (sim && sim._syncMoves) sim._syncMoves(p);     /* (_applyForm has already said "evolve") */
+          }
+          return;
+        }
+        if ((p.level || 1) < CL.level || p.downed) return;
+        if (p.kind === "cpu" || p.away || p.hasKeeper === false) { this.act({ type: "element.pick", id: p.id }); return; }
+        if (CL.soak) {
+          /* Dec 4: it's offered what it has soaked up (mission-sim.js _clearSoak); by the fallback level, if it still
+           * hasn't chosen, what it soaked most of joins the offer (or every element, if it soaked nothing) */
+          if ((p.level || 1) >= (CL.soak.fallback || 10) && !p.soakFallback && !p.elemOffer) {
+            p.soakFallback = true;
+            var so = p.soak || {}, best = null, kk;
+            for (kk in so) if (!best || so[kk] > so[best]) best = kk;
+            p.elemCan = p.elemCan || [];
+            (best ? [best] : (CL.order || [])).forEach(function (x) { if (p.elemCan.indexOf(x) < 0) p.elemCan.push(x); });
+            p.elemOffer = { n: (p.elemOfferN = (p.elemOfferN || 0) + 1), els: p.elemCan.slice(), late: 1 };
+            this.emit({ type: "elem.offer", id: p.id, late: 1 });
+          }
+          return;
+        }
+        if (!p.elemOffer) { p.elemOffer = { n: (p.elemOfferN = (p.elemOfferN || 0) + 1) }; this.emit({ type: "elem.offer", id: p.id }); }
+        return;
+      }
       /* With a keeper at the controls the partner asks first; CPU partners
        * and anyone who has stepped away just morph. */
       if (!sim || !sim.evoChoice || p.kind === "cpu" || p.away || p.hasKeeper === false) { this.act({ type: "evolve", id: p.id }); return; }
@@ -1821,38 +1512,6 @@
     this._advanceResume(dt);
   };
 
-
-  Progression.prototype._yardClamp = function (fc, x, y) {
-    var w = (fc && fc.yardW) || 1320, h = (fc && fc.yardH) || 820;
-    var x0 = 40, y0 = 60, x1 = w - 40, y1 = h - 40;
-    function cl(v, a, b) { return v < a ? a : v > b ? b : v; }
-    return { x: cl(x, x0, x1), y: cl(y, y0, y1) };
-  };
-
-  Progression.prototype._tickFarmYard = function (p, farm, dt, inp, fc) {
-    if (farm && farm.activity && farm.activity.mg && farm.activity.mg.kind === "lanes") { farm.moving = false; return; }   /* the stick switches the partner's lane */
-    var speed = ((this.data && this.data.KEEPER && this.data.KEEPER.speed) || 168);
-    inp = inp || { x: 0, y: 0 };
-    var nx = (farm.x || 0) + (inp.x || 0) * speed * dt;
-    var ny = (farm.y || 0) + (inp.y || 0) * speed * dt;
-    var cl = this._yardClamp(fc, nx, ny);
-    farm.x = cl.x; farm.y = cl.y;
-    farm.moving = Math.abs(inp.x || 0) + Math.abs(inp.y || 0) > 0.12;
-    if (inp.x > 0.15) farm.facing = 1;
-    else if (inp.x < -0.15) farm.facing = -1;
-    /* which way the hologram walks: up, down or sideways (the run uses the same rule) */
-    if (farm.moving) farm.tdir = Math.abs(inp.y || 0) > Math.abs(inp.x || 0) + 0.05 ? (inp.y > 0 ? "down" : "up") : "side";
-    if (!farm.activity) {
-      /* 17z33 (Isaac): it hangs back (data.js farmFollow), so feeding means walking up to it */
-      var fol = this.data.farmFollow(farm.x, farm.y + 8, farm.mx == null ? farm.x - 84 : farm.mx, farm.my == null ? farm.y : farm.my, dt, fc);
-      farm.mx = fol.mx; farm.my = fol.my;
-      if (fol.moving) {
-        farm.budMoving = true;
-        if (farm.mx < farm.x - 4) farm.mfacing = 1;
-        else if (farm.mx > farm.x + 4) farm.mfacing = -1;
-      } else farm.budMoving = false;
-    }
-  };
 
   Progression.prototype._recordDiscovery = function (p, fromId, toId, kind) {
     var R = rarityApi();
@@ -1954,47 +1613,11 @@
     return true;
   };
 
-  Progression.prototype._markFarmDue = function (p) {
-    var sim = this.sim();
-    if (!p || !sim || sim.phase !== "playing") return false;
-    if (this.data.FARM_CFG && this.data.FARM_CFG.onDemand) return false;      /* you go when you choose (Nov 20) */
-    if (sim.farm && sim.farm.active) return false;
-    var R = rarityApi();
-    var cfg = (this.data && this.data.FARM_CFG) || {};
-    var dueIn = R && R.farmDueIn ? R.farmDueIn(p, sim.time, cfg) : 1e9;
-    p.farmDueAt = R && R.farmDueAt ? R.farmDueAt(p, cfg) : ((p.lastFarmAt || 0) + 180);
-    if (dueIn > 0) return false;
-    if (p.pendingFarm) return true;
-    p.pendingFarm = true;
-    sim.lifecycle = sim.lifecycle || {};
-    sim.lifecycle.pendingFarm = true;
-    this.emit({ type: "farm.due", id: p.id, at: p.farmDueAt, visit: p.farmVisitIndex || 0, time: sim.time });
-    this._planResume(sim, p, 0.4);
-    return true;
-  };
-
   Progression.prototype._tickLifecycle = function (p, dt) {
     var sim = this.sim();
     if (!p || !sim || sim.phase !== "playing") return;
     this._checkUnlocks(p);
-    this._markFarmDue(p);
     if ((p.pendingLevels || 0) <= 0) this._markBrawlDue(p);
-    if (this.data && this.data.FARM_CFG && this.data.FARM_CFG.onDemand) return;
-    var marks = ((this.data && this.data.FARM_CFG && this.data.FARM_CFG.warnAt) || [15, 5]);
-    var R = rarityApi();
-    var left = R && R.farmDueIn ? R.farmDueIn(p, sim.time, this.data && this.data.FARM_CFG) : 1e9;
-    p.farmWarns = p.farmWarns || {};
-    var key = String(p.farmVisitIndex || 0);
-    var fired = p.farmWarns[key] || {};
-    var i, m;
-    for (i = 0; i < marks.length; i++) {
-      m = marks[i];
-      if (left <= m && left > 0 && !fired[m]) {
-        fired[m] = true;
-        p.farmWarns[key] = fired;
-        this.emit({ type: "farm.warn", id: p.id, seconds: m, left: left });
-      }
-    }
   };
 
   Progression.prototype._planResume = function (sim, p, delay) {
@@ -2002,7 +1625,6 @@
     sim.lifecycle = sim.lifecycle || {};
     var next = "playing";
     if (p && p.pendingBrawl) next = "brawl";
-    else if (p && p.pendingFarm) next = "farm";
     sim.lifecycle.resume = { next: next, t: 0, delay: delay != null ? delay : 0.3 };
     this.emit({ type: "lifecycle.resume", next: next, delay: sim.lifecycle.resume.delay });
   };
@@ -2018,14 +1640,6 @@
     if (p && ((p.pendingLevels || 0) > 0 || (p.evoLock || 0) > 0.05)) return;
     sim.lifecycle.resume = null;
     if (r.next === "brawl") this._startDueBrawl(p);
-    else if (r.next === "farm") this._startDueFarm(p);
-  };
-
-  Progression.prototype._startDueFarm = function (p) {
-    var sim = this.sim();
-    if (!sim || sim.phase !== "playing") return { ok: false, reason: "busy" };
-    if (!p || !p.pendingFarm) return { ok: false, reason: "not-due" };
-    return this.act({ type: "farm.enter", id: p.id, scheduled: true });
   };
 
   Progression.prototype._rosterFromSim = function () {
@@ -2101,7 +1715,7 @@
     }
     return r;
   };
-  var api = { Progression: Progression, INTENTS: INTENTS, FORGED: FORGED, trackGeom: trackGeom };
+  var api = { Progression: Progression, INTENTS: INTENTS, FORGED: FORGED };
   D.net = D.net || {};
   D.net.progression = api;
   if (isNode) module.exports = api;

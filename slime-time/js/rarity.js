@@ -41,6 +41,12 @@
   /* the day clock lives in js/day-clock.js, shared with net/rarity-sim.js and seasons.js */
   var CLOCK = D.dayClock || (isNode ? require("./day-clock.js") : null);
   var DAY_SECONDS = CLOCK.DAY_SECONDS, periodOfHour = CLOCK.periodOfHour, periodOfCycle = CLOCK.periodOfCycle;
+  /* Dec 4: these seven were word-for-word copies of the host's (js/net/rarity-sim.js) once happiness was gone,
+   * so the player's copy now uses the host's own. Load order: net/rarity-sim.js comes before this file. */
+  var SIM = (D.net && D.net.rarity) || (isNode ? require("./net/rarity-sim.js") : null);
+  var deriveMood = SIM.deriveMood, moodOf = SIM.moodOf, normalizeDiscoveries = SIM.normalizeDiscoveries,
+    noteBudHit = SIM.noteBudHit, noteFaintSignal = SIM.noteFaintSignal, onFarmCycle = SIM.onFarmCycle,
+    scheduleWindows = SIM.scheduleWindows;
   var MIRACLE_DURATION = 18;
   var TRIAL_DURATION = 14;
   var OMEN_DURATION = 22;
@@ -51,7 +57,7 @@
   var T4_MOODS = ["rapt", "devoted"];
   var T5_MOODS_REFUSE = ["stubborn", "sulky"];
   var DISTINCT_KEYS = [
-    "mostFood", "maxFood", "maxHappiness", "minKillsAttribute", "minKillsSpecies",
+    "minKillsAttribute", "minKillsSpecies",
     "item", "requiresPartner", "minFaints", "minCareMistakes", "minDesperationTime",
     "minBossesBeaten", "maxLevel", "maxHpRatio", "maxCareMistakes", "maxFaints"
   ];
@@ -181,7 +187,6 @@
     var h = hashStr("t4:" + key);
     return {
       mood: T4_MOODS[h % T4_MOODS.length],
-      minPeakJoy: 90,
       minHpRatio: 0.8,
       sessionWindow: "miracle"
     };
@@ -191,11 +196,11 @@
     if (EDGE_EXTRA_OVERRIDES[key]) return Object.assign({}, EDGE_EXTRA_OVERRIDES[key]);
     var h = hashStr("t5:" + key);
     var slot = h % 5;
-    if (slot === 0) return { minRefusedFood: 3, mood: "stubborn" };
+    if (slot === 0) return { ignoredDuringEvent: true, minIgnoredSeconds: 60, mood: "lonely" };   /* Dec 4: was refused food (feeding is gone) */
     if (slot === 1) return { ignoredDuringEvent: true, mood: "lonely" };
     if (slot === 2) return { deliberateLoss: true, sessionWindow: "trial", mood: "wary" };
-    if (slot === 3) return { minRefusedFood: 2, ignoredDuringEvent: true, mood: "stubborn" };
-    return { minStarveCycles: 3, minIgnoredSeconds: 45, mood: "neglected" };
+    if (slot === 3) return { deliberateLoss: true, ignoredDuringEvent: true, mood: "lonely" };
+    return { minIgnoredSeconds: 90, deliberateLoss: true, mood: "lonely" };   /* Dec 4: was starving (feeding is gone) */
   }
 
   function extrasForEdge(from, branch, tier) {
@@ -239,6 +244,7 @@
         edgeMap[key] = rec;
         if (condExtras && b.conditions && typeof b.conditions === "object") {
           condExtras.set(b.conditions, extra);
+          if (PLAIN_KINDS[b.kind]) condPlain.set(b.conditions, true);
         }
       }
     }
@@ -338,38 +344,7 @@
     return true;
   }
 
-  function moodOf(runOrStats) {
-    if (!runOrStats) return "content";
-    if (runOrStats.mood) return runOrStats.mood;
-    return deriveMood(runOrStats);
-  }
 
-  function deriveMood(run) {
-    var joy = run.happiness != null ? run.happiness : (run.joy || 0);
-    var hpR = run.hpRatio != null ? run.hpRatio : (run.maxHp ? (run.hp / run.maxHp) : 1);
-    var ignored = run.ignoredSeconds || 0;
-    var refused = run.refusedFoodCycles || 0;
-    var starve = run.starveCycles || 0;
-    var undamaged = run.undamagedKills || 0;
-    var peak = run.peakHappiness != null ? run.peakHappiness : joy;
-    var close = run.proximityClose;
-    if (run.desperation) return "desperate";
-    if (joy >= 90 && close && peak >= 90) return "rapt";
-    if (joy >= 85 && (run.foodEaten || run.meals || 0) >= 12 && close) return "devoted";
-    if (joy >= 70 && undamaged >= 8) return "proud";
-    if (joy >= 60 && hpR >= 0.7 && (run.kills || 0) > 4) return "fierce";
-    if (joy >= 55 && close) return "focused";
-    if (refused >= 1 && joy < 75 && starve >= 1) return "stubborn";
-    if (refused >= 1 && joy < 80) return "sulky";
-    if (ignored >= 30 || (run.ignoredDuringEvent && joy < 70)) return "lonely";
-    if (starve >= 2 || (run.careMistakes || 0) >= 3) return "neglected";
-    if (hpR < 0.35 && joy >= 50) return "wary";
-    if (joy >= 90) return "joyful";
-    if (joy >= 70) return "happy";
-    if (joy >= 40) return "content";
-    if (joy >= 20) return "unhappy";
-    return "miserable";
-  }
 
   function extrasMet(extra, stats) {
     if (!extra) return true;
@@ -391,15 +366,12 @@
     }
     if (extra.minUndamagedKills && (stats.undamagedKills || 0) < extra.minUndamagedKills) return false;
     if (extra.minBond) {
-      var bond = stats.bond != null ? stats.bond : (stats.happiness || stats.joy || 0);
+      var bond = stats.bond != null ? stats.bond : 40;
       if (bond < extra.minBond) return false;
     }
-    if (extra.minPeakJoy && (stats.peakHappiness != null ? stats.peakHappiness : (stats.happiness || 0)) < extra.minPeakJoy) return false;
     if (extra.sessionWindow && !windowOpen(stats, extra.sessionWindow)) return false;
-    if (extra.minRefusedFood && (stats.refusedFoodCycles || 0) < extra.minRefusedFood) return false;
     if (extra.ignoredDuringEvent && !stats.ignoredDuringEvent) return false;
     if (extra.deliberateLoss && !stats.deliberateLoss) return false;
-    if (extra.minStarveCycles && (stats.starveCycles || 0) < extra.minStarveCycles) return false;
     if (extra.minIgnoredSeconds && (stats.ignoredSeconds || 0) < extra.minIgnoredSeconds) return false;
     if (extra.minHpRatio != null && (stats.hpRatio || 0) < extra.minHpRatio) return false;
     function st(n, alt) {
@@ -416,9 +388,14 @@
     return true;
   }
 
+  /* b174 (Isaac: "make it level only"): with level-only morphing on (js/evo-hardmode.js), an ordinary route has no
+   * hidden mood / hour / bond extras either; only the special routes keep theirs */
+  var PLAIN_KINDS = { standard: 1, fallback: 1, recover: 1 };
+  var condPlain = typeof WeakMap === "function" ? new WeakMap() : { has: function () { return false; }, set: function () {} };
   function conditionsMetWrapped(cond, stats) {
     if (origConditionsMet && !origConditionsMet(cond, stats)) return false;
     if (!origConditionsMet && !cond) return true;
+    if (stats && stats._levelOnly && cond && condPlain.has(cond)) return true;
     var extra = null;
     if (cond && cond.__rarityExtra) extra = cond.__rarityExtra;
     else if (cond && condExtras && condExtras.has(cond)) extra = condExtras.get(cond);
@@ -468,13 +445,6 @@
     return { species: {}, edges: {} };
   }
 
-  function normalizeDiscoveries(raw) {
-    var d = raw || {};
-    return {
-      species: d.species && typeof d.species === "object" ? d.species : {},
-      edges: d.edges && typeof d.edges === "object" ? d.edges : {}
-    };
-  }
 
   function isDiscoveredSpecies(disc, id) {
     return !!(disc && disc.species && disc.species[id]);
@@ -509,14 +479,11 @@
     var seed = (run.worldSeed || 1) >>> 0;
     run.ignoredSeconds = 0;
     run.ignoredDuringEvent = false;
-    run.refusedFoodCycles = 0;
-    run.refusedThisCycle = false;
-    run.starveCycles = 0;
     run.deliberateLoss = false;
     run.undamagedKills = 0;
     run.undamagedStreak = 0;
     run.lastBudHitAt = -999;
-    run.bond = run.happiness || 0;
+    run.bond = 40;
     run.mood = deriveMood(run);
     run.proximityClose = true;
     run.windows = {
@@ -529,24 +496,6 @@
     return run;
   }
 
-  function scheduleWindows(run) {
-    if (!run || !run.windows) return;
-    var name, w, t = run.time || 0;
-    for (name in run.windows) {
-      if (!Object.prototype.hasOwnProperty.call(run.windows, name)) continue;
-      w = run.windows[name];
-      if (w.opened) {
-        if (w.open && t >= w.at + w.dur) w.open = false;
-        continue;
-      }
-      if (t >= w.at) {
-        w.opened = true;
-        w.open = true;
-        w.openedAt = t;
-      }
-    }
-    run.miracleShimmer = (run.windows.miracle && run.windows.miracle.open) ? 1 : 0;
-  }
 
   function tick(run, dt, ctx) {
     if (!run) return;
@@ -560,53 +509,11 @@
     if (run.windows.omen && run.windows.omen.open && !close) {
       run.ignoredDuringEvent = true;
     }
-    if (!ctx.silentHunger) {
-      if (run.fullness <= 0) {
-        if (!run.starveLockMood) {
-          run.starveLockMood = true;
-          run.starveCycles = (run.starveCycles || 0) + 1;
-        }
-      } else if (run.fullness > 20) {
-        if (run.starveLockMood && run.refusedThisCycle) {
-          run.refusedFoodCycles = (run.refusedFoodCycles || 0) + 1;
-          run.refusedThisCycle = false;
-        }
-        run.starveLockMood = false;
-      }
-    }
-    var meals = run.foodEaten || 0;
-    var joy = run.happiness || 0;
-    var baseBond = joy * 0.75 + Math.min(30, meals * 1.2) + (close ? 8 : -Math.min(20, (run.ignoredSeconds || 0) * 0.15));
-    run.bond = Math.max(0, Math.min(100, baseBond + (run.bondTrain || 0)));
+    run.bond = Math.max(0, Math.min(100, 40 + Math.min(40, (run.kills || 0) * 0.4) + (close ? 8 : -Math.min(20, (run.ignoredSeconds || 0) * 0.15)) + (run.bondTrain || 0)));   /* Dec 4: no joy any more */
     run.mood = deriveMood(run);
   }
 
-  function shouldRefuseFeed(run) {
-    if (!run) return false;
-    if ((run.fullness || 0) <= 15) return false; /* never refuse when dying of hunger */
-    var mood = deriveMood(run);
-    if (mood !== "stubborn" && mood !== "sulky") {
-      /* Deterministic stubborn window: after a completed starve cycle, next feeds while joy < 70. */
-      if ((run.starveCycles || 0) >= 1 && (run.happiness || 0) < 70 && (run.fullness || 0) > 20) {
-        mood = "stubborn";
-        run.mood = "stubborn";
-      } else {
-        return false;
-      }
-    }
-    if (mood === "stubborn" || mood === "sulky") {
-      run.refusedThisCycle = true;
-      run.mood = mood;
-      return true;
-    }
-    return false;
-  }
 
-  function noteBudHit(run) {
-    if (!run) return;
-    run.lastBudHitAt = run.time || 0;
-    run.undamagedStreak = 0;
-  }
 
   function noteKill(run) {
     if (!run) return;
@@ -625,30 +532,7 @@
     }
   }
 
-  function noteFaintSignal(run) {
-    if (!run) return;
-    if (run.windows && run.windows.trial && run.windows.trial.open) {
-      run.deliberateLoss = true;
-    }
-  }
 
-  function onFarmCycle(evt) {
-    evt = evt || {};
-    var run = evt.run;
-    if (!run) return;
-    if (evt.ignored) {
-      run.ignoredSeconds = (run.ignoredSeconds || 0) + (evt.seconds || 60);
-      if (evt.event) run.ignoredDuringEvent = true;
-    }
-    if (evt.refusedFood) {
-      run.refusedThisCycle = true;
-      run.refusedFoodCycles = (run.refusedFoodCycles || 0) + 1;
-    }
-    if (evt.fed) run.refusedThisCycle = false;
-    if (evt.careMistake) run.lastCareMistake = true;
-    if (evt.hungryExit) run.hungryExits = (run.hungryExits || 0) + 1;
-    run.mood = deriveMood(run);
-  }
 
   function farmIntervalMinutes(cycleIndex) {
     var seq = FARM_CARE.intervalMinutes;
@@ -674,14 +558,8 @@
     if (!extra) return;
     if (extra.mood) run.mood = extra.mood;
     if (extra.moods) run.mood = extra.moods[0];
-    if (extra.minPeakJoy) {
-      run.happiness = Math.max(run.happiness || 0, extra.minPeakJoy);
-      run.peakHappiness = Math.max(run.peakHappiness || 0, extra.minPeakJoy);
-    }
     if (extra.minBond) run.bond = Math.max(run.bond || 0, extra.minBond);
     if (extra.minUndamagedKills) run.undamagedKills = Math.max(run.undamagedKills || 0, extra.minUndamagedKills);
-    if (extra.minRefusedFood) run.refusedFoodCycles = Math.max(run.refusedFoodCycles || 0, extra.minRefusedFood);
-    if (extra.minStarveCycles) run.starveCycles = Math.max(run.starveCycles || 0, extra.minStarveCycles);
     if (extra.minIgnoredSeconds) run.ignoredSeconds = Math.max(run.ignoredSeconds || 0, extra.minIgnoredSeconds);
     if (extra.ignoredDuringEvent) run.ignoredDuringEvent = true;
     if (extra.deliberateLoss) run.deliberateLoss = true;
@@ -705,23 +583,16 @@
     stats = stats || {};
     if (!run) return stats;
     stats.mood = run.mood || deriveMood(run);
-    stats.bond = run.bond != null ? run.bond : (run.happiness || 0);
-    stats.peakHappiness = run.peakHappiness;
+    stats.bond = run.bond != null ? run.bond : 40;
     stats.undamagedKills = run.undamagedKills || 0;
-    stats.refusedFoodCycles = run.refusedFoodCycles || 0;
     stats.ignoredSeconds = run.ignoredSeconds || 0;
     stats.ignoredDuringEvent = !!run.ignoredDuringEvent;
     stats.deliberateLoss = !!run.deliberateLoss;
-    stats.starveCycles = run.starveCycles || 0;
     stats.windows = run.windows;
     stats.runTime = run.time || 0;
     stats.time = run.time || 0;
     if (run.clock) stats.clock = run.clock;
-    stats.happiness = run.happiness;
-    stats.joy = run.happiness;
     stats.hpRatio = run.maxHp ? run.hp / run.maxHp : 1;
-    stats.foodEaten = run.foodEaten;
-    stats.meals = run.foodEaten;
     stats.desperation = run.desperation;
     stats.proximityClose = run.proximityClose;
     stats.kills = run.kills;
@@ -759,7 +630,7 @@
     lines.push("HIDDEN TIER DEBUG  (?debug=1&tiers=1 only — never shown to players)");
     if (run) {
       lines.push("Form: " + form + "  stage=" + ((TREE && TREE.species[form] && TREE.species[form].stage) || "?") + "  speciesTier=" + tierOf(form) + " (" + TIER_NAMES[tierOf(form)] + ")");
-      lines.push("Mood: " + moodOf(run) + "   joy=" + Math.round(run.happiness || 0) + "  bond=" + Math.round(run.bond || 0) + "  peak=" + Math.round(run.peakHappiness || 0));
+      lines.push("Mood: " + moodOf(run) + "   bond=" + Math.round(run.bond || 0));
       lines.push("Time: real=" + tod.real + " (hour " + (Math.round(tod.hour * 10) / 10) + ")  cycle=" + tod.cyclePeriod + "  periods=" + tod.periods.join("+"));
       var w = run.windows || {};
       function wstat(n) {
@@ -767,7 +638,7 @@
         return n + "=" + (x.open ? "OPEN" : (x.opened ? "closed" : "pending@" + Math.round(x.at || 0) + "s"));
       }
       lines.push("Windows: " + wstat("miracle") + "  " + wstat("trial") + "  " + wstat("omen"));
-      lines.push("Signals: ignored=" + Math.round(run.ignoredSeconds || 0) + "s  refusedCycles=" + (run.refusedFoodCycles || 0) + "  starveCycles=" + (run.starveCycles || 0) +
+      lines.push("Signals: ignored=" + Math.round(run.ignoredSeconds || 0) + "s" +
         "  undamagedKOs=" + (run.undamagedKills || 0) + "  ignoredEvent=" + !!run.ignoredDuringEvent + "  deliberateLoss=" + !!run.deliberateLoss);
     }
     if (saveObj && saveObj.discoveries) {
@@ -978,8 +849,8 @@
     lines.push("- **Tier 1 Common** — Base forms and first morphs (Plub → Plubar). Almost everyone sees them. No extra rarity conditions.");
     lines.push("- **Tier 2 Uncommon** — Second-stage or branching forms that need **one** real condition (friendship/bond threshold, undamaged KO streak, or an existing distinctive tree condition such as mostFood / item / attribute KOs). Missable, not brutal.");
     lines.push("- **Tier 3 Rare** — Combination of the tree's stat minimums **plus** a hidden mood **plus** a time-of-day trigger (real local clock **or** the in-game 180s day cycle). Pluboom lives here. The Plubar → Pluboom fallback uses the same extras, so it is not a cheap skip. Might take run 3 or run 30.");
-    lines.push("- **Tier 4 Epic** — Single-run miracles: peak joy, a precise emotion (rapt / devoted), and a narrow `miracle` window that opens about once per session (~18s) and then closes for good.");
-    lines.push("- **Tier 5 Legendary** — Roughly one-in-a-hundred, nearly anti-designed. Examples: refuse food for several starve/farm cycles; ignore the partner during a silent omen pulse; deliberately faint during a short `trial` window. Should feel like a rumor.");
+    lines.push("- **Tier 4 Epic** — Single-run miracles: a precise emotion (rapt / devoted), and a narrow `miracle` window that opens about once per session (~18s) and then closes for good.");
+    lines.push("- **Tier 5 Legendary** — Roughly one-in-a-hundred, nearly anti-designed. Examples: ignore the partner during a silent omen pulse; deliberately faint during a short `trial` window. Should feel like a rumor.");
     lines.push("");
     lines.push("Tiers 4–5 are slightly unfair on purpose: they test whether you were paying attention, not whether you were patient.");
     lines.push("");
@@ -993,15 +864,13 @@
     lines.push("");
     lines.push("## Mood and signals");
     lines.push("");
-    lines.push("The player HUD still shows only the existing happiness strip (Joyful / Happy / Content / …). Hidden emotions (`fierce`, `proud`, `focused`, `rapt`, `devoted`, `stubborn`, `sulky`, `lonely`, `neglected`, `desperate`, `wary`) are derived from joy, proximity, undamaged streaks, refusals, starve cycles, and desperation. They appear only in the dev panel.");
     lines.push("");
     lines.push("Tracked signals (on the run object, persisted discoveries only on the profile):");
     lines.push("");
     lines.push("- `ignoredSeconds` — partner farther than 220px from the keeper");
     lines.push("- `ignoredDuringEvent` — ignored while the silent once-per-run omen pulse is open");
-    lines.push("- `refusedFoodCycles` — meals eaten grudgingly while stubborn/sulky after a starve cycle (once per cycle). Since 17z33 a partner never refuses food; the grudging meal counts instead.");
     lines.push("- `deliberateLoss` — partner fainted while the short `trial` window was open");
-    lines.push("- `undamagedKills` / `starveCycles` / `bond`");
+    lines.push("- `undamagedKills` / `bond`");
     lines.push("");
     lines.push("Time of day matches if **either** the real local clock **or** the in-game cycle (180s/day: dawn, morning, midday, dusk, night) is in the required period.");
     lines.push("");
@@ -1010,7 +879,7 @@
     lines.push("Slime Ranch care is still queued. Mood and signals are shaped so the ranch can plug in without retuning this table:");
     lines.push("");
     lines.push("- Interval schedule: **3, 6, 10** minutes, then **+4** minutes each later cycle (`D.rarity.farmIntervalMinutes(i)` / `D.FARM_CARE`).");
-    lines.push("- Call `D.rarity.onFarmCycle({ run, ignored, refusedFood, fed, event, seconds })` from the intermission.");
+    lines.push("- Call `D.rarity.onFarmCycle({ run, ignored, event, seconds })` from the intermission.");
     lines.push("- Pending: (14) ranch intermission, (15) item split, (16) dual input, (17) ranch interval schedule + battle countdown → overtime timer.");
     lines.push("");
     lines.push("## Brawl edge (later co-op)");
@@ -1068,7 +937,6 @@
     windowOpen: windowOpen,
     resetRun: resetRun,
     tick: tick,
-    shouldRefuseFeed: shouldRefuseFeed,
     noteBudHit: noteBudHit,
     noteKill: noteKill,
     noteFaintSignal: noteFaintSignal,

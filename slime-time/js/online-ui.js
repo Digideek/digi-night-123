@@ -76,7 +76,7 @@
   function joinGo() {
     if (busy) return;
     var c = $("join-code"), n = $("join-name"), s = $("join-status");
-    var name = (n && n.value || "").trim() || "Keeper";
+    var name = (n && n.value || "").trim() || "Slime";
     store("dbh_net_name", name);
     busy = true;
     if (s) { s.textContent = "Joining…"; s.classList.remove("is-bad"); }
@@ -211,7 +211,6 @@
     c.save();
     c.translate(px, py + 2); c.scale(sc, sc);
     if (appear < 1) { c.beginPath(); c.rect(-30, -70 + 70 * (1 - appear), 60, 80); c.clip(); }
-    try { D.sprites.drawKeeper(c, 0, 0, face, t, false, true, false, dir, id); } catch (er) {}
     c.restore();
     if (appear < 1) {                                   /* the beam that draws it in */
       c.save(); c.globalCompositeOperation = "lighter"; c.globalAlpha = 0.6 * (1 - appear); c.fillStyle = col;
@@ -252,7 +251,6 @@
     c.clearRect(0, 0, cv.width, cv.height);
     if (!D.sprites) return;
     try {
-      if (pl.keeperId && D.sprites.drawKeeper) D.sprites.drawKeeper(c, 22, 50, 1, t || 0, false, false, false, "down", pl.keeperId);
       if (duelNow()) { var pd = duelOf(pl.prof); drawKnight(c, pd ? pd.form : ((D.VERSUS && D.VERSUS.duel && D.VERSUS.duel.fallback) || "plub"), 46, 52, 0.8, t); return; }
       if (vsNow() && D.vsKnight) { drawKnight(c, (pl.prof && pl.prof.vr && D.vsKnight.usable(pl.prof.vr)) ? pl.prof.vr : "plub", 46, 52, 0.9, t); return; }
       if (e) frame = e.frame;
@@ -277,7 +275,7 @@
     if ($("lobby-link-short")) $("lobby-link-short").textContent = link ? link.value.replace(/^https?:\/\//, "") : "";
     var pw = $("lobby-public-wrap"), pin = $("lobby-public");
     if (note) {
-      if (!isHost) note.textContent = "Share the link: anyone with it can join until the room is full (6 keepers).";
+      if (!isHost) note.textContent = "Share the link: anyone with it can join until the room is full (6 players).";
       else if (base.pub) note.innerHTML = "<b>Works anywhere.</b> Friends open it in a browser, nothing to download.";
       else if (base.loopback) note.innerHTML = "<b>This computer only.</b> The server did not report a network address.";
       else note.innerHTML = "<b>Home network only.</b> For friends somewhere else you need a tunnel or port forwarding (HOSTING.md); the address fills in on its own, or paste it below.";
@@ -479,11 +477,11 @@
       if (run.downed && st === "playing") {
         var pr = v.rv && v.rv[N.netId()];
         var hOut = D.homeUi && D.homeUi.isOut && D.homeUi.isOut();   /* 17z33b: their home fell in a one-life run */
-        text = hOut ? "Your home has fallen, so you're out of this run. Watch your friends finish it." : pr ? "A friend is reviving your partner… " + Math.round(pr * 100) + "%" : "Your partner is down. A friend can revive it (hold next to it) — or it gets back up after the next Slime Ranch visit.";
+        text = hOut ? "Your home has fallen, so you're out of this run. Watch your friends finish it." : pr ? "A friend is reviving your slime… " + Math.round(pr * 100) + "%" : "Your slime is down. A friend can revive it: they hold still next to it.";
         bad = !pr;
       } else if (v.ph && st === "playing") {
         names = (v.fw || []).map(function (id) { var p = N.playerInfo(id); return p ? p.name : null; }).filter(Boolean);
-        text = names.length ? "Waiting at the Slime Ranch for " + names.join(", ") + "…" : "Waiting for everyone at the Slime Ranch…";
+        text = names.length ? "Waiting for " + names.join(", ") + "…" : "Waiting for everyone…";
       } else if (st === "paused") text = "Online: the fight keeps going while this menu is open.";
     }
     banner(text, bad);

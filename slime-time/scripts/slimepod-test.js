@@ -44,10 +44,10 @@ ok(sb.damageMul > sa.damageMul * 1.17, "Holo Screen + Power Chip + Pod Mk III: m
 ok(sb.magnetMul > sa.magnetMul * 1.25, "Long Antenna: pickup range");
 ok(B.sim._gear(B.p).burst > 1.09 && B.sim._gear(B.p).xp > 1.07, "warp meter and XP");
 /* changing it mid-run */
-const r = B.a.progression.act({ type: "gear.dv", id: "local", gear: { dv: { model: "dv01", parts: ["p_aa", "x_fake", "u_str"] }, sigil: ["c_scan", "m_fire"] } });
+const r = B.a.progression.act({ type: "gear.dv", id: "local", gear: { dv: { model: "dv01", parts: ["p_aa", "x_fake", "u_str"] }, sigil: ["c_weather", "m_fire"] } });
 const sc = B.sim._stats(B.p);
 ok(r.ok && B.p.gear.dv.parts.join() === "p_aa", "mid-run change: only real parts are kept");
-ok(B.p.gear.sigil.join() === "c_scan", "and only Sigil Pieces in sigil sockets");
+ok(B.p.gear.sigil.join() === "c_weather", "and only Sigil Pieces in sigil sockets");
 ok(sc.damageMul < sb.damageMul && sc.allyMaxHp > sa.allyMaxHp, "the stats follow the change");
 ok(!B.a.progression.act({ type: "gear.dv", id: "local", gear: { dv: { model: "nope" } } }).ok, "an unknown model is refused");
 console.log(failed ? failed + " FAILED" : "slimepod-test: all ok");

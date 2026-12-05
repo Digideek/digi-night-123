@@ -87,7 +87,7 @@
     "A quick sweeping strike in the direction it faces.",
     "A wide, heavy strike that throws enemies back.",
     "A ring of NOUN that wears down anything close.",
-    "Orbs of NOUN circle the partner and smash into enemies."
+    "Orbs of NOUN circle the slime and smash into enemies."
   ];
   var fam, i;
   for (fam in FAM) {
@@ -429,7 +429,7 @@
 
   /* every slime can learn these */
   var TECHS = [
-    kit("bouncySpatter", "Bouncy Spatter", "burst", "#58e8ff", "#c8fbff", "A ring of raw goo bursts out of the partner and throws everything near it back."),
+    kit("bouncySpatter", "Bouncy Spatter", "burst", "#58e8ff", "#c8fbff", "A ring of raw goo bursts out of the slime and throws everything near it back."),
     kit("squishPuddle", "Squish Puddle", "mine", "#c8f0ff", "#ffffff", "Leaves a big bubble on the ground. It pops under the first enemy to touch it."),
     kit("jiggleSkip", "Jiggle Skip", "chain", "#7af0c0", "#e0fff2", "A glitch that leaps from enemy to enemy, weaker with every jump."),
     kit("plainFlop", "Plain Flop", "strike", "#9ad0ff", "#ffffff", "Calls a block of pixels down on the target. It lands a moment later and bursts.", { drop: "fall" })
@@ -1092,6 +1092,7 @@
 
   function familyOf(form) {
     var ln = lineOf(form), sp = D.SPECIES && D.SPECIES[form], i, t;
+    if (sp && sp.family) return sp.family;            /* Dec 2: a Molten slime is magma, whatever its name looks like (js/branches.js) */
     if (ln) return ln.family;
     /* enemy kinds are not always in SPECIES: read the tree / enemy table too */
     var nd = global.EVO_TREE && global.EVO_TREE.species && global.EVO_TREE.species[form], en = D.ENEMIES && D.ENEMIES[form];
@@ -1146,7 +1147,7 @@
    * signature move, once, as big as the screen nearly. That move is no longer
    * in its skill tree; an Emperor fights with everything else and saves this.
    * Everything inside the radius is hit (ordinary enemies die; bosses, Emperors,
-   * lords and the rival lose a share of their health), a band just outside it
+   * lords lose a share of their health), a band just outside it
    * is only marked, and anything further is untouched, so there are always
    * survivors at the edges. Each has its own shape (pat) and its own twist.
    *   pat     impact  out from the middle        rings   the same, in waves
@@ -1166,15 +1167,15 @@
     scorchOutburst: { pat: "impact", windup: 1.1, spread: 0.35, knock: 260, shape: { k: "circle" }, mark: { k: "crater", time: 180 }, zone: ["burn", 25], patch: { kind: "fire", n: 7, r: 72, life: 12 }, pop: "erupt", say: "A sun comes down. The crater stays for minutes, and the ground round it burns whatever crosses it." },
     slushHunter: { pat: "gale", windup: 0.7, spread: 0.45, dmg: 0.6, status: ["freeze", 6], shape: { k: "wedge", half: 1.0, len: 1.6, rag: 0.16 }, mark: { k: "ice", time: 150 }, zone: ["chill", 150], pop: "spike", say: "A cone of absolute cold. Everything in it freezes solid for six seconds, and the ground stays frozen for minutes." },
     sizzleRay: { pat: "sweep", windup: 0.8, spread: 1.1, boss: 0.4, shape: { k: "circle", r: 1.08 }, mark: { k: "scorch", time: 120, ring: 1 }, say: "One beam, swung right round. It bites deep into bosses and burns a ring into the ground." },
-    emberStream: { pat: "cannon", windup: 0.6, spread: 0.45, knock: 320, shield: 6, status: ["daze", 6], shape: { k: "wedge", half: 0.5, len: 1.8 }, mark: { k: "glow", time: 60 }, say: "The shield fires. A wall of light tears forward, and nothing can hurt your partner for six seconds." },
+    emberStream: { pat: "cannon", windup: 0.6, spread: 0.45, knock: 320, shield: 6, status: ["daze", 6], shape: { k: "wedge", half: 0.5, len: 1.8 }, mark: { k: "glow", time: 60 }, say: "The shield fires. A wall of light tears forward, and nothing can hurt your slime for six seconds." },
     sparkStream: { pat: "spokes", windup: 0.8, spread: 0.7, status: ["shock", 3], shape: { k: "star", n: 6, inner: 0.26, outer: 1.4 }, mark: { k: "scorch", time: 120 }, say: "Six rays at once, burnt into the ground like a star. Whatever survives is stunned." },
     joltSmash: { pat: "rings", windup: 0.7, spread: 0.7, knock: 420, status: ["stun", 2.5], shape: { k: "ragged", lo: 0.82, hi: 1.08 }, mark: { k: "rubble", time: 150 }, pop: "erupt", say: "The ground bursts in rings and throws everything outward, stunned. It stays broken." },
     shadowGusher: { pat: "cannon", windup: 0.9, spread: 0.4, status: ["curse", 8], dot: ["poison", 8], boss: 0.35, shape: { k: "beam", w: 0.34, len: 2.1 }, mark: { k: "gash", time: 150 }, zone: ["curse", 60], say: "A cannon blast straight ahead. It leaves a cursed scar: anything standing in it takes more damage." },
-    draftRush: { pat: "gale", windup: 0.8, spread: 0.7, heal: 0.35, status: ["burn", 5], shape: { k: "lobes", n: 2, base: 0.42, depth: 1.0, off: 1.5708 }, mark: { k: "scorch", time: 120 }, zone: ["burn", 15], say: "Two wings of fire. Your partner rises from them with a third of its health back." },
+    draftRush: { pat: "gale", windup: 0.8, spread: 0.7, heal: 0.35, status: ["burn", 5], shape: { k: "lobes", n: 2, base: 0.42, depth: 1.0, off: 1.5708 }, mark: { k: "scorch", time: 120 }, zone: ["burn", 15], say: "Two wings of fire. Your slime rises from them with a third of its health back." },
     cloverEruption: { pat: "storm", windup: 0.5, spread: 1.4, status: ["shock", 2.5], shape: { k: "discs", n: 13, r: 0.27, within: 1.1 }, mark: { k: "scorch", time: 120 }, pop: "zap", say: "Lightning comes down all over the field. Where it lands is anyone's guess." },
     drizzleLance: { pat: "gale", windup: 0.8, spread: 1.2, status: ["freeze", 3.5], shape: { k: "ragged", lo: 0.72, hi: 1.45 }, mark: { k: "ice", time: 180 }, zone: ["chill", 180], pop: "spike", say: "The whole field freezes over, unevenly, and stays frozen for minutes. Enemies on the ice are slowed." },
-    starChaser: { pat: "orbs", windup: 0.8, spread: 0.8, heal: 0.25, boss: 0.45, status: ["daze", 6], shape: { k: "discs", n: 7, r: 0.36, within: 0.64, hex: 1 }, mark: { k: "glow", time: 90 }, zone: ["daze", 30], say: "Seven pillars of light. They hit bosses hardest, heal your partner, and leave holy ground." },
-    mossGusher: { pat: "gale", windup: 0.7, spread: 0.9, leech: 0.4, status: ["root", 5], shape: { k: "lobes", n: 5, base: 0.5, depth: 0.62, off: 0 }, mark: { k: "bloom", time: 120 }, zone: ["root", 20], say: "A flower of petals opens across the field. Survivors are rooted, and your partner drinks back health." },
+    starChaser: { pat: "orbs", windup: 0.8, spread: 0.8, heal: 0.25, boss: 0.45, status: ["daze", 6], shape: { k: "discs", n: 7, r: 0.36, within: 0.64, hex: 1 }, mark: { k: "glow", time: 90 }, zone: ["daze", 30], say: "Seven pillars of light. They hit bosses hardest, heal your slime, and leave holy ground." },
+    mossGusher: { pat: "gale", windup: 0.7, spread: 0.9, leech: 0.4, status: ["root", 5], shape: { k: "lobes", n: 5, base: 0.5, depth: 0.62, off: 0 }, mark: { k: "bloom", time: 120 }, zone: ["root", 20], say: "A flower of petals opens across the field. Survivors are rooted, and your slime drinks back health." },
     pebbleHunter: { pat: "spiral", windup: 0.6, spread: 1.2, knock: -260, status: ["curse", 6], style: "fire", shape: { k: "lobes", n: 4, base: 0.42, depth: 0.78, off: 0 }, mark: { k: "glow", time: 90 }, say: "Four fox spirits wind outward and drag everything they leave alive back toward you." },
     pearlFling: { pat: "wall", windup: 0.9, spread: 0.5, boss: 0.4, dot: ["bleed", 6], shape: { k: "band", w: 0.62, back: 0.3, len: 2.1 }, mark: { k: "gash", time: 180 }, say: "One cut, straight ahead, as wide as the field. The gash it leaves does not close." },
     glowLob: { pat: "spiral", windup: 0.7, spread: 1.1, knock: -160, status: ["burn", 5], after: 4, style: "tornado", shape: { k: "circle", r: 0.78 }, mark: { k: "scorch", time: 120 }, say: "The storm breaks into four tornadoes that keep going." },
@@ -1187,16 +1188,61 @@
     nature: { pat: "gale", status: ["root", 5], shape: { k: "lobes", n: 5, base: 0.5, depth: 0.62, off: 0 }, mark: { k: "bloom", time: 120 } }, slime: { pat: "impact", dot: ["poison", 8], patch: { kind: "goo", n: 8, r: 72, life: 10 } },
     wind: { pat: "rings", knock: 420, status: ["stun", 2] }, beast: { pat: "rings", knock: 300, dot: ["bleed", 6], status: ["stun", 1.5], shape: { k: "ragged", lo: 0.82, hi: 1.08 }, mark: { k: "rubble", time: 120 } }
   };
+  /* Dec 3 (Isaac: "make sure all the final moves are relative to the element of the slime, whatever branch you
+   * pick... different for poison, fire, magma... look different and do something different, something special,
+   * leaving lasting marks on the map... and new ones for the jelly, the gold and the metal"): one ultimate per
+   * element, picked by what the Emperor actually is (so the branch you took decides it). Each has its own way of
+   * going off (pat), its own ground (shape), its own effect, its own particles (pop) and its own lasting mark
+   * (attack-fx.js bakeMark). el colours the show (attack-fx.js ULT_LOOK). */
+  var ELEM_ULT = {
+    fire:      { name: "Sunburst", pat: "impact", windup: 1.0, spread: 0.45, knock: 280, shape: { k: "circle" }, status: ["burn", 6], patch: { kind: "fire", n: 7, r: 72, life: 12 }, mark: { k: "crater", time: 180 }, pop: "erupt",
+                 say: "It drops like a sun: a crater, and the ground round it keeps burning." },
+    magma:     { name: "Magma Fissure", pat: "wall", windup: 0.9, spread: 0.6, knock: 300, boss: 0.4, shape: { k: "band", w: 0.5, back: 0.25, len: 2.3 }, status: ["burn", 8], zone: ["burn", 200], patch: { kind: "fire", n: 6, r: 58, life: 16, line: 1 }, mark: { k: "magma", time: 220 }, pop: "lava",
+                 say: "The ground splits in a line ahead and lava wells up along it. It burns for minutes." },
+    water:     { name: "Tidal Wave", pat: "rings", windup: 0.8, spread: 0.7, knock: 480, heal: 0.2, shape: { k: "ragged", lo: 0.86, hi: 1.14 }, status: ["wet", 10], patch: { kind: "wet", n: 8, r: 84, life: 14 }, mark: { k: "puddle", time: 160 }, pop: "splash",
+                 say: "A wave rolls out and washes everything back, and the ground stays soaked. It heals you a little." },
+    ice:       { name: "Glacier Fan", pat: "gale", windup: 0.7, spread: 0.5, dmg: 0.7, shape: { k: "wedge", half: 1.0, len: 1.6, rag: 0.16 }, status: ["freeze", 6], zone: ["chill", 180], mark: { k: "ice", time: 180 }, pop: "spike",
+                 say: "A fan of ice spikes: everything in it freezes, and water in it turns to ice you can walk on." },
+    earth:     { name: "Quake Ring", pat: "rings", windup: 0.8, spread: 0.7, knock: 420, boss: 0.35, shape: { k: "ragged", lo: 0.8, hi: 1.1 }, status: ["stun", 2.5], mark: { k: "rubble", time: 180 }, pop: "erupt",
+                 say: "The ground heaves up in a ring of broken stone, and everything in it is stunned." },
+    poison:    { name: "Toxic Bloom", pat: "spiral", windup: 0.7, spread: 1.0, shape: { k: "lobes", n: 6, base: 0.45, depth: 0.8, off: 0 }, dot: ["poison", 10], zone: ["poison", 200], patch: { kind: "goo", n: 6, r: 70, life: 12 }, mark: { k: "toxic", time: 220 }, pop: "bubble",
+                 say: "A six-petalled pool of poison opens round it. Anything that walks in keeps choking." },
+    wind:      { name: "Cyclone", pat: "spiral", windup: 0.6, spread: 1.0, knock: -340, shape: { k: "circle", r: 1.05 }, status: ["stun", 2], mark: { k: "swirl", time: 140 }, pop: "gust",
+                 say: "A cyclone drags everything to the middle and spins it dizzy. The grass lies flat in a swirl." },
+    lightning: { name: "Thunder Grid", pat: "storm", windup: 0.5, spread: 1.5, boss: 0.4, shape: { k: "discs", n: 15, r: 0.24, within: 1.2 }, status: ["shock", 3], mark: { k: "volt", time: 160 }, pop: "zap",
+                 say: "Bolts strike all over at once, and burn glassy forks into the ground." },
+    light:     { name: "Halo Judgment", pat: "orbs", windup: 0.8, spread: 0.8, heal: 0.35, boss: 0.45, shape: { k: "discs", n: 7, r: 0.36, within: 0.64, hex: 1 }, status: ["daze", 6], mark: { k: "holy", time: 150 }, pop: "beam",
+                 say: "Seven pillars of light come down in a ring. It heals you, and leaves rings of light behind." },
+    dark:      { name: "Void Rift", pat: "cannon", windup: 0.9, spread: 0.45, leech: 0.5, boss: 0.35, shape: { k: "beam", w: 0.36, len: 2.2 }, status: ["curse", 8], zone: ["curse", 180], mark: { k: "rift", time: 200 }, pop: "shade",
+                 say: "A rift tears open straight ahead: cursed ground that drinks life back into you." },
+    gummy:     { name: "Sugar Rain", pat: "storm", windup: 0.6, spread: 1.3, heal: 0.2, shape: { k: "discs", n: 12, r: 0.27, within: 1.15 }, status: ["root", 4], zone: ["root", 120], mark: { k: "gummy", time: 170 }, pop: "candy",
+                 say: "Gummy blobs rain down and stick fast: everything caught is stuck, and the sweet bits heal you." },
+    gold:      { name: "Jackpot", pat: "orbs", windup: 0.8, spread: 0.9, boss: 0.4, loot: 6, shape: { k: "discs", n: 9, r: 0.3, within: 0.9 }, status: ["daze", 5], mark: { k: "gold", time: 170 }, pop: "coin",
+                 say: "It hits the jackpot: coins burst everywhere, and everything it knocks out pays extra Goo." },
+    metal:     { name: "Steam Hammer", pat: "spokes", windup: 0.8, spread: 0.7, knock: 460, shield: 4, after: 12, shape: { k: "star", n: 8, inner: 0.3, outer: 1.35 }, status: ["stun", 2], mark: { k: "gears", time: 180 }, pop: "gear",
+                 say: "Eight steam pistons slam out in a star, then rivets fly every way. It's armoured the whole time." }
+  };
+  /* what an Emperor really is: the element on its sheet (the branch it took), else its move family's */
+  var FAM_EL = { fire: "fire", ice: "ice", water: "water", dark: "dark", holy: "light", machine: "lightning", nature: "earth", slime: "poison", wind: "wind", beast: "earth" };
+  function ultElementOf(form) {
+    if (D.ENEMIES && D.ENEMIES[form] && D.ENEMIES[form].dwarf) return null;     /* Night Siege's dwarves: no element */
+    var I = (typeof global !== "undefined" && global.UP_ATLAS_INDEX) || (typeof UP_ATLAS_INDEX !== "undefined" ? UP_ATLAS_INDEX : null), r = I && I[form], e = r && r.slime && r.slime.element;
+    if (e && ELEM_ULT[e]) return e;
+    if (/_mg$/.test(form)) return "magma";
+    return FAM_EL[familyOf(form)] || null;
+  }
   /* an Emperor's ultimate: { id (the move it is), name, pat, ... } or null for anything that is not an Emperor */
   function emperorUltimate(form) {
     if (stageIdx(form) < 5) return null;
-    var pool = movePool(form), id = pool.primary, c = ULT[id] || ULT_FAM[familyOf(form)] || ULT_FAM.beast, o = {}, k;
+    var el = ultElementOf(form), pool = movePool(form), id = pool.primary, c = (el && ELEM_ULT[el]) || ULT[id] || ULT_FAM[familyOf(form)] || ULT_FAM.beast, o = {}, k;
     if (!id || !W[id]) return null;
     for (k in c) o[k] = c[k];
-    o.id = id; o.name = W[id].name; o.r = o.r || 430; o.windup = o.windup || 0.8; o.spread = o.spread || 0.6;
+    o.id = id; o.name = c.name || W[id].name; o.el = el || null; o.r = o.r || 430; o.windup = o.windup || 0.8; o.spread = o.spread || 0.6;
     return o;
   }
   D.emperorUltimate = emperorUltimate;
+  D.ELEM_ULT = ELEM_ULT;
+  D.ultElementOf = ultElementOf;
   D.MOVE_ULT = ULT;
 
   /* slot + tier for every move, so an owned move can be compared with what
@@ -1278,15 +1324,20 @@
 (function (root) {
   var D = root.DBH; if (!D || !D.WEAPONS || !D.MOVE_META) return;
   var W = D.WEAPONS, META = D.MOVE_META;
-  var ART = { fire: "fire", ice: "ice", water: "water", nature: "earth", beast: "earth", wind: "wind", machine: "lightning", slime: "poison", dark: "dark", holy: "light" };
+  var ART = { fire: "fire", ice: "ice", water: "water", nature: "earth", beast: "earth", wind: "wind", machine: "lightning", slime: "poison", dark: "dark", holy: "light", magma: "magma", metal: "metal", gummy: "gummy", gold: "gold" };
+  var FAN_SAME = { magma: "fire" };      /* Dec 2: Magma learns fire's moves (js/branches.js); its own stats make them land differently */
   /* written for poison: [id, name, kind, what it does]; each takes its numbers from an existing move of the same kind */
   var NEW = [["bogBurst", "Bog Burst", "burst", "A ring of toxic sludge bursts out and throws everything near it back."], ["sludgeSlam", "Sludge Slam", "strike", "A heavy glob of sludge drops on the target from above."], ["venomLance", "Venom Lance", "beam", "A thin jet of venom that runs straight through a line of enemies."], ["mireTrap", "Mire Trap", "mine", "Leaves a patch of sticky mire that goes off under the first enemy to step in it."], ["oozeSkip", "Ooze Skip", "chain", "A splash of ooze that skips from enemy to enemy, weaker with every hop."], ["muckPop", "Muck Pop", "burst", "A bubble of muck swells and pops, spattering everything close by."], ["scumDrop", "Scum Drop", "strike", "A slab of scum falls on the target and bursts."], ["slopRebound", "Slop Rebound", "boomerang", "A spinning gob of slop that flies out and comes back, hitting both ways."], ["bogStream", "Bog Stream", "beam", "A steady stream of bog water that soaks a whole line of enemies."], ["mireGob", "Mire Gob", "projectile", "Spits a fat gob of mire that bursts on the first enemy it meets."]];
   var TPL = {"burst": ["magmaPop", "kindlePop", "charPulse"], "strike": ["blazeDrop", "charDrop", "charCrash"], "beam": ["ashLine", "lavaSpout", "blazeLine"], "mine": ["blazeSlick", "scorchSmear", "blazePool"], "chain": ["emberBounce", "singeJump", "cinderSkip"], "boomerang": ["lavaRebound", "ashSling", "charLoop"], "projectile": ["venomPellet", "venomShot"]};
+  /* Dec 2: each of the ten its own colour (attack-fx.js POISON_LOOK draws them): acid green, venom violet, bog, scum, toxic teal */
+  var POISON_COL = { bogBurst: ["#6a6a2a", "#a8a850"], sludgeSlam: ["#4a5a1a", "#8a9a3a"], venomLance: ["#9a40c0", "#d090f0"], mireTrap: ["#5a4a20", "#a89050"],
+    oozeSkip: ["#7ac02a", "#c8f060"], muckPop: ["#b8c830", "#eef070"], scumDrop: ["#c8c040", "#f0e880"], slopRebound: ["#2aa080", "#80e0b0"],
+    bogStream: ["#3a8a6a", "#7ad0a8"], mireGob: ["#8a3ab0", "#c890f0"] };
   NEW.forEach(function (n) {
     var t = (TPL[n[2]] || []).filter(function (id) { return W[id]; })[0], o;
     if (W[n[0]] || !t) return;
     o = JSON.parse(JSON.stringify(W[t]));
-    o.id = n[0]; o.name = n[1]; o.color = "#8a9a3a"; o.glow = "#d8e08a"; o.summary = n[3]; o.lookName = n[1]; o.lookText = n[3]; delete o.sig;
+    o.id = n[0]; o.name = n[1]; o.color = (POISON_COL[n[0]] || ["#8a9a3a"])[0]; o.glow = (POISON_COL[n[0]] || [0, "#d8e08a"])[1]; o.summary = n[3]; o.lookName = n[1]; o.lookText = n[3]; delete o.sig;
     W[n[0]] = o;
   });
   /* element -> [ [fork-1 move, [ [fork-2 move, [three fork-3 moves]], [ ... ] ]], [ ... ] ] */
@@ -1309,12 +1360,14 @@
   /* Every slime also starts with one move of its own element. It is not a fork: you just have it. */
   var STARTER = { fire: "scorchLob", water: "mistPlop", earth: "nettleShot", wind: "cycloneBlob", lightning: "spark", poison: "venomShot", ice: "shiverSlug", light: "glimmer", dark: "shadeDollop" };
   for (el in STARTER) if (W[STARTER[el]]) META[STARTER[el]] = { slot: "special", tier: 0 };
+  STARTER.magma = STARTER.fire; FAN.magma = FAN.fire;
   D.FAN_STARTER = STARTER;
   D.MOVE_FAN = FAN;
   D.FAN_INFO = INFO;
   /* every: Job levels between forks. lastPicks: how many of the three a slime with the Lab's Move Slot may take at fork 3 */
   D.FAN_RULES = { every: 10, lastPicks: 2 };
   function elementOfForm(form) {
+    if (D.CLEAR && form === D.CLEAR.form) return "none";      /* the Clear Slime has no element yet (data.js CLEAR) */
     var E = D.ELEMENTS, f = (E && E.elementOf) ? E.elementOf(form) : (D.moveFamilyOf ? D.moveFamilyOf(form) : "beast");
     return ART[f] || "earth";
   }
@@ -1328,7 +1381,7 @@
     var e = elementOfForm(form), id, out = { family: D.moveFamilyOf ? D.moveFamilyOf(form) : null, element: e, stage: D.moveStageIdx ? D.moveStageIdx(form) : 0,
       primary: [{ id: "plainSpurt", tier: 0 }], melee: [], aura: [], orbit: [], special: [], tech: [] };
     if (STARTER[e] && W[STARTER[e]]) out.special.push({ id: STARTER[e], tier: 0, fork: 0 });
-    for (id in INFO) if (INFO[id].el === e) out.special.push({ id: id, tier: 0, fork: INFO[id].fork });
+    for (id in INFO) if (INFO[id].el === e || INFO[id].el === FAN_SAME[e]) out.special.push({ id: id, tier: 0, fork: INFO[id].fork });
     out.special.sort(function (x, y) { return x.fork - y.fork; });
     return out;
   };

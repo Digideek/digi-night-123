@@ -30,7 +30,17 @@
   /* in these kinds every learned move fires; nothing replaces anything */
   var MULTI = { special: 1, tech: 1 };
   var STAGE_NAME = ["Seedling", "Squire", "Knight", "Baron", "King", "Emperor"];
-  var RULES = { prereqLevel: 7, auraNeedsShot: 5, orbitNeedsAura: 3, betweenSteps: 0.07, legacyPerLevel: 0.03 };
+  var RULES = { prereqLevel: 7, auraNeedsShot: 5, orbitNeedsAura: 3, betweenSteps: 0.07, legacyPerLevel: 0.03,
+    /* Dec 4 (Isaac: "each skill... you can level up almost indefinitely, and it'll increase the attack or attack speed of
+     * it too... instead of choosing a different move when you level up... just keep choosing the same move and making it
+     * stronger"): a move goes past level MAX up to CAP. Levels 1..MAX are its power steps as before; every level past MAX
+     * adds overDmg damage and makes it come round overRate sooner (down to overCdMin of its cooldown). Passives keep their
+     * own max: they're percentages that would break the game without one. */
+    cap: 25, overDmg: 0.06, overRate: 0.025, overCdMin: 0.45,
+    /* Dec 4 (Isaac: "if you max out a move, it does something special... so there's a reason to do it"): a move at cap is
+     * Mastered: it fires masterShots more (for anything that fires a number of shots) and its area (radius, blast, width,
+     * swing) is masterArea bigger. Its icon gets a gold frame. */
+    masterShots: 1, masterArea: 1.3 };   /* Dec 4: Isaac capped it at 25 a move */
   /* per level */
   var PASSIVES = [
     { id: "pw", name: "Power Mastery", per: 0.04, text: "+4% damage with every move", icon: "damage" },
@@ -53,10 +63,16 @@
     { id: "ht", horde: 1, name: "Thick Skins", per: 0.06, text: "+6% health for every slime in your horde", icon: "maxHp" },
     { id: "hr", horde: 1, flat: 1, max: 2, name: "Room for More", per: 1, text: "+1 horde slot", icon: "magnet" }
   ];
+  /* Dec 4 (Isaac): the Clear Slime's own passive (clear-moves.js). Only a Clear Slime (skills["#cl"]) is offered it;
+   * one that later takes an element keeps what it learned. */
+  var CLEAR_PASSIVES = [
+    { id: "ws", clear: 1, name: "Weak Spot", per: 1, text: "finds the weak spot: every few hits is a sure critical (every 8th, down to every 3rd)", icon: "damage" }
+  ];
   var PASSIVE_BY = {};
   PASSIVES.forEach(function (p) { PASSIVE_BY[p.id] = p; });
   HORDE_PASSIVES.forEach(function (p) { PASSIVE_BY[p.id] = p; });
-  function maxOf(id) { return (PASSIVE_BY[id] && PASSIVE_BY[id].max) || MAX; }
+  CLEAR_PASSIVES.forEach(function (p) { PASSIVE_BY[p.id] = p; });
+  function maxOf(id) { return (PASSIVE_BY[id] && PASSIVE_BY[id].max) || (PASSIVE_BY[id] ? MAX : RULES.cap); }   /* Dec 4: moves go to RULES.cap */
 
   /* Signature sets (17z33, moves.js SIG_INFO): a move that grows replaces the one it grew from, and
    * the Knight choice locks the other side (and what it would have grown into) for the run. Both are
@@ -166,13 +182,14 @@
   function blocked(data, form, skills, id) {
     var t = tree(data, form, skills), s, i, list, e, prev, nm;
     if (PASSIVE_BY[id] && PASSIVE_BY[id].horde && !(skills && skills["#hd"])) return "Needs a horde slot";
+    if (PASSIVE_BY[id] && PASSIVE_BY[id].clear && !(skills && skills["#cl"])) return "Only a Clear Slime can learn this";
     if (PASSIVE_BY[id]) return lvOf(skills, id) >= maxOf(id) ? "Mastered" : null;
     for (s = 0; s < SLOTS.length; s++) {
       list = t.slots[SLOTS[s]];
       for (i = 0; i < list.length; i++) {
         e = list[i];
         if (e.id !== id) continue;
-        if (lvOf(skills, id) >= MAX) return "Mastered";
+        if (lvOf(skills, id) >= RULES.cap) return "Mastered";
         if (lvOf(skills, id) > 0) return null;                       /* already known: can always be raised */
         var fi = data.FAN_INFO && data.FAN_INFO[id];
         if (fi) return fanBlocked(data, skills, id, fi);
@@ -205,10 +222,11 @@
    * damage bonus for the levels in between steps */
   function moveLevel(data, id, level) {
     var def = data.WEAPONS && data.WEAPONS[id], n = (def && def.levels && def.levels.length) || 1;
-    var L = Math.max(1, Math.min(MAX, level || 1));
+    var L = Math.max(1, Math.min(MAX, level || 1)), over = Math.max(0, Math.min(RULES.cap, level || 1) - MAX);
     var step = Math.max(1, Math.min(n, Math.ceil(L * n / MAX)));
     var first = Math.floor((step - 1) * MAX / n) + 1;
-    return { step: step, bonus: 1 + RULES.betweenSteps * Math.max(0, L - first) };
+    /* Dec 4: past MAX, more damage and a quicker cooldown with every level */
+    return { step: step, bonus: (1 + RULES.betweenSteps * Math.max(0, L - first)) * (1 + RULES.overDmg * over), cdMul: Math.max(RULES.overCdMin, 1 / (1 + RULES.overRate * over)), over: over };
   }
 
   /* the moves that actually fire: the biggest learned one of each kind */
@@ -221,7 +239,7 @@
           m = metaOf(data, k);
           if (!m || m.slot !== SLOTS[s]) continue;
           ml = moveLevel(data, k, skills[k]);
-          out.push({ id: k, slot: SLOTS[s], skill: skills[k], level: ml.step, bonus: ml.bonus });
+          out.push({ id: k, slot: SLOTS[s], skill: skills[k], level: ml.step, bonus: ml.bonus, cdMul: ml.cdMul });
         }
         continue;
       }
@@ -234,7 +252,7 @@
         if (m && m.slot === SLOTS[s]) extra += skills[k];
       }
       ml = moveLevel(data, b.id, b.level);
-      out.push({ id: b.id, slot: SLOTS[s], skill: b.level, level: ml.step, bonus: ml.bonus * (1 + RULES.legacyPerLevel * extra) });
+      out.push({ id: b.id, slot: SLOTS[s], skill: b.level, level: ml.step, bonus: ml.bonus * (1 + RULES.legacyPerLevel * extra), cdMul: ml.cdMul });
     }
     return out;
   }
@@ -279,7 +297,7 @@
       for (i = list.length - 1; i >= 0; i--) if (!lvOf(skills, list[i].id) && !blocked(data, form, skills, list[i].id) && (!slots || (!MULTI[SLOTS[s]] && bestInSlot(data, skills, SLOTS[s], 1)) || (sigOf(data, list[i].id) && sigOf(data, list[i].id).up))) return list[i].id;
     }
     act = active(data, skills);
-    for (i = 0; i < act.length; i++) if (act[i].skill < MAX && (!best || act[i].skill < best.skill)) best = act[i];
+    for (i = 0; i < act.length; i++) if (act[i].skill < RULES.cap && (!best || act[i].skill < best.skill)) best = act[i];
     if (best) return best.id;
     for (i = 0; i < PASSIVES.length; i++) if (lvOf(skills, PASSIVES[i].id) < MAX) return PASSIVES[i].id;
     return null;
@@ -303,7 +321,8 @@
       }
     }
     for (i = 0; i < PASSIVES.length; i++) if (lvOf(skills, PASSIVES[i].id) < MAX) pool.push({ id: PASSIVES[i].id, w: C.passiveWeight || 1 });
-    if (skills && skills["#hd"]) for (i = 0; i < HORDE_PASSIVES.length; i++) if (lvOf(skills, HORDE_PASSIVES[i].id) < maxOf(HORDE_PASSIVES[i].id)) pool.push({ id: HORDE_PASSIVES[i].id, w: C.passiveWeight || 1 });
+    if (skills && skills["#cl"]) for (i = 0; i < CLEAR_PASSIVES.length; i++) if (lvOf(skills, CLEAR_PASSIVES[i].id) < maxOf(CLEAR_PASSIVES[i].id)) pool.push({ id: CLEAR_PASSIVES[i].id, w: C.passiveWeight || 1 });
+    if (skills && skills["#hd"]) for (i = 0; i < HORDE_PASSIVES.length; i++) if (lvOf(skills, HORDE_PASSIVES[i].id) < (HORDE_PASSIVES[i].id === "hr" && !skills["#hc"] ? 1 : maxOf(HORDE_PASSIVES[i].id))) pool.push({ id: HORDE_PASSIVES[i].id, w: C.passiveWeight || 1 });
     n = Math.min(n || C.count || 3, pool.length);
     while (out.length < n) {
       tot = 0; for (i = 0; i < pool.length; i++) tot += pool[i].w;
@@ -376,7 +395,7 @@
     return { ok: true, list: list };
   }
 
-  var api = { MAX: MAX, MULTI: MULTI, SLOTS: SLOTS, SLOT_NAME: SLOT_NAME, STAGE_NAME: STAGE_NAME, RULES: RULES, PASSIVES: PASSIVES, HORDE_PASSIVES: HORDE_PASSIVES, maxOf: maxOf, PASSIVE_BY: PASSIVE_BY,
+  var api = { MAX: MAX, MULTI: MULTI, SLOTS: SLOTS, SLOT_NAME: SLOT_NAME, STAGE_NAME: STAGE_NAME, RULES: RULES, PASSIVES: PASSIVES, HORDE_PASSIVES: HORDE_PASSIVES, CLEAR_PASSIVES: CLEAR_PASSIVES, maxOf: maxOf, PASSIVE_BY: PASSIVE_BY,
     tree: tree, blocked: blocked, active: active, moveLevel: moveLevel, passiveMul: passiveMul, autoPick: autoPick, bestInSlot: bestInSlot, offer: offer,
     learned: learned, sigNote: sigNote, GONE: GONE, EQUIP: EQUIP, slotCount: slotCount, fixEquip: fixEquip, applyEquip: applyEquip };
   if (root.DBH) root.DBH.SKILLS = api;

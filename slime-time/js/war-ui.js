@@ -284,9 +284,6 @@
         c.strokeStyle = q[2] === me ? "#ff4a3a" : bcol(q[3]); c.lineWidth = 3; c.stroke(); c.restore();
       });
     }
-    /* 17z33: the rival, once it has taken a side */
-    var RV = r && r.rival;
-    if (RV && RV.side && RV.x != null) { var rx = (RV.x / sp - rg.x0) * cs, ry = (RV.y / sp - rg.y0) * cs; if (rx > 0 && ry > 0 && rx < W && ry < W) dot(c, rx, ry, "#ff9ad0", RV.name + " (rival)"); }
     /* the start, then everybody */
     flag(c, ox, oy);
     for (i = 0; r && i < (r.others || []).length; i++) {
@@ -613,8 +610,6 @@
       else if (t === "lord.down") txt = poss(e[3]) + " lord fell" + (String(e[5]) === String(id) ? " (to you!)" : "");
       else if (t === "war.dom") txt = e[3] ? bname(e[3]) + (e[6] === 2 ? " ruled the land outright" : " came to rule the land") : (e[4] ? bname(e[4]) + " lost its rule" : null);
       else if (t === "war.finale") txt = e[2] === "start" ? poss(e[4]) + " Last Stand began" : (e[2] === "won" ? poss(e[4]) + " Warlord was brought down" : poss(e[4]) + " Last Stand held");
-      else if (t === "rival.side") txt = "Your rival joined " + bname(e[3]);
-      else if (t === "rival.down" && String(e[5]) === String(id)) txt = "You beat your rival" + (e[3] ? "" : "");
       if (txt) out.push({ t: e[0], text: txt });
     }
     /* the notable ones, not a wall: at most 12, keeping the latest */

@@ -259,67 +259,11 @@
       return s;
     };
 
-    /* ---------- the rival takes a side (17z33) ----------
-     * Once a keeper has picked a side, the rival joins the enemy that presses that side hardest near them. It roams
-     * the borders between the two, and where it's on the field near a border its side pushes harder. If its side is
-     * wiped out, or a keeper comes over to it, it picks again. Beating it also pays war merit. */
-    MissionSim.prototype._rivalPickSide = function () {
-      var rv = this.rival, C = this._wfCfg(), list, p, sp, foe;
-      if (!rv || rv.none || !on(this) || !C.rival) return;
-      list = sidedPlayers(this); if (!list.length) return;
-      p = list[0]; sp = span(this);
-      if (rv.side && rv.side !== p.side && this.data.world.cellOwner && this._rivalSideAlive(rv.side)) return;
-      foe = foeOf(this, p.side, Math.floor(p.x / sp), Math.floor(p.y / sp), 18);
-      if (!foe || foe === rv.side) return;
-      rv.side = foe; rv.vs = p.side;
-      this.emit({ type: "rival.side", name: rv.name, side: foe, vs: p.side });
-    };
-    MissionSim.prototype._rivalSideAlive = function (side) {
-      var w = this.data.world, cx, cy, sp = span(this), p = sidedPlayers(this)[0], pcx = p ? Math.floor(p.x / sp) : 0, pcy = p ? Math.floor(p.y / sp) : 0;
-      for (cy = pcy - 20; cy <= pcy + 20; cy += 2) for (cx = pcx - 20; cx <= pcx + 20; cx += 2) if (w.cellOwner(cx, cy) === side) return true;
-      return false;
-    };
-    /* its roaming base: a border between its side and yours, near you */
-    var home0 = MissionSim.prototype._rivalHome;
-    if (home0) MissionSim.prototype._rivalHome = function (rv, fresh) {
-      var moved = home0.call(this, rv, fresh), w = this.data.world, sp, best = null, bd = 1e18, k, q, cx, cy, d, i, p, list;
-      if (!moved || !rv.side || !on(this) || !this._front) return moved;
-      list = sidedPlayers(this); if (!list.length) return moved;
-      p = list[0]; sp = span(this);
-      for (k in this._front) {
-        q = k.split(","); cx = +q[0]; cy = +q[1];
-        var own = w.cellOwner(cx, cy), att = this._front[k].att;
-        if (!((own === rv.side && att === p.side) || (own === p.side && att === rv.side))) continue;
-        d = ((cx + 0.5) * sp - p.x) * ((cx + 0.5) * sp - p.x) + ((cy + 0.5) * sp - p.y) * ((cy + 0.5) * sp - p.y);
-        if (d > 900 * 900 && d < bd) { bd = d; best = [cx, cy]; }     /* not on top of you: it comes from the front */
-      }
-      if (best) { rv.hx = (best[0] + 0.5) * sp; rv.hy = (best[1] + 0.5) * sp; }
-      return moved;
-    };
-    var down0 = MissionSim.prototype._rivalDown;
-    if (down0) MissionSim.prototype._rivalDown = function (e, owner) {
-      var rv = this.rival, p = owner && this.player(owner.id), C = this._wfCfg();
-      down0.call(this, e, owner);
-      if (rv && rv.side && p && p.side && p.side !== rv.side && C && C.rival && this._warMerit) this._warMerit(p, C.rival.merit, "rival");
-    };
-    var view0 = MissionSim.prototype._rivalView;
-    if (view0) MissionSim.prototype._rivalView = function () { var v = view0.call(this); if (v && this.rival && this.rival.side) v.side = this.rival.side; return v; };
-    /* where it's out on the field near a border, its side pushes harder */
-    var str1 = MissionSim.prototype._warStrength;
-    MissionSim.prototype._warStrength = function (side, x, y) {
-      var s = str1.call(this, side, x, y), rv = this.rival, C = this._wfCfg(), R;
-      if (rv && !rv.none && rv.side === side && rv.eid != null && rv.state !== "down" && rv.state !== "farm" && C && C.rival) {
-        R = C.rival.reach * span(this);
-        if (dist2(rv.x, rv.y, x, y) < R * R) s *= C.rival.pushMul;
-      }
-      return s;
-    };
-
     /* ---------- the war chronicle (17z33) ----------
      * Everything the war announces goes through emit; the notable parts are written down here for the end of the
      * run: land won and lost (counted, per side), raids, outposts, caravans, rank-ups, lords falling, who rules,
-     * the Last Stand, the rival's side. Sent to the screens only when it changes (snapshot `chron`). */
-    var KEEP = { "war.raid": 1, "war.post": 1, "war.caravan": 1, "war.rank": 1, "war.dom": 1, "war.finale": 1, "lord.down": 1, "rival.side": 1, "rival.down": 1 };
+     * the Last Stand. Sent to the screens only when it changes (snapshot `chron`). */
+    var KEEP = { "war.raid": 1, "war.post": 1, "war.caravan": 1, "war.rank": 1, "war.dom": 1, "war.finale": 1, "lord.down": 1 };
     var emit0 = MissionSim.prototype.emit;
     MissionSim.prototype.emit = function (ev) {
       var t = ev && ev.type, C;
@@ -361,7 +305,6 @@
           F.posts.splice(i, 1);
         }
       }
-      if (this.rival && !this.rival.none) this._rivalPickSide();
       if (this.time < C.from) return;
       list = sidedPlayers(this);
       for (i = 0; i < list.length; i++) {

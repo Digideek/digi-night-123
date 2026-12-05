@@ -142,7 +142,7 @@
     for (i = 0; i < tabs.length; i++) tabs[i].classList.toggle("is-on", tabs[i].getAttribute("data-tab") === tab);
     var html = "";
     if (tab === "routes") {
-      if (!log.runs.length) html = "<p class='sub'>No routes yet. Hatch an Egg and raise your partner.</p>";
+      if (!log.runs.length) html = "<p class='sub'>No routes yet. Hatch an Egg and raise your slime.</p>";
       for (i = 0; i < log.runs.length; i++) {
         var r = log.runs[i];
         if (!r.route || !r.route.length) continue;

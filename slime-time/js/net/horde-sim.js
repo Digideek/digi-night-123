@@ -27,7 +27,25 @@
     };
     /* a horde card's level (skill-tree.js HORDE_PASSIVES): hs Small Fry, hb Big Bruisers, ht Thick Skins, hr Room for More */
     MissionSim.prototype._hordeCard = function (p, id) { return (p && p.skills && p.skills[id]) || 0; };
-    MissionSim.prototype._hordeSlots = function (p) { return p ? (p.hordeSlots || 0) + ((p.hordeSlots || 0) > 0 ? this._hordeCard(p, "hr") : 0) : 0; };
+    /* Dec 3: Gummy is the crowd slime (data.js HORDE.crowd): everyone else tops out at 3 slots, 4 with Room for More */
+    MissionSim.prototype._hordeEl = function (p) { var f = p && (p.burstForm || p.form); return f && this.data.fanElementOf && !(this._isEgg && this._isEgg(f)) ? this.data.fanElementOf(f) : null; };
+    MissionSim.prototype._hordeCrowd = function (p) { var H = cfg(this); return !!(H && H.crowd && H.crowd[this._hordeEl(p)]); };
+    MissionSim.prototype._hordeSide = function (p, sd) {
+      var G = this.data.GUMMY_MOVES, w = (p && p.weapons) || [], i;
+      if (!G || !this._hordeCrowd(p)) return false;
+      for (i = 0; i < w.length; i++) if (G.side[w[i].id] === sd) return true;
+      if (p.skills) for (i in p.skills) if (G.side[i] === sd && p.skills[i] > 0) return true;
+      return false;
+    };
+    MissionSim.prototype._hordeSweet = function (p) { return this._hordeSide(p, "sweet"); };
+    MissionSim.prototype._hordeMaxBuy = function (p) { var H = cfg(this); return !H ? 0 : this._hordeCrowd(p) ? H.maxSlots : (H.baseSlots || H.maxSlots); };
+    MissionSim.prototype._hordeSlots = function (p) {
+      if (!p) return 0;
+      var H = cfg(this), b = Math.min(p.hordeSlots || 0, this._hordeMaxBuy(p)), c = b > 0 ? this._hordeCard(p, "hr") : 0;
+      if (H && !this._hordeCrowd(p) && H.baseCard != null) c = Math.min(c, H.baseCard);
+      if (H && H.sourLess && this._hordeSide(p, "sour")) return Math.max(0, b + c - H.sourLess);    /* Dec 3: Sour Gummy, one fewer */
+      return b + c;
+    };
     MissionSim.prototype._hordeList = function (p) {
       var out = [], i, e;
       if (!p) return out;
@@ -43,7 +61,7 @@
     /* what the next slot costs in status points, or null when there are no more to buy */
     MissionSim.prototype._hordeSlotCost = function (p) {
       var H = cfg(this), n = (p && p.hordeSlots) || 0;
-      if (!H || n >= H.maxSlots) return null;
+      if (!H || n >= this._hordeMaxBuy(p)) return null;
       return H.slotCost[Math.min(n, H.slotCost.length - 1)];
     };
 
@@ -51,9 +69,10 @@
     MissionSim.prototype._hordeWhyNot = function (p, e) {
       var H = cfg(this), def = this._enemies()[e.type] || {}, m = this._mode ? this._mode() : "", cost;
       if (!H || !p || p.hasKeeper === false || p.kind === "cpu" || m === "versus" || m === "duel") return "off";
-      if (def.boss || e.boss || e.emperor || e.lord || e.crown || e.giant || e.plague || e.nem || e.nemesis || e.nemLead != null || e.rival || e.raider || e.spire || e.wev || e.pvpOf || e.horde != null || e.stdUntil || e.homeGuard || e.siege || e.cart) return "special";
+      if (def.boss || e.boss || e.emperor || e.lord || e.crown || e.giant || e.plague || e.nem || e.nemesis || e.nemLead != null || e.raider || e.spire || e.wev || e.pvpOf || e.horde != null || e.stdUntil || e.homeGuard || e.siege || e.cart) return "special";
       if (this._isEgg && this._isEgg(p.form)) return "egg";
       if (this._hordeRank(e.type) > this._hordeRank(p.form)) return "rank";
+      if (H.emperorRank != null && this._hordeRank(e.type) >= H.emperorRank && !this._hordeSweet(p)) return "rank";    /* Dec 3: only a Sweet Gummy leads an Emperor */
       cost = this._hordeCost(e.type);
       if (this._hordeFree(p) < cost) return "room";
       return "";
@@ -83,7 +102,37 @@
     MissionSim.prototype._hordeDmg = function (e) {
       var H = cfg(this), p = e && e.horde != null ? this.player(e.horde) : null;
       if (!H || !p) return 1;
-      return H.dmgMul * (1 + ((e.hordeCost || 1) <= 1 ? H.small * this._hordeCard(p, "hs") : H.big * this._hordeCard(p, "hb")));
+      return (e.sweetT > 0 ? (e.sweetMul || 1) : 1) * H.dmgMul * (this._gear ? this._gear(p).horde || 1 : 1) * (1 + ((e.hordeCost || 1) <= 1 ? H.small * this._hordeCard(p, "hs") : H.big * this._hordeCard(p, "hb")));
+    };
+    /* Dec 3 (Isaac: "some of your abilities should be able to heal, buff and bolster your slimes"): a Sweet move that
+     * looks after the horde (gummy-moves.js def.support) heals the keeper's followers within reach and has them hit
+     * harder for a while. An aura (Cotton Candy Cloud) does it, a little at a time, to those inside it. */
+    MissionSim.prototype._sweetSupport = function (p, def, lv) {
+      var S = def.support, r = S.aura ? (lv.radius || 70) : (S.r || 180), i, e, n = 0, pts = [];
+      for (i = 0; i < this.enemies.length; i++) {
+        e = this.enemies[i];
+        if (e.dead || e.horde !== p.id || dist2(e.x, e.y, p.x, p.y) > r * r) continue;
+        e.hp = Math.min(e.maxHp, e.hp + e.maxHp * (S.heal || 0));
+        e.sweetT = Math.max(e.sweetT || 0, S.time || 4); e.sweetMul = Math.max(e.sweetT > 0 ? (e.sweetMul || 1) : 1, S.buff || 1);
+        if (n < 12) pts.push(Math.round(e.x), Math.round(e.y));
+        n++;
+      }
+      /* Dec 3 (Isaac: "use my buffs and heals on other players if I want"): friends close by get them too, at half
+       * strength (HORDE.friendShare), never someone you're fighting. Their own slime is healed and hits harder. */
+      var H = cfg(this), share = (H && H.friendShare) || 0.5, q, qx, qy;
+      for (i = 0; i < this.players.length; i++) {
+        q = this.players[i];
+        if (!q || q === p || q.hp <= 0 || q.away || q.atFarm || q.kind === "cpu" || (this._isEgg && this._isEgg(q.form))) continue;
+        if ((this._pvpFoes && this._pvpFoes(p, q)) || (this._feudFoes && this._feudFoes(p, q))) continue;
+        qx = q.mx != null ? q.mx : q.x; qy = q.my != null ? q.my : q.y;
+        if (dist2(qx, qy, p.mx != null ? p.mx : p.x, p.my != null ? p.my : p.y) > r * r) continue;
+        if (q.maxHp) q.hp = Math.min(q.maxHp, q.hp + q.maxHp * (S.heal || 0) * share);
+        q.sweetUntil = Math.max(q.sweetUntil || 0, this.time + (S.time || 4)); q.sweetMul = 1 + ((S.buff || 1) - 1) * share;
+        if (pts.length < 24) pts.push(Math.round(qx), Math.round(qy));
+        n++;
+      }
+      if (!S.aura || n) this.emit({ type: "fx", k: "support", w: def.id, x: Math.round(p.x), y: Math.round(p.y), r: r, pts: pts, aura: !!S.aura });
+      return n;
     };
     /* a follower's kill is its keeper's */
     MissionSim.prototype._hordeOwner = function (owner) {
@@ -116,6 +165,7 @@
       for (i = 0; i < this.enemies.length; i++) {
         e = this.enemies[i];
         if (e.dead || e.horde == null) continue;
+        if (e.sweetT > 0) e.sweetT -= 0.5;            /* a Sweet buff wears off (this runs every half second) */
         p = this.player(e.horde);
         if (!p) { e.dead = true; e.hp = 0; continue; }                 /* its keeper left the game */
         any = true;
@@ -126,6 +176,14 @@
           a = (1 + H.tough * tough) / (1 + H.tough * (e.hordeTough || 0));
           e.maxHp = Math.round(e.maxHp * a); e.hp = Math.min(e.maxHp, Math.round(e.hp * a)); e.hordeTough = tough;
         }
+        /* Dec 2 (horde tuning): every follower heals a little all the time, and one that has fallen back to mend
+         * heals fast, going back in once it is nearly whole (faction-sim.js _rallyAct) */
+        if (e.hp < e.maxHp) {
+          e.hp = Math.min(e.maxHp, e.hp + e.maxHp * ((e.mending ? H.mend : 0) + (H.regen || 0)) * 0.5);
+          if (e.mending && e.hp >= e.maxHp * (H.back || 0.9)) e.mending = false;
+        } else e.mending = false;
+        /* Dec 2: an ice follower by water freezes it round itself and ahead (toward you): a bridge the rest can use */
+        this._hordeIce(e, p);
         /* left behind (a gate, a dash across the map, the ranch): back to the keeper's side */
         if (!p.atFarm && !p.away && dist2(e.x, e.y, p.x, p.y) > H.leash * H.leash) {
           a = (e.rallyOff || 0) + Math.PI * 0.75;
@@ -138,6 +196,17 @@
       this._hordeDirty = false;
     };
 
+    MissionSim.prototype._hordeIce = function (e, p) {
+      var C = this.data.CROSSING, W = this.data.WATER_WAYS, w = this.data.world, dx, dy, l, ax, ay;
+      if (!C || !W || !w || !w.waterNear || !this.data.fanElementOf || this.data.fanElementOf(e.type) !== "ice") return false;
+      if (!w.waterNear(e.x, e.y, W.ice.r + C.iceAhead + 10)) return false;
+      dx = p.x - e.x; dy = p.y - e.y; l = Math.sqrt(dx * dx + dy * dy) || 1;
+      ax = e.x + dx / l * C.iceAhead; ay = e.y + dy / l * C.iceAhead;
+      this._freezeWater(e.x, e.y, C.iceR || W.ice.r, this.time + W.ice.sec);         /* a bridge wide enough for a big slime behind it */
+      this._freezeWater(ax, ay, C.iceR || W.ice.r, this.time + W.ice.sec);
+      return true;
+    };
+
     /* ---------- wild hordes (data.js WILD_HORDE): a band of wild slimes that roams as one ---------- */
     function wcfg(sim) { return sim.data && sim.data.WILD_HORDE; }
     /* its own dice, so nothing else in a run rolls differently */
@@ -148,7 +217,7 @@
     };
     MissionSim.prototype._wildHordeOf = function (e) { return (this.wildHordes && e.wh != null && this.wildHordes[e.wh]) || null; };
     MissionSim.prototype._whPlain = function (e, d) {
-      return !!d && !(d.boss || e.boss || e.emperor || e.lord || e.rival || e.plague || e.nem || e.nemesis || e.nemLead != null || e.raider || e.spire || e.war || e.siege || e.rally || e.homeGuard || e.crown || e.giant || e.horde != null || e.wh != null || e.pvpOf || e.cart || e.wev);
+      return !!d && !(d.boss || e.boss || e.emperor || e.lord || e.plague || e.nem || e.nemesis || e.nemLead != null || e.raider || e.spire || e.war || e.siege || e.rally || e.homeGuard || e.crown || e.giant || e.horde != null || e.wh != null || e.pvpOf || e.cart || e.wev);
     };
     /* gather one: `at` {x, y} to say where (tests, the tester), else out of sight of a keeper */
     MissionSim.prototype._spawnWildHorde = function (at, kinds, n) {

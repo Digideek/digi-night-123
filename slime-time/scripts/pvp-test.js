@@ -33,11 +33,11 @@ let i = 0; const hp0 = b.hp;
 sim._pvpProxyIn();
 const sb = sim.enemies.find(e => e.pvpOf === "b");
 ok(!!sb && !sim.enemies.some(e => e.pvpOf === "a" && false), "each partner in the fight has a stand-in to aim at");
-while (!b.atFarm && i++ < 3000) { sim.time += 1 / 30; a.budInvuln = 0; b.budInvuln = 0; sim.hurtEnemy(sb, 12, 0, 0, 0, { id: "a" }); }
+while (!ev.some(e => e.type === "pvp.ko") && i++ < 3000) { sim.time += 1 / 30; a.budInvuln = 0; b.budInvuln = 0; sim.hurtEnemy(sb, 12, 0, 0, 0, { id: "a" }); }
 sim._pvpProxyOut();
 ok(b.hp < hp0 && ev.some(e => e.type === "hurt" && e.id === "b"), "a hit on the stand-in lands on the real partner");
 const ko = ev.find(e => e.type === "pvp.ko");
-ok(ko && ko.winner === a.id && b.atFarm && b.hp > 1 && !b.downed, "beaten: no death, knocked back home to the ranch (" + Math.round(b.hp) + " HP)");
+ok(ko && ko.winner === a.id && !b.atFarm && b.hp > 1 && !b.downed, "beaten: no death, sent back home (" + Math.round(b.hp) + " HP)");
 ok(a.bits === 100 + Math.floor(100 * P.bits) && b.bits === 100 - Math.floor(100 * P.bits) && b.pvpShield === P.koShield, "the winner takes " + Math.round(P.bits * 100) + "% of the loser's Drops; the loser gets a longer shield");
 
 /* the PvP flag: both up, fight whoever backs them; lowering takes PVP.flagOff seconds */

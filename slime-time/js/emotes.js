@@ -54,7 +54,7 @@
     var me = D.localSimId && String(m.sid) === String(D.localSimId());
     /* a keeper's newer bubble replaces the old one (drawWorld); markers stay till they fade */
     if (live.length > 16) live.shift();
-    live.push({ k: m.k, x: m.x, y: m.y, sid: m.sid, name: me ? "You" : (m.name || "Keeper"), col: m.col, t0: now(), me: me });
+    live.push({ k: m.k, x: m.x, y: m.y, sid: m.sid, name: me ? "You" : (m.name || "Slime"), col: m.col, t0: now(), me: me });
     if (e.mark && D.minimap && D.minimap.mark) {
       var id = "emote-" + m.sid;
       D.minimap.mark(id, { x: m.x, y: m.y, color: e.col, label: (me ? "You" : m.name) + ": " + e.text });
@@ -62,7 +62,7 @@
     }
     if (!me && D.audio && D.audio.sfx) D.audio.sfx(m.k === "help" || m.k === "danger" ? "hurt" : "ui");
     /* a line in the chat log too, so it's not missed */
-    if (!me && D.chat && D.chat.note) D.chat.note((m.name || "Keeper") + ": " + e.text);
+    if (!me && D.chat && D.chat.note) D.chat.note((m.name || "Slime") + ": " + e.text);
   }
   if (typeof document !== "undefined") {
     var hooked = false;

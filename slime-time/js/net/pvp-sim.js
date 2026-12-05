@@ -7,8 +7,7 @@
  * no one can be attacked, and nobody at the ranch.
  *
  *   An enemy keeper's partner within PVP.reach is fought with every move on its
- *   own cooldown, at PVP.share of the move's damage (the rival's way of
- *   fighting, rival-sim.js), with the shot drawn between them.
+ *   own cooldown, at PVP.share of the move's damage, with the shot drawn between them.
  *   The PvP flag (PVP.flagOff): two keepers who both raise it fight whoever
  *   backs them; lowering it takes flagOff seconds.
  *   Beaten: no death. The loser's pair is knocked back home to the ranch with
@@ -99,11 +98,12 @@
       e.hp = foe.hp;
       return true;
     };
-    /* beaten by another keeper: home to the ranch, a bit of health, some Drops to the winner */
+    /* beaten by another keeper: sent home (Dec 3: the ranch is gone), a bit of health, a shield, some Drops to the winner */
     MissionSim.prototype._pvpKo = function (win, lose) {
-      var P = this.data.PVP, take = Math.floor((lose.bits || 0) * P.bits);
+      var P = this.data.PVP, take = Math.floor((lose.bits || 0) * P.bits), hm = this._spawnHome ? this._spawnHome(lose) : null;
       lose.hp = Math.max(1, Math.round(lose.maxHp * P.koHp));
-      lose.atFarm = true; lose.pvpShield = P.koShield;
+      if (hm) { lose.mx = lose.x = hm.x; lose.my = lose.y = hm.y + 20; }
+      lose.pvpShield = P.koShield;
       lose.bits = Math.max(0, (lose.bits || 0) - take);
       win.bits = (win.bits || 0) + take;
       win.pvpWins = (win.pvpWins || 0) + 1;

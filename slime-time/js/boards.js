@@ -13,6 +13,8 @@
   var cache = null, cacheAt = 0, tab = "weekly";
   /* 17z33: a board for each mode too (Story, Night Siege, Versus, Duel); the first ones are Survival's */
   var ORDER = ["weekly", "ranked", "level", "emperor", "time", "lords", "pvp", "story", "siege", "versus", "duel"];
+  /* Dec 2: boards of modes on hold (data.js MODES.off) are not shown */
+  ORDER = ORDER.filter(function (k) { return !(D && D.MODES && D.MODES.off && D.MODES.off[k]); });
   var TAB = { weekly: "Weekly", ranked: "Ranked", level: "Level", emperor: "Fastest Emperor", time: "Survival", lords: "Lords", pvp: "PvP", story: "Story", siege: "Night Siege", versus: "Versus", duel: "Duel" };
   var ABOUT = { story: "Fastest to finish the story.", siege: "Most nights held in one Night Siege run.", versus: "Versus matches won, all time.", duel: "Duels are just for fun: no ranking, only your own record.",
     weekly: "Best score on this week's map.", ranked: "Best Ranked score.", level: "Highest job level in a Survival run.", emperor: "Fastest to Emperor in a Survival run.", time: "Longest Survival run.", lords: "Most lords beaten in a Survival run.", pvp: "PvP wins in Survival, all time." };

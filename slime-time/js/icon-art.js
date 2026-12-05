@@ -12,7 +12,7 @@
  * badge medals (bronze, silver, gold, prismatic) and a locked look.
  *
  *   D.iconArt.item(canvas, id, { rarity, locked })      the Items screen (data.js ITEMS)
- *   D.iconArt.scroll(canvas, { locked })                 a rival's scroll
+ *   D.iconArt.scroll(canvas, { locked })                 a skill scroll
  *   D.iconArt.lab(canvas, id, { max })                   the Lab (data.js LAB)
  *   D.iconArt.badge(canvas, badge, { got })              a badge (badges.js)
  * The emblems are original designs (no symbols copied from the show).
@@ -177,12 +177,6 @@
       g.path(function (c) { c.moveTo(16, 24); c.quadraticCurveTo(11, 26, 11, 22); c.quadraticCurveTo(14, 21, 16, 24); c.fill(); }, "leaf");
       g.px(16, 18, "red");
     },
-    c_scan: function (g) {
-      sigilTag(g, "gold", "crimson");
-      g.ring(16, 18, 6, 1.4, "white").ring(16, 18, 2.6, 1, "white");
-      g.line([16, 10.5, 16, 13], 1.4, "white").line([16, 23, 16, 25.5], 1.4, "white").line([8.5, 18, 11, 18], 1.4, "white").line([21, 18, 23.5, 18], 1.4, "white");
-      g.px(16, 18, "yellow");
-    },
     c_hatch: function (g) {
       sigilTag(g, "gold", "orange");
       g.line([16, 11, 16, 13], 1.2, "yellow", { flat: true }).line([10.5, 14, 12, 15.5], 1.2, "yellow", { flat: true }).line([21.5, 14, 20, 15.5], 1.2, "yellow", { flat: true });
@@ -190,17 +184,6 @@
       g.line([12.5, 20, 14, 18.5, 15.5, 20.5, 17, 18.5, 18.5, 20.5, 19.6, 19.2], 0.9, "brown", { flat: true });
       g.px(14, 19, "hl");
     },
-    c_twin: function (g) {
-      g.rect(9, 1, 5, 4, "steel").rect(18, 1, 5, 4, "steel");
-      g.path(function (c) { c.moveTo(2, 6); c.lineTo(16, 6); c.lineTo(16, 18); c.quadraticCurveTo(16, 24, 9, 27); c.quadraticCurveTo(2, 24, 2, 18); c.closePath(); c.fill(); }, "gold");
-      g.path(function (c) { c.moveTo(4.5, 8.5); c.lineTo(13.5, 8.5); c.lineTo(13.5, 17.5); c.quadraticCurveTo(13.5, 22, 9, 24.5); c.quadraticCurveTo(4.5, 22, 4.5, 17.5); c.closePath(); c.fill(); }, "sky", { soft: true });
-      g.path(function (c) { c.moveTo(16, 9); c.lineTo(30, 9); c.lineTo(30, 21); c.quadraticCurveTo(30, 27, 23, 30); c.quadraticCurveTo(16, 27, 16, 21); c.closePath(); c.fill(); }, "gold");
-      g.path(function (c) { c.moveTo(18.5, 11.5); c.lineTo(27.5, 11.5); c.lineTo(27.5, 20.5); c.quadraticCurveTo(27.5, 25, 23, 27.5); c.quadraticCurveTo(18.5, 25, 18.5, 20.5); c.closePath(); c.fill(); }, "crimson", { soft: true });
-      g.ellipse(9, 15, 3.4, 2.4, "white").circle(9, 15, 1.3, "blue", { flat: true });
-      g.ring(23, 18.5, 3.4, 1.1, "white").px(23, 18, "yellow").px(23, 19, "yellow");
-      g.pxs([3, 7, 17, 10], "hl");
-    },
-    /* Charms */
     m_fire: function (g) {
       charmCap(g);
       g.path(function (c) { c.moveTo(16, 9); c.quadraticCurveTo(25, 17, 23, 23); c.quadraticCurveTo(21, 30, 16, 30); c.quadraticCurveTo(10, 30, 9, 23); c.quadraticCurveTo(8, 18, 12, 14); c.quadraticCurveTo(12, 19, 14, 19); c.quadraticCurveTo(13, 14, 16, 9); c.fill(); }, "orange");
@@ -326,14 +309,6 @@
       g.circle(16, 15, 2, "lime");
       g.pxs([9, 9, 10, 8, 20, 8], "hl").star(26, 6, 3, 0.8, 4, "yellow", { flat: true, tone: 4 });
     },
-    u_bait: function (g) {
-      g.line([16, 2, 16, 9], 1, "silver", { flat: true, tone: 3 });
-      g.arc(16, 25, 5, 0, Math.PI * 1.15, 1.6, "steel");
-      g.line([21, 25, 21, 9], 1.6, "steel");
-      g.path(function (c) { c.moveTo(9, 13); c.quadraticCurveTo(16, 6, 23, 13); c.quadraticCurveTo(26, 20, 19, 22); c.quadraticCurveTo(11, 23, 8, 18); c.quadraticCurveTo(7, 15, 9, 13); c.fill(); }, "meat");
-      g.ellipse(9, 20, 3.5, 2.6, "bone").circle(6.5, 22, 1.8, "bone").circle(7, 18.5, 1.8, "bone");
-      g.pxs([12, 11, 13, 10, 14, 10], "hl");
-    },
     u_wind: function (g) {
       g.path(function (c) { c.moveTo(25, 3); c.quadraticCurveTo(29, 14, 18, 22); c.quadraticCurveTo(12, 26, 8, 29); c.quadraticCurveTo(8, 18, 14, 11); c.quadraticCurveTo(19, 5, 25, 3); c.fill(); }, "white");
       g.line([25, 4, 8, 29], 1.1, "cyan", { flat: true, tone: 1 });
@@ -350,7 +325,6 @@
     u_dex: function (g) { g.ellipse(16, 18, 7, 9, "teal"); g.ellipse(16, 18, 4, 6, "teal", { soft: true }); g.line([16, 9, 16, 4], 1.4, "green"); g.path(function (c) { c.moveTo(16, 6); c.quadraticCurveTo(10, 5, 10, 1); c.quadraticCurveTo(15, 1, 16, 6); c.fill(); }, "leaf"); g.pxs([12, 14, 13, 13], "hl"); },
     u_luk: function (g) { g.ellipse(16, 18, 7, 9, "lime"); g.ellipse(16, 18, 4, 6, "lime", { soft: true }); g.line([16, 9, 16, 4], 1.4, "green"); g.path(function (c) { c.moveTo(16, 6); c.quadraticCurveTo(10, 5, 10, 1); c.quadraticCurveTo(15, 1, 16, 6); c.fill(); }, "leaf"); g.pxs([12, 14, 13, 13], "hl"); },
     u_bits: function (g) { g.ellipse(16, 20, 10, 9, "leather"); g.rect(10, 9, 12, 4, "brown"); g.line([11, 11, 21, 11], 1, "gold", { flat: true }); g.circle(16, 21, 4, "gold"); g.px(15, 20, "hl"); g.pxs([10, 16, 11, 15], "hl"); },
-    u_lunch: function (g) { g.rrect(5, 11, 22, 16, 2, "red"); g.rect(5, 16, 22, 2, "white"); g.rrect(12, 6, 8, 6, 1.5, "steel"); g.ellipse(11, 22, 3, 2, "meat"); g.ellipse(20, 22, 3, 2, "leaf"); g.pxs([7, 13, 8, 13], "hl"); },
     u_tonic: function (g) { g.rect(13, 3, 6, 5, "wood"); g.rrect(9, 8, 14, 21, 3, "glass"); g.rrect(10, 15, 12, 13, 2, "leaf"); g.path(function (c) { c.moveTo(16, 20); c.quadraticCurveTo(11, 19, 12, 14); c.quadraticCurveTo(16, 15, 16, 20); c.fill(); }, "lime"); g.pxs([11, 10, 11, 11, 11, 12], "hl"); },
     u_egg: function (g) { g.ellipse(16, 17, 9, 12, "egg"); g.circle(12, 12, 2.2, "yellow").circle(20, 18, 2.6, "leaf").circle(13, 23, 2, "sky"); g.star(25, 6, 3, 0.8, 4, "yellow", { flat: true, tone: 4 }); g.pxs([10, 8, 11, 7], "hl"); },
     u_shiny: function (g) { g.star(16, 16, 12, 5, 4, "yellow"); g.star(16, 16, 6, 2.5, 4, "white"); g.star(25, 6, 3, 0.8, 4, "pink", { flat: true, tone: 4 }); g.star(7, 25, 3, 0.8, 4, "cyan", { flat: true, tone: 4 }); }
@@ -478,7 +452,6 @@
   var CAT = {
     Growth: function (g) { g.ellipse(16, 18, 5, 6.5, "egg"); g.line([12, 17, 14, 15.5, 16, 17.5, 18, 15.5, 20, 17], 0.9, "brown", { flat: true }); g.path(function (c) { c.moveTo(16, 12); c.quadraticCurveTo(10, 11, 10, 6); c.quadraticCurveTo(15, 6, 16, 12); c.moveTo(16, 12); c.quadraticCurveTo(22, 11, 22, 6); c.quadraticCurveTo(17, 6, 16, 12); c.fill(); }, "leaf"); g.px(14, 15, "hl"); },
     Combat: function (g) { g.line([9, 23, 22, 10], 2.2, "silver"); g.line([23, 23, 10, 10], 2.2, "silver"); g.line([8, 20, 12, 24], 1.8, "gold").line([24, 20, 20, 24], 1.8, "gold"); g.px(14, 15, "hl").px(18, 15, "hl"); },
-    Rival: function (g) { g.ellipse(16, 17, 8, 6, "crimson"); g.poly([9, 15, 14, 16.5, 9, 18.5], "white").poly([23, 15, 18, 16.5, 23, 18.5], "white"); g.poly([10, 12, 13, 7, 14, 12], "crimson").poly([22, 12, 19, 7, 18, 12], "crimson"); g.px(11, 13, "hl"); },
     Survival: function (g) { g.path(function (c) { c.moveTo(16, 7); c.lineTo(24, 10); c.lineTo(24, 16); c.quadraticCurveTo(24, 23, 16, 26); c.quadraticCurveTo(8, 23, 8, 16); c.lineTo(8, 10); c.closePath(); c.fill(); }, "sky"); g.path(function (c) { c.moveTo(16, 21.5); c.bezierCurveTo(10, 17, 12, 12, 14.5, 12.8); c.quadraticCurveTo(15.5, 13, 16, 14.5); c.quadraticCurveTo(16.5, 13, 17.5, 12.8); c.bezierCurveTo(20, 12, 22, 17, 16, 21.5); c.fill(); }, "white"); g.pxs([10, 11, 10, 12], "hl"); },
     World: function (g) { g.circle(16, 16.5, 8, "water"); g.path(function (c) { c.moveTo(10, 12); c.quadraticCurveTo(14, 10, 16, 13); c.quadraticCurveTo(14, 17, 11, 16); c.closePath(); c.moveTo(17, 17); c.quadraticCurveTo(22, 15, 23, 19); c.quadraticCurveTo(20, 23, 17, 21); c.closePath(); c.fill(); }, "leaf"); g.pxs([11, 11, 12, 10], "hl"); },
     Farm: function (g) { g.line([16, 25, 16, 13], 1.6, "green"); g.path(function (c) { c.moveTo(16, 16); c.quadraticCurveTo(8, 16, 8, 9); c.quadraticCurveTo(15, 9, 16, 16); c.moveTo(16, 14); c.quadraticCurveTo(24, 14, 24, 7); c.quadraticCurveTo(17, 7, 16, 14); c.fill(); }, "leaf"); g.ellipse(16, 25, 7, 2.4, "brown"); g.px(10, 10, "hl"); },
@@ -589,7 +562,7 @@
     t5: "stopwatch", sum: "sun", fall: "maple", win: "snow", year: "seasons", yr2: "seasons", yr3: "seasons", yr5: "seasons", r10: "moon", r50: "moon", r200: "moon", r1000: "moon",
     quick: "closedEye", emperordie: "grave", paci: "dove", hoard: "coins",
     sp1: "spire", sp25: "spire", sp100: "spire", ca1: "chest", ca25: "chest", ca200: "chest", "catch": "chip", ct10: "chip", ct50: "chip", al1: "paw", ala: "helix", shp1: "bag", shp25: "bag",
-    fd1: "meat", fd100: "meat", fd1k: "meat", hv1: "turnip", hv50: "turnip", hv500: "turnip", tn1: "punchBag", tn100: "punchBag", tn500: "punchBag", pet50: "hearts", bal: "plate", picky: "picky",
+    tn1: "punchBag", tn100: "punchBag", tn500: "punchBag", pet50: "hearts",
     egg: "egg", eg10: "basket", egall: "goldEgg", ds25: "magnifier", ds75: "magnifier", ds150: "magnifier", dsall: "tree", mem1: "frame", mem5: "album", mem3: "legacy",
     lab1: "flask", labm: "flaskFull", laball: "madLab", rk5: "rankStar", rk10: "rankStar", rk25: "rankStar", rk50: "rankStar",
     online: "links", dna: "helix", dn10: "helix", rev1: "medic", rev25: "medic", brw1: "belt", brw10: "belt",

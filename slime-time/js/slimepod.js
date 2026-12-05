@@ -5,7 +5,7 @@
  *            each with a small buff of its own. The first is yours; the others come with Keeper Rank 5, 12, 25.
  *   Sockets  Sigil (the Sigil Pieces), Screen, Antenna, Battery, Card Slot. The Lab's Slimepod Port adds a sigil
  *            socket to any model.
- *   Parts    found like the other items (bosses, lords, big slimes, pylon chests, the rival). A part you
+ *   Parts    found like the other items (bosses, lords, big slimes, pylon chests). A part you
  *            already own turns into Goo Coins. Each fits one kind of socket; swap them whenever you like.
  *
  * Open it from the main screen (SLIMEPOD), the Items window, or in a run from the Status screen [T] (changes
@@ -21,7 +21,7 @@
   function I() { return D.items; }
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function slotName(k) { return ((D.SLIMEPOD && D.SLIMEPOD.slotNames) || {})[k] || k; }
-  function inRun() { var s = D.getState ? D.getState() : ""; return (s === "playing" || s === "paused" || s === "farm") && D.getRun && D.getRun(); }
+  function inRun() { var s = D.getState ? D.getState() : ""; return (s === "playing" || s === "paused") && D.getRun && D.getRun(); }
   function shell(m) {
     var eq = D.cosmetics && D.cosmetics.equipped ? D.cosmetics.equipped("slimepod") : null, it = eq && D.cosmetics.item ? D.cosmetics.item(eq) : null;
     return (it && it.col) || DEF_SHELL[m.id] || DEF_SHELL.dv01;
@@ -41,10 +41,10 @@
     if (t.dmg !== 1) o.push("+" + pct(t.dmg) + "% damage");
     if (t.cd !== 1) o.push("moves recharge " + Math.round((1 - t.cd) * 100) + "% faster");
     if (t.crit) o.push("+" + t.crit + "% critical chance");
-    if (t.hp !== 1) o.push("+" + pct(t.hp) + "% partner health");
+    if (t.hp !== 1) o.push("+" + pct(t.hp) + "% slime health");
     if (t.guard !== 1) o.push(Math.round((1 - t.guard) * 100) + "% less damage taken");
     if (t.regen) o.push("heals " + Math.round(t.regen * 1000) / 10 + "% a second");
-    if (t.mspd !== 1) o.push("partner runs " + pct(t.mspd) + "% faster");
+    if (t.mspd !== 1) o.push("slime runs " + pct(t.mspd) + "% faster");
     if (t.xp !== 1) o.push("+" + pct(t.xp) + "% job XP");
     if (t.magnet !== 1) o.push("+" + pct(t.magnet) + "% pickup range");
     if (t.burst !== 1) o.push("warp meter " + pct(t.burst) + "% faster");
@@ -133,10 +133,10 @@
     socks.forEach(function (q2) { var id = q2.kind === "sigil" ? C.sigil[q2.n] : C.parts[q2.key]; if (id) ids.push(id); });
     if (!sel || !socks.some(function (x) { return x.key === sel; })) sel = socks[0].key;
     h = "<div class='profile-box dv-card'><button type='button' class='profile-x' id='dv-x' aria-label='Close'>&times;</button>" +
-      "<h2>Slimepod</h2><p class='profile-lead'>Pick a socket, then a part for it. Parts and Sigil Pieces come from bosses, biome lords, big slimes, pylon chests and rivals, and one you already have turns into Goo Coins." + (inRun() ? " <b>Changes take effect right away" + (solo() ? " (the world waits while this is open)." : ". Careful: online the world keeps going.") + "</b>" : "") + "</p><div class='dv-models'>";
+      "<h2>Slimepod</h2><p class='profile-lead'>Pick a socket, then a part for it. Parts and Sigil Pieces come from bosses, biome lords, big slimes and pylon chests, and one you already have turns into Goo Coins." + (inRun() ? " <b>Changes take effect right away" + (solo() ? " (the world waits while this is open)." : ". Careful: online the world keeps going.") + "</b>" : "") + "</p><div class='dv-models'>";
     I().models().forEach(function (mm) {
       var open = I().modelOpen(mm);
-      h += "<button type='button' class='dv-model" + (mm.id === m.id ? " is-on" : "") + (open ? "" : " is-locked") + "' data-model='" + mm.id + "'" + (open ? "" : " aria-disabled='true'") + "><b>" + esc(mm.name) + "</b><small>" + (open ? esc(mm.from) + "  ·  " + mm.slots.length + " sockets" : "🔒 Keeper Rank " + mm.rank) + "</small></button>";
+      h += "<button type='button' class='dv-model" + (mm.id === m.id ? " is-on" : "") + (open ? "" : " is-locked") + "' data-model='" + mm.id + "'" + (open ? "" : " aria-disabled='true'") + "><b>" + esc(mm.name) + "</b><small>" + (open ? esc(mm.from) + "  ·  " + mm.slots.length + " sockets" : "🔒 Rank " + mm.rank) + "</small></button>";
     });
     h += "</div><div class='dv-main'><div class='dv-stage'><canvas id='dv-cv' width='300' height='300'></canvas><div class='dv-socks' id='dv-socks'></div><p class='dv-mtext'>" + esc(m.text) + "</p></div><div class='dv-side'>";
     q = socks.filter(function (x) { return x.key === sel; })[0];
@@ -167,7 +167,7 @@
     Array.prototype.forEach.call(box.querySelectorAll(".dv-model"), function (b) {
       b.addEventListener("click", function () {
         var id = b.getAttribute("data-model"), mm = I().model(id);
-        if (!I().modelOpen(mm)) { if (D.uiSfx) D.uiSfx("hurt"); var s2 = b.querySelector("small"); if (s2) s2.textContent = "Reach Keeper Rank " + mm.rank + " (you're " + I().rankNow() + ")"; return; }
+        if (!I().modelOpen(mm)) { if (D.uiSfx) D.uiSfx("hurt"); var s2 = b.querySelector("small"); if (s2) s2.textContent = "Reach Rank " + mm.rank + " (you're " + I().rankNow() + ")"; return; }
         I().setModel(id); sel = null; if (D.uiSfx) D.uiSfx("level"); pushToRun(); render(); focusSel();
       });
     });

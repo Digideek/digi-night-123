@@ -78,6 +78,14 @@
    * every lookup (collision asks millions of times a minute) */
   var matCache = new Map(), matCount = 0, bioCache = new Map(), bioCount = 0;
   function tkey(tx, ty) { return (tx + 1048576) * 2097152 + (ty + 1048576); }
+  /* Dec 3 (perf, diagnostics): a small direct-mapped cache in front of the Maps. The Map keys are too big to be
+   * small integers, so every lookup hashed a heap number; the crowd shoving itself apart asked for the same few
+   * hundred tiles thousands of times a tick. Each slot remembers its tile, and the generation number throws every
+   * slot away at once whenever a Map is changed or cleared (a new world, a land bridge, an opened chest). */
+  var FC_N = 512, FC_M = FC_N - 1, FC_SZ = FC_N * FC_N;
+  var fmX = new Int32Array(FC_SZ), fmY = new Int32Array(FC_SZ), fmG = new Int32Array(FC_SZ), fmV = new Int8Array(FC_SZ), matGen = 1;
+  var fpX = new Int32Array(FC_SZ), fpY = new Int32Array(FC_SZ), fpG = new Int32Array(FC_SZ), fpV = new Array(FC_SZ), propGen = 1;
+  function fcSlot(tx, ty) { return ((tx & FC_M) << 9) | (ty & FC_M); }
   function spread(n) { n = (n - 0.5) * 2 + 0.5; return n < 0 ? 0 : (n > 1 ? 1 : n); }
   function defs() { return (D.biomes && D.biomes.DEFS) || null; }
   /* the biome the land was born as: it shapes the cliffs, water and lairs, and never changes */
@@ -172,6 +180,7 @@
       k = tkey(tx, ty);
       if (ownCache.delete(k)) ownCount--;
       if (propCache.delete(k)) propCount--;
+      propGen++;
     }
   }
   /* the cells that have changed hands, as one short string ("cx,cy,biome;..."), and back */
@@ -299,16 +308,19 @@
 
   function materialAt(tx, ty) {
     /* remembered per tile: collision asks for the same tiles many times a tick */
+    var s = fcSlot(tx, ty);
+    if (fmG[s] === matGen && fmX[s] === tx && fmY[s] === ty) return fmV[s];
     var k = tkey(tx, ty), c = matCache.get(k);
-    if (c !== undefined) return c;
+    if (c !== undefined) { fmG[s] = matGen; fmX[s] = tx; fmY[s] = ty; fmV[s] = c; return c; }
     if (!escDone) { escDone = true; openStart(); c = matCache.get(k); if (c !== undefined) return c; }
     var m = rawMaterial(tx, ty);
     /* Drop 1-tile cliffs and puddles so ledges read as plateaus, not brown stamps. */
     if (m === MAT.CLIFF && neighborCount(tx, ty, MAT.CLIFF) < 2) m = MAT.GRASS;
     else if (m === MAT.WATER && neighborCount(tx, ty, MAT.WATER) < 2) m = MAT.GRASS;
     if (bridged.has(k)) m = MAT.PATH;
-    if (matCount > 200000) { matCache.clear(); matCount = 0; }
+    if (matCount > 200000) { matCache.clear(); matCount = 0; matGen++; }
     matCache.set(k, m); matCount++;
+    fmG[s] = matGen; fmX[s] = tx; fmY[s] = ty; fmV[s] = m;
     return m;
   }
 
@@ -350,9 +362,9 @@
       if (!p[2]) continue;
       for (o = 0; o < 5; o++) if (blockedTile(p[0] + DX[o], p[1] + DY[o])) bridged.add(tkey(p[0] + DX[o], p[1] + DY[o]));
     }
-    bridged.forEach(function (kk) { matCache.delete(kk); propCache.delete(kk); });
+    bridged.forEach(function (kk) { matCache.delete(kk); propCache.delete(kk); }); matGen++; propGen++;
     /* the neighbours' looks (shores, cliff edges) change too */
-    bridged.forEach(function (kk) { var tx = Math.floor(kk / 2097152) - 1048576, ty = kk % 2097152 - 1048576, a, b; for (a = -1; a <= 1; a++) for (b = -1; b <= 1; b++) { matCache.delete(tkey(tx + a, ty + b)); } });
+    bridged.forEach(function (kk) { var tx = Math.floor(kk / 2097152) - 1048576, ty = kk % 2097152 - 1048576, a, b; for (a = -1; a <= 1; a++) for (b = -1; b <= 1; b++) { matCache.delete(tkey(tx + a, ty + b)); } }); matGen++;
     escBridges = bridged.size;
   }
   var escBridges = 0;
@@ -1426,14 +1438,17 @@
   var USABLE = { spire: 1, cache: 1 };
   var propCache = new Map(), propCount = 0, used = {};   /* 17z33 (perf): a Map (number keys), like the caches above */
   function propAt(tx, ty) {
+    var s = fcSlot(tx, ty);
+    if (fpG[s] === propGen && fpX[s] === tx && fpY[s] === ty) return fpV[s];
     var k = tkey(tx, ty), v = propCache.get(k), keep, mat;
-    if (v !== undefined) return v;
+    if (v !== undefined) { fpG[s] = propGen; fpX[s] = tx; fpY[s] = ty; fpV[s] = v; return v; }
     if (bridged.has(k)) { propCache.set(k, null); return null; }   /* a land bridge out of the start is kept clear */
     keep = B; mat = materialAt(tx, ty); B = biomeDef(tx, ty);
     v = propKindAt(tx, ty, mat, distT(tx, ty)) || null;
     B = keep;
-    if (propCount++ > 80000) { propCache.clear(); propCount = 0; }
+    if (propCount++ > 80000) { propCache.clear(); propCount = 0; propGen++; }
     propCache.set(k, v);
+    fpG[s] = propGen; fpX[s] = tx; fpY[s] = ty; fpV[s] = v;
     return v;
   }
   function solidProp(x, y, tx, ty) {
@@ -1612,6 +1627,23 @@
   function freezeArea(x, y, r, until) {
     var rr = (r + TILE * 0.35) * (r + TILE * 0.35);
     return freezeTest(function (px, py) { return (px - x) * (px - x) + (py - y) * (py - y) <= rr; }, x - r - TILE, y - r - TILE, x + r + TILE, y + r + TILE, until);
+  }
+  /* Dec 2 (Isaac: a fire or magma slime that steps on an ice bridge melts it and drops in): if the spot is on
+   * move-made ice (not a frozen lake or winter's ice), that ice and the move-made ice within r melts at once.
+   * Returns how many tiles melted (0: it was not standing on a bridge). */
+  function thawAt(x, y, r) {
+    if (!ready || !TILE || !icedN) return 0;
+    var tx = Math.floor(x / TILE), ty = Math.floor(y / TILE), k = tx + "," + ty, a, b, c, d, n = 0, rr = (r + TILE * 0.35) * (r + TILE * 0.35);
+    if (!(iced[k] > clock)) return 0;
+    a = Math.floor((x - r) / TILE); b = Math.floor((y - r) / TILE); c = Math.floor((x + r) / TILE); d = Math.floor((y + r) / TILE);
+    for (ty = b; ty <= d; ty++) for (tx = a; tx <= c; tx++) {
+      k = tx + "," + ty;
+      if (!(iced[k] > clock)) continue;
+      if (((tx + 0.5) * TILE - x) * ((tx + 0.5) * TILE - x) + ((ty + 0.5) * TILE - y) * ((ty + 0.5) * TILE - y) > rr) continue;
+      iced[k] = clock; n++; dirtyTile(tx, ty);
+    }
+    if (n) mapChanged(a, b, c + 1, d + 1);
+    return n;
   }
   /* is there water we could freeze here? (so a move knows a bridge is worth making) */
   function waterNear(x, y, r) {
@@ -1808,12 +1840,19 @@
   function markUsed(key) { used[key] = 1; }
   function isUsed(key) { return !!used[key]; }
 
-  /* cross: 0 walks, 1 swims (open water is no wall), 2 flies (nor is lava) — biomes.js crossOf */
+  /* cross: 0 walks, 1 swims (open water is no wall), 2 flies (nor is lava), 3 walks lava but not water
+   * (Dec 2: fire and magma slimes) — biomes.js crossOf, mission-sim.js _crossFor */
+  /* Dec 4 (Isaac: the dwarves "shouldn't be stepping on" the castle: "more three dimensional... not a piece of the
+   * floor"): buildings that stand on the map, as boxes nobody walks through (siege-sim.js puts Night Siege's castle here) */
+  var SOLIDS = [];
+  function setSolids(list) { SOLIDS = (list || []).slice(); }
+  function inSolid(x, y) { for (var i = 0; i < SOLIDS.length; i++) { var s = SOLIDS[i]; if (x > s.x0 && x < s.x1 && y > s.y0 && y < s.y1) return true; } return false; }
   function pointRaised(x, y, cross) {
+    if (SOLIDS.length && inSolid(x, y)) return true;
     if (!ready || !TILE) return false;
     var tx = Math.floor(x / TILE);
     var ty = Math.floor(y / TILE);
-    if (materialAt(tx, ty) === MAT.CLIFF || (solidLiquid(tx, ty) && !(cross >= 2)) || (!cross && openWater(tx, ty))) return true;
+    if (materialAt(tx, ty) === MAT.CLIFF || (solidLiquid(tx, ty) && !(cross === 2 || cross === 3)) || ((!cross || cross === 3) && openWater(tx, ty))) return true;
     if (solidProp(x, y, tx, ty)) return true;
     var ly = y - ty * TILE;
     if (ly < faceH && materialAt(tx, ty - 1) === MAT.CLIFF) return true;
@@ -1872,9 +1911,9 @@
     seed = (s == null ? 1 : (s | 0)) || 1;
     dropAllChunks();
     tileCache = {};
-    matCache = new Map(); matCount = 0; bioCache = new Map(); bioCount = 0; lairCache = {};
+    matCache = new Map(); matCount = 0; bioCache = new Map(); bioCount = 0; lairCache = {}; matGen++;
     bridged = new Set(); escDone = false; escBridges = 0;
-    propCache = new Map(); propCount = 0; used = {}; burnt = {}; clock = 0;
+    propCache = new Map(); propCount = 0; used = {}; burnt = {}; clock = 0; propGen++;
     terr = {}; terrN = 0; terrVer++; ownCache = new Map(); ownCount = 0; mapLog = [];
     iced = {}; icedN = 0; iceNext = 1e15; iceVer++; iceQ = -1; iceLevel = 0; thrCache = {}; thrCount = 0; felled = {}; soak = 0;
     ready = true;
@@ -1935,6 +1974,7 @@
     iceVersion: function () { return iceVer; },
     iceLevel: function () { return iceLevel; },
     freezeArea: freezeArea,
+    thawAt: thawAt,
     freezeTest: freezeTest,
     waterNear: waterNear,
     thinIceInView: thinIceInView,
@@ -1954,7 +1994,7 @@
     PUD: PUD,
     isUsed: isUsed,
     SOLID: SOLID,
-    moveSlide: moveSlide,
+    moveSlide: moveSlide, setSolids: setSolids, solids: function () { return SOLIDS; },
     nearestWalkable: nearestWalkable,
     hasWayOut: hasWayOut,
     bridgeTiles: function () { var o = []; bridged.forEach(function (k) { o.push([Math.floor(k / 2097152) - 1048576, k % 2097152 - 1048576]); }); return o; },

@@ -50,11 +50,24 @@ for (const mode of ["survival", "story", "versus"]) {
 }
 let sim = newSim("siege", ["local"], { level: 8, time: DL * SG.startAt + 1 });
 run(sim, 0.3); let w = 0;
+/* Dec 4 (Isaac): goo walls; goo comes in over time while the castle stands, never from kills */
 for (let b = 0; b < 20; b++) { sim.orbs.length = 0; lootN(sim, 20); w += sim.orbs.filter(o => o.kind === "wood").length; }
-ok(w > 400 * F.woodChance * 0.5 && w < 400 * F.woodChance * 1.6, "wood drops in Night Siege, about " + F.woodChance * 100 + "% of kills (" + w + "/400)");
-sim.orbs.length = 0; lootN(sim, 1, { boss: true });
-ok(sim.orbs.some(o => o.kind === "wood" && o.value === F.woodBoss), "a boss always drops " + F.woodBoss + " wood");
-
+ok(w === 0, "beaten dwarves drop no goo (" + w + ")");
+{ const G = F.goo, nest0 = sim.siege.nest, p0 = sim.players[0], before = nest0.wood[p0.id] || 0; sim.siege.gooT = 0;
+  nest0.heat = {}; sim.siege.gooAcc = {}; sim._siegeGoo(G.every / G.trickle + 0.01); ok((nest0.wood[p0.id] || 0) === before + 1, "a trickle with no kills: 1 goo every " + Math.round(G.every / G.trickle) + " s");
+  sim.siege.nights = 4; sim.siege.gooAcc = {}; sim._siegeGoo((G.every - G.perNight * 4) / G.trickle + 0.01); ok((nest0.wood[p0.id] || 0) === before + 2, "quicker after 4 nights held");
+  sim.siege.nights = 0; }
+/* Dec 4 (Isaac: "doesn't make you unbeatable"): walls get dearer, dawn only patches them, dwarves are built to break them */
+{ let ring = 0; for (let k = 0; k < F.spots; k++) ring += F.wood + F.perWall * k;
+  ok(ring >= 90, "a full ring of walls costs " + ring + " goo (was 36)");
+  ok(F.dawnMend > 0 && F.dawnMend < 0.5, "dawn only mends " + Math.round(F.dawnMend * 100) + "% of a wall");
+  ok(F.breaker.dw_hammer >= 2, "a Guard's hammer hits walls " + F.breaker.dw_hammer + "x as hard"); }
+/* Dec 4 (Isaac): kill dwarves fast and goo comes quicker; a lull slows it to a trickle */
+{ const G = F.goo; function gooOver(s, secs, killEvery) { const q = s.players[0], n0 = s.siege.nest, w0 = n0.wood[q.id] || 0; let k = 0;
+    for (let tt = 0; tt < secs; tt += 0.1) { s.time += 0.1; if (killEvery && tt >= k) { k += killEvery; s._siegeKillHeat(q); } s._siegeGoo(0.1); } return (n0.wood[q.id] || 0) - w0; }
+  const lull = gooOver(sim, 120, 0), busy = gooOver(sim, 120, 1.5);
+  ok(busy >= lull * 4, "a dwarf every 1.5 s: " + busy + " goo in 2 minutes, against " + lull + " in a lull");
+  const after = gooOver(sim, 60, 0); ok(after < busy / 2 && (sim.siege.nest.heat[sim.players[0].id] || 0) < 0.5, "stop killing and it cools back to a trickle (" + after + " in the next minute)"); }
 /* the orb cap never throws wood away */
 sim.orbs.length = 0; sim._spawnOrb("wood", 9999, 9999, 1);
 for (let i = 0; i < 300; i++) sim._spawnOrb("bits", 50, 50, 1);
@@ -74,7 +87,7 @@ nest.wood[p.id] = 2; p.bits = 100; sim.siege.inNight = false;
 const f0 = nest.fences[0]; p.x = f0.x; p.y = f0.y;
 ok(!build(0).ok, "not enough wood: no fence");
 nest.wood[p.id] = 50; p.bits = 5;
-ok(!build(0).ok, "not enough coins: no fence");
+ok(F.coins ? !build(0).ok : true, "goo walls cost goo only, no Drops");
 p.bits = 100; p.x = f0.x + 900;
 ok(!build(0).ok, "too far away: no fence");
 p.x = f0.x; sim.siege.inNight = true;

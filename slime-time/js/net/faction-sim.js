@@ -20,7 +20,7 @@
  * your trust, and with no side yet the first biome you help becomes it. Picking
  * another side drops the old one to neutral (progression.js "side.pick"); a free
  * agent ("just survive") makes no friends at all. Kill your own side's slime
- * and its trust drains away until it is hostile again. Rivals, infected slimes, field Emperors and pylon bosses
+ * and its trust drains away until it is hostile again. Infected slimes, field Emperors and pylon bosses
  * belong to no biome: they are always hostile.
  */
 (function (root) {
@@ -33,7 +33,7 @@
     /* which biome a wild slime fights for (null: nobody's) */
     MissionSim.prototype._factionOf = function (e) {
       var BI = this.data.biomes;
-      if (!e || e.rival || e.plague || e.emperor || e.spire) return null;
+      if (!e || e.plague || e.emperor || e.spire) return null;
       if (e.war) return e.war;
       if (e.fac) return e.fac;
       if (e.lord) return e.lairBiome || null;
@@ -88,7 +88,7 @@
       c = w.cellOf(e.x, e.y); R = F.frontCells;
       for (cy = c.cy - R; cy <= c.cy + R; cy++) for (cx = c.cx - R; cx <= c.cx + R; cx++) {
         b = w.cellOwner(cx, cy);
-        if (b && b !== fac) seen[b] = (seen[b] || 0) + 1;
+        if (b && b !== fac && b !== "blight") seen[b] = (seen[b] || 0) + 1;
       }
       /* the biome holding most of the ground round the kill goes first: with no side picked, when two
        * are won over by the same kill, that one is the one that becomes your side */
@@ -187,6 +187,22 @@
       if (!p) { e.rally = null; return null; }
       e.vCd = Math.max(0, (e.vCd || 0) - dt);
       if (e.horde != null && (p.atFarm || p.away)) return { x: e.x, y: e.y, wander: true, idle: true };   /* the horde waits where it is while its keeper is at the ranch */
+      /* Dec 2 (horde tuning): badly hurt, a follower falls back to its keeper's side and mends (horde-sim.js
+       * _updateHorde) before it goes back in, instead of fighting to the death. HORDE.retreat / mend / back */
+      var HH = this.data.HORDE;
+      if (e.horde != null && HH && HH.retreat) {
+        if (!e.mending && e.hp < e.maxHp * HH.retreat) { e.mending = true; e.hFoe = 0; this.emit({ type: "horde.mend", id: p.id, eid: e._id }); }
+        if (e.mending) {
+          a = (e.rallyOff || 0) + Math.PI * 0.75;
+          return { x: p.x + Math.cos(a) * 40, y: p.y + Math.sin(a) * 28, wander: true, idle: dist2(e.x, e.y, p.x + Math.cos(a) * 40, p.y + Math.sin(a) * 28) < 24 * 24 };
+        }
+      }
+      /* Dec 2 (Isaac: "that same clicking will make your swarm attack that"): the slime you clicked is the horde's
+       * target, near you or not, for as long as it stands and is within HORDE.send of you */
+      if (e.horde != null && p.focusId != null) {
+        o = this._enemyById(p.focusId); d = (this.data.HORDE && this.data.HORDE.send) || 900;
+        if (o && !o.dead && o.horde == null && !this._spares(p.id, o) && dist2(p.x, p.y, o.x, o.y) < d * d) return o;
+      }
       for (i = 0; i < this.enemies.length; i++) {
         o = this.enemies[i];
         if (o === e || o.dead || o.rally === p.id || o.horde != null || (e.horde == null && this._trusts(p, this._factionOf(o)))) continue;

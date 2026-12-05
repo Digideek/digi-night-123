@@ -6,7 +6,7 @@ global.window = global;
 require(path.join(root, "js/data.js"));
 const D = global.DBH;
 global.EVO_TREE = require(path.join(root, "js/evolution-tree.js")).EVO_TREE;
-["ro-stats", "species-catalog", "moves", "elements", "dna", "skill-tree", "egg-lines", "stage-waves", "weather", "seasons", "biomes", "shop"].forEach(f => { try { require(path.join(root, "js/" + f + ".js")); } catch (e) {} });
+["ro-stats", "species-catalog", "moves", "metal-moves", "gummy-moves", "elements", "dna", "skill-tree", "egg-lines", "stage-waves", "weather", "seasons", "biomes", "shop"].forEach(f => { try { require(path.join(root, "js/" + f + ".js")); } catch (e) {} });
 const mission = require(path.join(root, "js/net/mission-sim.js"));
 require(path.join(root, "js/net/progression.js"));
 const auth = require(path.join(root, "js/net/authority.js"));
@@ -107,7 +107,7 @@ ok(Math.abs(w.sim._hordeDmg(s1) / d0 - (1 + 2 * H.small)) < 1e-6 && w.sim._horde
 a.skills = { hb: 1 };
 ok(Math.abs(w.sim._hordeDmg(b1) / e0 - (1 + H.big)) < 1e-6 && w.sim._hordeDmg(s1) === d0, "Big Bruisers: big ones hit harder, small ones as they were");
 a.skills = { hr: 2 };
-ok(w.sim._hordeSlots(a) === 8, "Room for More x2: 8 slots");
+ok(w.sim._hordeSlots(a) === 4, "Room for More: one extra slot for most slimes, 4 at most");
 a.skills = { ht: 1 }; const hp0 = s1.maxHp; w.sim._hordeDirty = true; w.sim._updateHorde(1);
 ok(Math.abs(s1.maxHp / hp0 - (1 + H.tough)) < 0.03, "Thick Skins reaches the ones you already have");
 /* the cards are only dealt to a keeper with a horde */
@@ -126,6 +126,26 @@ ok(s1.dead && w.sim._hordeUsed(a) === 2 && w.sim.events.some(e => e.type === "ho
 /* left behind: brought back */
 b1.x = a.x + 5000; w.sim._hordeDirty = true; w.sim._updateHorde(1);
 ok(Math.abs(b1.x - a.x) < 300, "left far behind: it is brought back to your side");
+/* click a slime: the whole horde goes for that one (Dec 2) */
+w = world(["a"], knight); a = w.P[0]; a.hordeSlots = 6; a.weapons = []; a.maxHp = a.hp = 99999;
+w.sim.coop = true;                                                      /* (alone, the world stands still while a level-up card is open) */
+const hA = w.sim._hordeJoin(a, small, a.x + 30, a.y), hB = w.sim._hordeJoin(a, small, a.x - 30, a.y);
+const nearFoe = w.sim.spawnEnemy(small, { keepType: true, quiet: true, x: a.x + 120, y: a.y }), farFoe = w.sim.spawnEnemy(small, { keepType: true, quiet: true, x: a.x - 520, y: a.y });
+nearFoe.maxHp = nearFoe.hp = 99999; farFoe.maxHp = farFoe.hp = 99999; farFoe.spdMul = 0.0001;
+ok(w.sim._rallyAct(hA, 0.03) === nearFoe, "left to itself the horde goes for what is nearest you");
+r = w.sim._setFocus("a", farFoe._id);
+ok(a.focusId === farFoe._id && w.sim._rallyAct(hA, 0.03) === farFoe && w.sim._rallyAct(hB, 0.03) === farFoe, "click a slime far off: every one of them makes for it");
+nearFoe.dead = true;                                                   /* (one biting it would hold it up: that is the fight, not the order) */
+for (let i = 0; i < 30 * 2.5; i++) (w.sim.step ? w.sim.step(1 / 30) : w.sim.tick(1 / 30));    /* past the first moments of a run, when nobody can be sent anywhere */
+farFoe.x = a.x - 520; farFoe.y = a.y;
+const fd0 = Math.hypot(hA.x - farFoe.x, hA.y - farFoe.y);
+let fdMin = fd0, bit = false; const fHp = farFoe.hp;
+for (let i = 0; i < 30 * 6; i++) { a.focusId = farFoe._id; w.sim.step ? w.sim.step(1 / 30) : w.sim.tick(1 / 30); [hA, hB].forEach(h => { if (!h.dead) fdMin = Math.min(fdMin, Math.hypot(h.x - farFoe.x, h.y - farFoe.y)); }); if (farFoe.hp < fHp) bit = true; }
+ok(fdMin < 60 && bit, "they run to it and bite it (from " + Math.round(fd0) + " px to " + Math.round(fdMin) + ", bitten: " + bit + ")");
+farFoe.x = a.x + (H.send + 300); a.focusId = farFoe._id;
+ok(w.sim._rallyAct(hA, 0.03) !== farFoe, "too far from you (over " + H.send + " px): they stay by you");
+farFoe.dead = true; a.focusId = farFoe._id;
+ok(w.sim._rallyAct(hA, 0.03) !== farFoe, "once it is down they go back to guarding you");
 /* a friend's horde is not yours, and the snapshot carries it */
 w = world(["a", "b"], knight); const [p1, p2] = w.P; p1.hordeSlots = 2; p2.hordeSlots = 2;
 const m1 = w.sim._hordeJoin(p1, small, p1.x + 30, p1.y);
@@ -133,5 +153,37 @@ ok(w.sim._hordeUsed(p1) === 1 && w.sim._hordeUsed(p2) === 0 && w.sim._spares("b"
 snap = w.sim.snapshot(true);
 const me = snap.players.find(p => p.id === "a"), en = snap.enemies.find(e => e._id === m1._id);
 ok(me.horde && me.horde.slots === 2 && me.horde.used === 1 && me.horde.list.length === 1 && en.hd === 1 && en.rally === "a", "snapshot: slots, used, the list, and the follower marked");
+/* Dec 2 tuning: badly hurt, a follower falls back to its keeper and mends, then goes back in */
+{
+  const q = world(["a"], knight), qa = q.P[0]; q.A.act({ type: "horde.slot", id: "a" }); qa.statPoints = 100;
+  q.A.act({ type: "horde.slot", id: "a" }); beat(q.sim, qa, small); qa.x = q.sim.catches[0].x; qa.y = q.sim.catches[0].y; q.A.act({ type: "capture", id: "a" });
+  const f = q.sim._hordeList(qa)[0];
+  const foe = q.sim.spawnEnemy(small, { keepType: true, quiet: true, x: qa.x + 400, y: qa.y }); foe.hp = foe.maxHp = 1e6; foe.spdMul = 0.0001;
+  f.x = foe.x - 20; f.y = foe.y; f.hp = Math.floor(f.maxHp * (H.retreat - 0.05));
+  let backT = null, mended = false, d0 = Math.hypot(f.x - qa.x, f.y - qa.y);
+  for (let i = 0; i < 30 * 25; i++) { q.sim.step(); if (backT == null && f.mending && Math.hypot(f.x - qa.x, f.y - qa.y) < 70) backT = i / 30; if (f.mending === false && f.hp >= f.maxHp * H.back) { mended = true; break; } }
+  ok(H.retreat > 0 && H.mend > 0, "rules: a follower under " + Math.round(H.retreat * 100) + "% falls back and heals " + Math.round(H.mend * 100) + "% a second");
+  ok(backT != null && backT < 6 && d0 > 100, "a hurt follower leaves the fight and comes back to your side (" + (backT == null ? "never" : backT.toFixed(1) + " s") + ")");
+  ok(mended && !f.dead, "it heals up, then is free to fight again");
+}
+/* Dec 3: Gummy is the crowd slime. Everyone else: 3 slots, 4 with Room for More; only a Sweet Gummy leads an Emperor */
+{
+  const w = world(["a"], knight), a = w.P[0], s = w.sim;
+  if (s._attrs) s._attrs(a); let n = 0; while ((a.statPoints = 999) && w.A.act({ type: "horde.slot", id: "a" }).ok && n < 20) n++;
+  ok(n === 3 && s._hordeSlots(a) === 3, "a normal slime buys 3 slots and no more (" + n + ")");
+  a.skills = { hr: 2 }; ok(s._hordeSlots(a) === 4, "Room for More takes it to 4, even at level 2");
+  s._stampSkills(a); const SK = D.SKILLS; let r = 1, seen2 = false; a.skills.hr = 1;
+  for (let i = 0; i < 300; i++) if (SK.offer(D, a.form, a.skills, () => { r = (r * 16807) % 2147483647; return r / 2147483647; }, 3).includes("hr")) seen2 = true;
+  ok(!seen2, "so it is never dealt Room for More a second time");
+  const g = world(["a"], knight), b = g.P[0], gs = g.sim; gs._hordeEl = () => "gummy";
+  if (gs._attrs) gs._attrs(b); n = 0; while ((b.statPoints = 999) && g.A.act({ type: "horde.slot", id: "a" }).ok && n < 20) n++;
+  b.skills = { hr: 2 }; gs._stampSkills(b);
+  ok(n === H.maxSlots && gs._hordeSlots(b) === H.maxSlots + 2 && b.skills["#hc"], "a Gummy buys all " + H.maxSlots + " and takes Room for More twice: " + gs._hordeSlots(b));
+  const emp = { _id: 99, type: "x", x: 0, y: 0 }; gs._hordeRank = t => (t === "x" ? 5 : 5); gs._hordeCost = () => 5;
+  b.weapons = [{ id: "sourSpray" }]; const sourWhy = gs._hordeWhyNot(b, emp), sourSlots = gs._hordeSlots(b);
+  b.weapons = [{ id: "sugarRush" }]; const sweetWhy = gs._hordeWhyNot(b, emp);
+  ok(sourSlots === 7 && gs._hordeSlots(b) === 8, "a Sour Gummy leads 7 slots, a Sweet one 8 (" + sourSlots + ", " + gs._hordeSlots(b) + ")");
+  ok(sourWhy === "rank" && sweetWhy === "", "an Emperor follows a Sweet Gummy (" + JSON.stringify(sweetWhy) + "), not a Sour one (" + sourWhy + ")");
+}
 console.log(failed ? failed + " FAILED" : "horde-test: all passed");
 process.exit(failed ? 1 : 0);

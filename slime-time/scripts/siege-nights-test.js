@@ -57,8 +57,8 @@ ok(w2.a.every(e => e.swarm && e.spdMul >= NG.swarm.spd), "swarmers are faster");
 /* flyer */
 const fl = waveOf(4).a;
 const B = D.biomes;
-ok(fl.length && fl.filter(e => B.crossOf(e.type) === 2).length >= fl.length * 0.8, "flyer night: flying slimes (" + fl.filter(e => B.crossOf(e.type) === 2).length + "/" + fl.length + ")");
-ok(fl.filter(e => e.over).length > 0, "and they fly over fences");
+ok(fl.length && fl.every(e => e.type === D.SIEGE.dwarves.volley), "crossbow night (was flyer night): nothing but Bolters (" + fl.length + ")");   /* Dec 4: dwarves */
+ok(fl.every(e => !e.over), "and nobody flies over fences");
 { const s = nightAt(4); const n = s.siege.nest; const e = fl[0]; e.x = n.x + 400; e.y = n.y;
   ok(s._siegeFenceFor.call(s, Object.assign({}, e, { over: 1 }), n.x, n.y) === null, "a fence never stops a flyer"); }
 /* giant */
@@ -109,18 +109,17 @@ ok(hpB.every(e => e.dmgMul > 1), "and they hit harder");
   ok(Math.abs(SG.dayLen / 243 - 0.75) < 0.01, "about 25% shorter than the 243 s day");
   ok(D.seasons.dayInfo(SG.dayLen * 1.5).day === 2, "the clock counts days by it (" + SG.dayLen * 1.5 + " s is day 2)");
   console.log("  night lasts " + Math.round((SG.endAt - SG.startAt) * SG.dayLen) + " s, the day before it " + Math.round((1 - (SG.endAt - SG.startAt)) * SG.dayLen) + " s"); }
-/* nothing else (Isaac): no rival keeper, no blight, no world events, the biomes hold still */
+/* nothing else (Isaac): no blight, no world events, the biomes hold still */
 { const s = nightAt(3);
-  ok(s.noRival && s.noPlague && s.noEvents && s.noWar, "Night Siege turns off the rival, the blight, world events and biome wars");
+  ok(s.noPlague && s.noEvents && s.noWar, "Night Siege turns off the blight, world events and biome wars");
   s._plagueAt = 0; s._warT = 0;
   run(s, 90, x => { tough(x); x._warT = 0; });
   ok(!s.enemies.some(e => e.plague && !e.dead), "no infected slimes after 90 s");
-  ok(!s.enemies.some(e => e.rival && !e.dead) && !of(s, "rival.spawn").length, "no rival keeper");
   ok(!s._evs.some(e => /^wev\./.test(e.type)), "no world events");
   ok(!of(s, "war.flip").length && !of(s, "war.skirmish").length, "no biome border moves and no skirmishes");
 }
 { const s = newSim("survival", ["local"], { level: 8, time: 10 }); run(s, 0.2);
   ok(D.seasons.DAY.lengthSec === D.dayClock.DAY_SECONDS && D.seasons.DAY.lengthSec > SG.dayLen, "Survival goes back to the usual day (" + D.seasons.DAY.lengthSec + " s)");
-  ok(!s.noRival && !s.noPlague && !s.noEvents && !s.noWar, "Survival keeps all of them"); }
+  ok(!s.noPlague && !s.noEvents && !s.noWar, "Survival keeps all of them"); }
 console.log(failed ? "\n" + failed + " FAILED" : "\nall passed");
 process.exit(failed ? 1 : 0);

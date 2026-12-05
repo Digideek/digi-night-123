@@ -26,7 +26,7 @@ ok(EL.moveElement("emberLob", "plub") === "fire", "Ember Lob is fire");
 ok(EL.moveElement("plainSpurt", "plub") === null && EL.moveElement("headbutt", "nimb") === null, "seedling moves have no element");
 ok(EL.elementOf("plub") === "fire" && EL.elementOf("nimb") === "ice", "line elements");
 const counts = {}; let none = 0;
-Object.keys(D.ENEMIES).forEach(id => { const e = EL.elementOf(id); if (!e) none++; counts[e] = (counts[e] || 0) + 1; });
+Object.keys(D.ENEMIES).forEach(id => { const e = EL.elementOf(id); if (!e && !D.ENEMIES[id].dwarf) none++;   /* Night Siege's dwarves have none (Dec 4) */ counts[e] = (counts[e] || 0) + 1; });
 ok(none === 0, none + " enemies without an element");
 console.log("enemy elements:", JSON.stringify(counts));
 if (D.net && D.net.mission) {

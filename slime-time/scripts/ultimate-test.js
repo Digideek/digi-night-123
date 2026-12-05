@@ -4,7 +4,7 @@ global.window = global;
 require(path.join(root, "js/data.js"));
 const D = global.DBH;
 global.EVO_TREE = require(path.join(root, "js/evolution-tree.js")).EVO_TREE;
-["ro-stats", "species-catalog", "moves", "elements", "dna", "skill-tree", "egg-lines", "stage-waves", "weather", "seasons"].forEach(f => { try { require(path.join(root, "js/" + f + ".js")); } catch (e) {} });
+["ro-stats", "species-catalog", "moves", "elements", "dna", "skill-tree", "egg-lines", "branches", "up-atlas-index", "gummy-line", "gold-line", "metal-line", "stage-waves", "weather", "seasons"].forEach(f => { try { require(path.join(root, "js/" + f + ".js")); } catch (e) {} });
 const mission = require(path.join(root, "js/net/mission-sim.js"));
 require(path.join(root, "js/net/progression.js"));
 const auth = require(path.join(root, "js/net/authority.js"));
@@ -41,7 +41,7 @@ ok(any.length > emperors.length && any.every(f => D.emperorUltimate(f)), "every 
   const near = foe(sim, 100, 0), mid = foe(sim, 0, -300), rim = foe(sim, 400, 0), band = foe(sim, -500, 0), far = foe(sim, 0, 700), boss = foe(sim, 200, 100, { boss: true, hp: 10000, maxHp: 10000 });
   const r = a.act({ type: "burst", id: p.id });
   let ev = spin(sim, 0.6);
-  ok(r.ok && r.ult === "scorchOutburst" && !p.burstForm && ev.some(e => e.type === "ult.start" && e.name === "Scorch Outburst"), "R at full meter: Plubomar does not warp, it starts Scorch Outburst");
+  ok(r.ok && r.ult === "scorchOutburst" && !p.burstForm && ev.some(e => e.type === "ult.start" && e.name === "Sunburst" && e.el === "fire"), "R at full meter: Plubomar does not warp, it starts fire's Sunburst");
   ok(!dead(near) && near.hp === 500 && p.budInvuln > 0, "nothing is hit while it is gathered, and the partner cannot be hurt meanwhile");
   ev = ev.concat(spin(sim, 1.6));
   ok(dead(near) && dead(mid), "everything well inside the circle dies");
@@ -56,39 +56,39 @@ ok(any.length > emperors.length && any.every(f => D.emperorUltimate(f)), "every 
 /* Nimborus: freeze, not kill */
 { const { sim, p, a } = world("nimborus"); const x = foe(sim, 150, 0), y = foe(sim, 400, 200), behind = foe(sim, -250, 0);
   const ev0 = []; a.act({ type: "burst", id: p.id }); while (sim.events.length) ev0.push(sim.events.shift()); spin(sim, 1.6);
-  ok(!dead(x) && !dead(y) && x.hp < 500 && x.st && x.st.freeze && x.st.freeze.t > 3 && y.st && y.st.freeze, "Slush Hunter: enemies ahead are hurt and frozen solid, not wiped (" + Math.round(x.hp) + "/500, frozen " + x.st.freeze.t.toFixed(1) + "s)");
+  ok(!dead(x) && !dead(y) && x.hp < 500 && x.st && x.st.freeze && x.st.freeze.t > 3 && y.st && y.st.freeze, "Glacier Fan: enemies ahead are hurt and frozen solid, not wiped (" + Math.round(x.hp) + "/500, frozen " + x.st.freeze.t.toFixed(1) + "s)");
   ok(behind.hp === 500 && !(behind.st && behind.st.freeze), "it is a cone: one behind the partner is not touched");
   const st = ev0.find(e => e.type === "ult.start");
   ok(st && st.mark && st.mark.k === "ice" && st.mark.time >= 120 && st.polys.length === 1, "it leaves ice on the ground for " + (st && st.mark && st.mark.time) + " seconds");
   const late = foe(sim, 300, 0); spin(sim, 60);
   ok(late.st && late.st.chill && late.st.chill.t > 0, "a minute later an enemy walking onto that ice is still slowed");
-  spin(sim, 100); late.st = {}; spin(sim, 2);
+  spin(sim, 125); late.st = {}; spin(sim, 2);
   ok(!(late.st.chill && late.st.chill.t > 0) && !(sim._zones || []).length, "and after " + st.mark.time + " seconds the ice is gone"); }
-/* the shapes */
-{ const { sim, p, a } = world("zimorus"); foe(sim, 60, 0);
-  const ev0 = []; a.act({ type: "burst", id: p.id }); while (sim.events.length) ev0.push(sim.events.shift());
-  const P = ev0.find(e => e.type === "ult.start").polys[0], rs = []; for (let i = 0; i < P.pts.length; i += 2) rs.push(Math.hypot(P.pts[i] - P.cx, P.pts[i + 1] - P.cy));
-  ok(Math.max(...rs) > 540 && Math.min(...rs) < 400 && Math.max(...rs) / Math.min(...rs) > 1.45, "Drizzle Lance's sheet of ice is uneven: it reaches " + Math.round(Math.min(...rs)) + " px one way and " + Math.round(Math.max(...rs)) + " another"); }
-{ const { sim, p, a } = world("flumorus"); const ahead = foe(sim, 150, 0), far = foe(sim, 800, 100), side = foe(sim, 100, 420), back = foe(sim, -300, 0);
+/* the shapes (Dec 3: each element's own, moves.js ELEM_ULT) */
+{ const { sim, p, a } = world("zimorus"); const b = foe(sim, 200, 0); p.hp = 50;
   a.act({ type: "burst", id: p.id }); spin(sim, 2.2);
-  ok(dead(ahead) && dead(far) && side.hp === 500 && back.hp === 500, "Pearl Fling is a lane straight ahead: it kills 800 px out, and misses the side and the back"); }
-{ const { sim, p, a } = world("blimomar"); foe(sim, 60, 0); const on = foe(sim, 500, 0), off = foe(sim, 300 * Math.cos(0.52), 300 * Math.sin(0.52));
+  ok(dead(b) && p.hp >= 65 && (sim.patches || []).some(q => q.kind === "wet"), "Tidal Wave (water) washes them away, soaks the ground and heals (" + Math.round(p.hp) + "/100)"); }
+{ const { sim, p, a } = world("muborus"); const ahead = foe(sim, 150, 0), far = foe(sim, 800, 60), side = foe(sim, 100, 420), back = foe(sim, -300, 0);
   a.act({ type: "burst", id: p.id }); spin(sim, 2.2);
-  ok(dead(on) && off.hp === 500, "Spark Stream is a star: an enemy 500 px out on a ray dies, one 300 px out between two rays is missed"); }
+  ok(dead(ahead) && dead(far) && side.hp === 500 && back.hp === 500 && (sim._zones || []).some(z => z.status === "curse"), "Void Rift (dark) is a lane straight ahead: it kills 800 px out, misses the side and the back, and leaves cursed ground"); }
+{ const { sim, p, a } = world("quadex"); foe(sim, 60, 0); const on = foe(sim, 380, 0), off = foe(sim, 300 * Math.cos(0.3927), 300 * Math.sin(0.3927));
+  a.act({ type: "burst", id: p.id }); spin(sim, 2.2);
+  ok(dead(on) && off.hp === 500 && p.budInvuln > 3, "Steam Hammer (metal) is an eight-point star: on a ray 380 px out dies, between two rays is missed, and it's armoured after (" + p.budInvuln.toFixed(1) + "s)"); }
 { const { sim, p, a } = world("lulorus"); foe(sim, 60, 0); const fs = []; for (let i = 0; i < 120; i++) fs.push(foe(sim, Math.cos(i * 2.4) * (60 + i * 3.6), Math.sin(i * 2.4) * (60 + i * 3.6)));
   a.act({ type: "burst", id: p.id }); spin(sim, 3);
   const k = fs.filter(dead).length;
-  ok(k > 30 && k < 100, "Spark Hound lands in separate strikes: " + k + " of 120 enemies spread over the field die, the rest stood between them"); }
-/* Shilorus pulls, Lomborus heals, Pomorus shields */
-{ const { sim, p, a } = world("shilorus"); const b = foe(sim, 480, 0);
+  ok(k > 30 && k < 110, "Thunder Grid (lightning) lands in separate strikes: " + k + " of 120 enemies spread over the field die, the rest stood between them"); }
+{ const { sim, p, a } = world("lomborus"); const b = foe(sim, 420, 0);
   a.act({ type: "burst", id: p.id }); spin(sim, 2.2);
-  ok(!dead(b) && b.kvx < -50, "Pebble Hunter throws a survivor at the edge back toward the partner"); }
-{ const { sim, p, a } = world("lomborus"); foe(sim, 100, 0);
+  ok(b.kvx < -50, "Cyclone (wind) drags what it catches at the edge in toward the partner"); }
+{ const { sim, p, a } = world("melorus"); foe(sim, 100, 0); p.hp = 40;
   a.act({ type: "burst", id: p.id }); spin(sim, 2);
-  ok(p.hp >= 84, "Draft Rush gives the partner a third of its health back (" + Math.round(p.hp) + "/100)"); }
-{ const { sim, p, a } = world("pomorus"); foe(sim, 100, 0);
-  a.act({ type: "burst", id: p.id }); spin(sim, 2);
-  ok(p.budInvuln > 3, "Ember Stream leaves the partner unhurtable for seconds afterward (" + p.budInvuln.toFixed(1) + "s left)"); }
+  ok(p.hp >= 74, "Halo Judgment (light) gives the partner a third of its health back (" + Math.round(p.hp) + "/100)"); }
+{ const { sim, p, a } = world("goldenmajesty"); for (let i = 0; i < 6; i++) foe(sim, Math.cos(i) * 150, Math.sin(i) * 150);
+  const n0 = (sim.orbs || []).filter(o => o.kind === "bits").length; a.act({ type: "burst", id: p.id }); spin(sim, 2.2);
+  ok((sim.orbs || []).filter(o => o.kind === "bits").length >= n0 + 4, "Jackpot (gold): what it knocks out bursts into extra Goo"); }
+{ const { sim, p, a } = world("phemorus"); a.act({ type: "burst", id: p.id }); spin(sim, 1.6); const late = foe(sim, 100, 0); spin(sim, 3);
+  ok(late.st && late.st.poison && late.st.poison.dps > 0, "Toxic Bloom (poison): an enemy walking onto the pool afterwards is poisoned, losing " + Math.round(late.st && late.st.poison ? late.st.poison.dps : 0) + " health a second"); }
 /* below Emperor nothing changed */
 { const { sim, p, a } = world("plub"); const r = a.act({ type: "burst", id: p.id });
   ok(r.ok && !r.ult && p.burstForm === "plubar", "Plub still warps to Plubar"); }

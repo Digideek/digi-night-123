@@ -72,15 +72,6 @@
   var ACT = {
     /* --- profile (a copy: gone when you leave) --- */
     bits: function () { if (D.cosmetics && D.cosmetics.grantBits) { D.cosmetics.grantBits(10000, "tester"); return "+10,000 Goo Coins"; } return "No drops store"; },
-    data: function () {
-      var H = D.profile && D.profile.hatch && D.profile.hatch(), T = (D.hatchery && D.hatchery.rules && D.hatchery.rules.TYPES) || [], i;
-      if (!H) return "Make a profile first";
-      H.data = H.data || {};
-      for (i = 0; i < T.length; i++) H.data[T[i]] = (H.data[T[i]] || 0) + 5000;
-      if (D.profile.save) D.profile.save();
-      if (D.getState && D.getState() === "hatchery" && D.hatchery.render) D.hatchery.render();
-      return "+5,000 of every kind of goo";
-    },
     eggs: function () { var E = D.EGGS || [], i, n = 0; for (i = 0; i < E.length; i++) if (D.unlockEgg && D.unlockEgg(E[i].id)) n++; return n + " egg lines opened"; },
     /* --- the run --- */
     form: function (v) {
@@ -100,8 +91,8 @@
     sp: function () { var p = me(); p.skillPoints = (p.skillPoints || 0) + 10; if (sim()._rollOffer) sim()._rollOffer(p); return "+10 skill points"; },
     base: function (v) { var s = sim(), p = me(), n = Math.max(1, Math.min(50, v.n | 0)), i; for (i = 0; i < n; i++) s._keeperXp(p, Math.max(1, (p.keeperXpNext || s._keeperNeed(p.keeperLevel || 1)) - (p.keeperXp || 0))); return "+" + n + " base level" + (n > 1 ? "s" : "") + " (now " + p.keeperLevel + ")"; },
     stat: function () { var p = me(); p.statPoints = (p.statPoints || 0) + 30; return "+30 status points"; },
-    heal: function () { var p = me(), c = (sim().data && sim().data.CARE) || {}; p.hp = p.maxHp; p.faint = 0; p.downed = false; p.fullness = c.fullnessMax || 100; p.happiness = c.happinessMax || 100; return "Healed, fed and happy"; },
-    god: function () { god = !god; return god ? "God mode on: the partner takes no damage" : "God mode off"; },
+    heal: function () { var p = me(), c = (sim().data && sim().data.CARE) || {}; p.hp = p.maxHp; p.faint = 0; p.downed = false; p.fullness = c.fullnessMax || 100; return "Healed"; },
+    god: function () { god = !god; return god ? "God mode on: the slime takes no damage" : "God mode off"; },
     warp: function () { me().burst = 100; return "Warp meter full (press R)"; },
     runbits: function () { var s = sim(), p = me(); if (s.grantBits) s.grantBits(p.id, 500); else p.bits = (p.bits || 0) + 500; return "+500 Drops for this run"; },
     time: function (v) { var s = sim(), m = +v.min || 1; s.time += m * 60; return "Clock moved on " + m + " min (now " + Math.floor(s.time / 60) + ":" + ("0" + Math.floor(s.time % 60)).slice(-2) + ")"; },
@@ -121,7 +112,7 @@
       }
       return made + " " + (v.kind === "plague" ? "infected " : v.kind === "boss" ? "boss " : "") + v.enemy + " placed";
     },
-    clear: function () { var s = sim(), i, e, n = 0; for (i = 0; i < s.enemies.length; i++) { e = s.enemies[i]; if (!e.dead && !e.rival && !e.lord) { e.dead = true; n++; } } return n + " enemies removed"; },
+    clear: function () { var s = sim(), i, e, n = 0; for (i = 0; i < s.enemies.length; i++) { e = s.enemies[i]; if (!e.dead && !e.lord) { e.dead = true; n++; } } return n + " enemies removed"; },
     leave: function () { leave(); return ""; }
   };
   var NEEDS_RUN = { form: 1, evolve: 1, shiny: 1, job: 1, sp: 1, base: 1, stat: 1, heal: 1, god: 1, warp: 1, runbits: 1, time: 1, night: 1, weather: 1, spawn: 1, clear: 1 };
@@ -165,7 +156,7 @@
     chip = document.createElement("div"); chip.id = "tst-chip"; chip.textContent = "TESTER"; chip.title = "Open the tester panel ( ` )";
     panel = document.createElement("div"); panel.id = "tst-panel";
     panel.innerHTML =
-      "<h4>Partner</h4>" +
+      "<h4>Slime</h4>" +
       "<div class='row'><input type='text' data-find='form' placeholder='find a form'><select data-v='form'>" + formOptions() + "</select>" + b("form", "Become") + "</div>" +
       "<div class='row'>" + b("evolve", "Morph now") + b("shiny", "Shiny") + b("heal", "Heal + feed") + b("god", "God mode") + b("warp", "Fill warp") + "</div>" +
       "<h4>Levels</h4>" +
@@ -178,7 +169,7 @@
       "<div class='row'><input type='text' data-find='enemy' placeholder='find an enemy'><select data-v='enemy'>" + enemyOptions() + "</select></div>" +
       "<div class='row'><input type='number' data-v='count' value='1' min='1' max='40'><select data-v='kind'>" + opt("plain", "Normal") + opt("plague", "Infected") + opt("boss", "Boss") + "</select>" + b("spawn", "Spawn") + b("clear", "Clear all") + "</div>" +
       "<h4>Profile and Hatchery</h4>" +
-      "<div class='row'>" + b("bits", "+10,000 Goo Coins") + b("data", "+5,000 goo each") + b("eggs", "Open all eggs") + "</div>" +
+      "<div class='row'>" + b("bits", "+10,000 Goo Coins") + b("eggs", "Open all eggs") + "</div>" +
       "<div class='tst-say'></div>" +
       "<div class='row' style='margin-top:8px'>" + b("leave", "Leave tester mode", " class='out'") + "</div>" +
       "<div class='tst-note'>Nothing here is kept. Leaving, reloading or closing the tab puts your real save back exactly as it was.</div>";
@@ -228,7 +219,7 @@
     if (on) { if (e.key === "`" && tag !== "INPUT" && tag !== "TEXTAREA") { toggle(); e.preventDefault(); } return; }
     if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || !e.key || e.key.length !== 1) return;
     st = D.getState ? D.getState() : "title";
-    if (st === "playing" || st === "paused" || st === "levelup" || st === "evolution" || st === "shop" || st === "farm") { typed = ""; return; }
+    if (st === "playing" || st === "paused" || st === "levelup" || st === "evolution" || st === "shop") { typed = ""; return; }
     typed = (typed + e.key.toLowerCase()).slice(-LEN);
     if (typed.length === LEN && check(typed)) { typed = ""; enter(); }
   }, true);

@@ -65,6 +65,7 @@
   }
   function describe(e, info) {
     var st = style(info);
+    if (e.kinds > 1 && !e.locked) return e.blurb || "";      /* Dec 2: an element egg with several lines: which ones, and how each leans */
     if (!st.does.length) return "";
     return (st.elem ? st.elem + ". " : "") + "Fights " + st.range + ": " + st.does.join(" and ") + ".";
   }
@@ -121,16 +122,17 @@
     return ready !== false;
   }
   function drawCard(cv, e, t, live) {
+    var lk = e.locked && !(e.seeds > 0);     /* Dec 3: a locked egg you hold a seed for is drawn in colour */
     var c = cv.getContext("2d"), W = cv.width, H = cv.height, s = S(), info = e.info, L = info.L, tt = live ? t : 0, ok = true, memo = e.box || (e.box = {});
     c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, W, H); c.imageSmoothingEnabled = false;
-    c.fillStyle = e.locked ? "rgba(40,60,100,0.18)" : "rgba(255,210,58,0.12)"; c.beginPath(); c.ellipse(W / 2, H - 12, W * 0.42, 9, 0, 0, 7); c.fill();
+    c.fillStyle = lk ? "rgba(40,60,100,0.18)" : "rgba(255,210,58,0.12)"; c.beginPath(); c.ellipse(W / 2, H - 12, W * 0.42, 9, 0, 0, 7); c.fill();
     if (!s) return false;
     if (e.hatchery) return fit(c, W * 0.2, 6, W * 0.6, H - 16, function (g) { s.drawPartner(g, e.form, 0, 0, 1, 1, tt, false, false, false); }, null, 3, memo, "p", artReady(e.form));
     /* the egg on the left, the seedling it hatches into on the right */
-    ok = fit(c, 14, 10, W * 0.42, H - 20, function (g) { s.drawEgg(g, e.random ? "egg_any" : e.frame, 0, 0, tt, false, false, e.random ? Math.floor(t / 0.55) * 3 : undefined); }, e.locked ? "#2b3960" : null, 3, memo, "egg", eggArtReady());
+    ok = fit(c, 14, 10, W * 0.42, H - 20, function (g) { s.drawEgg(g, e.random ? "egg_any" : e.frame, 0, 0, tt, false, false, e.random ? Math.floor(t / 0.55) * 3 : undefined); }, lk ? "#2b3960" : null, 3, memo, "egg", eggArtReady());
     if (e.random) { if (D.px && D.px.drawText) D.px.drawText(c, "?", W * 0.66, H * 0.22, 6, "#ffd23a"); return ok; }
-    if (L && L.seedling) ok = fit(c, W * 0.54, 22, W * 0.4, H - 34, function (g) { s.drawPartner(g, L.seedling, 0, 0, -1, 1, tt, false, false, false); }, e.locked ? "#2b3960" : null, 2.5, memo, "seedling", artReady(L.seedling)) && ok;
-    if (e.locked && D.px && D.px.drawText) D.px.drawText(c, "?", W * 0.44, 8, 4, "#6f84aa");
+    if (L && L.seedling) ok = fit(c, W * 0.54, 22, W * 0.4, H - 34, function (g) { var co = e.seedCore && D.gummyHatch; if (co) co.coreOnly = 1; try { s.drawPartner(g, L.seedling, 0, 0, -1, 1, tt, false, false, false); } finally { if (co) co.coreOnly = 0; } }, lk ? "#2b3960" : null, 2.5, memo, "seedling", artReady(L.seedling)) && ok;
+    if (lk && D.px && D.px.drawText) D.px.drawText(c, "?", W * 0.44, 8, 4, "#6f84aa");
     return ok;
   }
   var chips = [];
@@ -154,9 +156,11 @@
     if (popFor === e.id && !pop.hidden) { place(card); return; }
     popFor = e.id;
     var h = "", info = e.info, mv = e.moves, paths, i, j;
-    if (e.random) h = "<b class='eg-pt'>Random egg</b><p>A surprise: any egg in the game, even ones you haven't opened yet.</p>";
+    if (e.random) h = "<b class='eg-pt'>Random egg</b><p>A surprise: any egg you have opened.</p>";
     else if (e.hatchery) h = "<b class='eg-pt'>" + esc(e.name) + "</b><p>" + esc(e.blurb) + "</p>";
-    else if (e.locked) h = "<b class='eg-pt'>??? Egg</b><p>Not opened yet. Raise one to Knight in the Hatchery (on the title screen) to open this egg for good.</p>";
+    else if (e.locked && e.seeds > 0) h = "<b class='eg-pt'>" + esc(e.name) + "</b><p>Not opened yet, but you have " + e.seeds + " " + esc((((D.CLEAR || {}).names || {})[e.element] || e.element)) + " Seed" + (e.seeds > 1 ? "s" : "") + ". Pick it to start this run as one: a seed is used up when the run starts.</p>";
+    else if (e.locked && e.premium) h = "<b class='eg-pt'>" + esc(e.name) + "</b><p>A paid egg. It will be in the shop: buy it once and it is yours on every run. " + (e.id === "gold" ? "Gold plays with money: its Midas side gilds what it hits, slowing it; its Jackpot side earns more Drops and spends them on lucky rolls, a slot machine and big investments. Different, never stronger." : e.id === "gummy" ? "Gummy is the crowd slime: it leads the biggest horde. Its Sweet side heals and powers up its horde and friends; its Sour side fights, fizzing enemies weaker." : "Metal is the toughest element and slow, with heavy moves: an Exhaust side that smokes enemies and a Rust side that corrodes them.") + "</p>";
+    else if (e.locked) h = "<b class='eg-pt'>??? Egg</b><p>Not opened yet. Start as a Clear Slime and become this kind at level 5 to open its egg for good.</p>";
     else {
       h = "<b class='eg-pt'>" + esc(e.name) + "</b><p>" + esc(e.desc) + "</p>";
       if (mv.length) h += "<div class='eg-plab'>Signature moves it learns</div><div class='eg-moves'>" + mv.slice(0, 8).map(function (x) { return "<span>" + esc(x.name) + "</span>"; }).join("") + (mv.length > 8 ? "<span class='eg-more'>+" + (mv.length - 8) + " more</span>" : "") + "</div>";
@@ -217,7 +221,7 @@
     /* 17z33 (Isaac): like a slime dex. Every egg keeps its own number and its own spot (No. 001 Plub,
      * No. 002 Nimb, ...), opened or not, so a silhouette can sit between two you have. Your Hatchery
      * partner and the random egg come after the numbered ones. */
-    var dexNo = {}; (D.EGGS || []).forEach(function (d, k) { dexNo[d.id] = k + 1; });
+    var dexNo = {}; ((D.pickerEggs && D.pickerEggs()) || D.EGGS || []).forEach(function (d, k) { dexNo[d.id] = k + 1; });
     l = l.filter(function (e) { return dexNo[e.id]; }).sort(function (a, b) { return dexNo[a.id] - dexNo[b.id]; })
       .concat(l.filter(function (e) { return !dexNo[e.id]; }));
     l.forEach(function (e, i) {
@@ -225,13 +229,13 @@
       e.info = info; e.moves = mv; e.desc = describe(e, info);
       if (L) { load(L.seedling); load(L.knight); }
       if (!e.locked && !e.random && !e.hatchery) open++;
-      el.type = "button"; el.className = "eg-card" + (e.locked ? " is-locked" : "") + (e.id === cur ? " is-on" : "") + (e.random ? " is-random" : "") + (e.hatchery ? " is-hatchery" : "");
+      el.type = "button"; el.className = "eg-card" + (e.locked && !(e.seeds > 0) ? " is-locked" : "") + (e.locked && e.seeds > 0 ? " is-seeded" : "") + (e.id === cur ? " is-on" : "") + (e.random ? " is-random" : "") + (e.hatchery ? " is-hatchery" : "");
       cv.width = 160; cv.height = 96; el.appendChild(cv);
-      sub = e.locked ? "Not opened yet" : e.random ? "Any egg, a surprise" : e.hatchery ? "Your Hatchery partner" : (shortStyle(info) || "");
+      sub = e.locked && e.premium ? "Paid egg: in the shop soon" : e.locked && e.seeds > 0 ? "Use a seed (you have " + e.seeds + ")" : e.locked ? "Not opened yet" : e.random ? "Any egg, a surprise" : e.hatchery ? "Your Hatchery slime" : (D.CLEAR && e.id === D.CLEAR.line) ? "Choose its element at level " + D.CLEAR.level : e.kinds > 1 ? [style(info).elem, e.kinds + " kinds, one at random"].filter(Boolean).join(" \u00b7 ") : (shortStyle(info) || "");
       if (dexNo[e.id]) el.insertAdjacentHTML("beforeend", "<span class='eg-no'>No. " + ("00" + dexNo[e.id]).slice(-3) + "</span>");
-      el.insertAdjacentHTML("beforeend", "<b class='eg-name'>" + esc(e.locked ? "???" : e.random ? "Random egg" : e.name) + "</b><span class='eg-sub'>" + esc(sub) + "</span>" +
+      el.insertAdjacentHTML("beforeend", "<b class='eg-name'>" + esc(e.locked && !(e.seeds > 0) && !e.premium ? "???" : e.random ? "Random egg" : e.name) + "</b><span class='eg-sub'>" + esc(sub) + "</span>" +
         (!e.locked && mv.length ? "<span class='eg-tags'>" + mv.slice(0, 2).map(function (x) { return "<i>" + esc(x.name) + "</i>"; }).join("") + "</span>" : "") +
-        (e.locked ? "<span class='eg-lock'>🔒</span>" : ""));
+        (e.locked && e.premium ? "<span class='eg-lock eg-paid'>PAID</span>" : e.locked && !(e.seeds > 0) ? "<span class='eg-lock'>🔒</span>" : e.locked ? "<span class='eg-lock eg-seed'>SEED</span>" : ""));
       el.addEventListener("pointerenter", function (ev) { if (ev.pointerType === "touch") return; hoverId = e.id; focusI = i; showPop(e, el); });
       el.addEventListener("pointerleave", function (ev) { if (ev.pointerType === "touch") return; if (hoverId === e.id) { hoverId = null; hidePop(); } });
       el.addEventListener("focus", function () { focusI = i; hoverId = e.id; showPop(e, el); });
@@ -246,10 +250,10 @@
       cards.push({ e: e, el: el, cv: cv, done: false, live: false });
       cards[cards.length - 1].done = drawCard(cv, e, 0, false);
     });
-    ov.querySelector(".eg-count").textContent = open + " of " + (D.EGGS || []).length + " eggs opened. Open more in the Hatchery.";
+    ov.querySelector(".eg-count").textContent = open + " of " + ((D.pickerEggs && D.pickerEggs()) || D.EGGS || []).length + " eggs opened. Start clear and take an element to open more.";
   }
   function choose(e) {
-    if (e.locked) { sfx(); showPop(e, (cards.filter(function (c) { return c.e === e; })[0] || {}).el); return; }
+    if (e.locked && !(e.seeds > 0)) { sfx(); showPop(e, (cards.filter(function (c) { return c.e === e; })[0] || {}).el); return; }
     var m = M();
     if (m && m.setEgg) m.setEgg(e.id);
     if (!e.random && !e.hatchery && D.sprites && D.sprites.rollEggPattern) D.sprites.rollEggPattern(e.frame);
@@ -282,5 +286,5 @@
   }
   function close() { if (!ov) return; ov.hidden = true; hidePop(); if (opts && opts.onClose) opts.onClose(); }
 
-  D.eggGrid = { open: open, close: close, isOpen: function () { return !!(ov && !ov.hidden); }, _paths: pathsOf, _line: lineOfEgg, _describe: describe };
+  D.eggGrid = { refresh: function () { if (ov && !ov.hidden) { fill(); var on = cards.filter(function (c) { return c.el.classList.contains("is-on"); })[0]; if (on) { focusI = cards.indexOf(on); on.el.scrollIntoView({ block: "nearest" }); } } }, open: open, close: close, isOpen: function () { return !!(ov && !ov.hidden); }, _paths: pathsOf, _line: lineOfEgg, _describe: describe };
 })(typeof window !== "undefined" ? window : this);

@@ -127,6 +127,173 @@
   }
   function hat(bus, t, vol, open) { noise(bus, t, open ? 0.12 : 0.03, vol, "highpass", 7600); }
 
+  /* ---------- move sounds (Dec 3) ---------- */
+  var MV_VOL = 0.75;
+  function bus() { return sfxBus; }
+  function plip(t, f0, f1, d, v) { tone(bus(), "sine", f0, t, d, v, { slide: f1, release: 0.02 }); }
+  /* a struck piece of metal: a few out-of-tune partials ringing down (bells and anvils are not in tune with themselves) */
+  function clang(t, f, d, v) { [1, 2.76, 5.4, 8.93].forEach(function (m, i) { tone(bus(), "sine", f * m, t, d / (1 + i * 0.6), v / (1 + i * 0.9), { decay: 0.02, release: 0.05 }); }); noise(bus(), t, 0.03, v * 0.6, "highpass", 3000); }
+  function thump(t, f, v) { tone(bus(), "sine", f * 2.2, t, 0.12, v, { slide: f * 0.6, decay: 0.05, release: 0.04 }); }
+  var MV = {
+    /* water: drops. A plip that jumps up in pitch; landing, a splash and a scatter of drops */
+    water: function (t, k, v, p) {
+      if (k === "cast" || k === "set") { plip(t, 380 * p, 1150 * p, 0.05, 0.11 * v); plip(t + 0.045, 520 * p, 1500 * p, 0.035, 0.05 * v); }
+      else if (k === "beam") { noise(bus(), t, 0.28, 0.05 * v, "bandpass", 1400 * p, 900, 1.4); for (var i = 0; i < 4; i++) plip(t + i * 0.05, (400 + i * 90) * p, 1300 * p, 0.035, 0.05 * v); }
+      else if (k === "drop") plip(t, 1400 * p, 500 * p, 0.25, 0.05 * v);
+      else { var big = k === "big" || k === "snap"; noise(bus(), t, big ? 0.32 : 0.16, (big ? 0.11 : 0.06) * v, "bandpass", 1800 * p, 500, 1.1);
+        for (var j = 0; j < (big ? 5 : 2); j++) plip(t + 0.03 + j * 0.035 + Math.random() * 0.02, (500 + Math.random() * 500) * p, (1200 + Math.random() * 700) * p, 0.03, 0.05 * v);
+        if (big) thump(t, 70 * p, 0.12 * v); }
+    },
+    /* ice: glassy. Firing, a cold ting; landing, a freezing snap, crackles running through it, a shimmer */
+    ice: function (t, k, v, p) {
+      if (k === "cast" || k === "set") { tone(bus(), "triangle", 2350 * p, t, 0.07, 0.1 * v, { decay: 0.2, release: 0.08 }); tone(bus(), "sine", 3520 * p, t + 0.03, 0.06, 0.04 * v, { decay: 0.2, release: 0.06 }); noise(bus(), t, 0.02, 0.06 * v, "highpass", 7000); }
+      else if (k === "beam") { noise(bus(), t, 0.3, 0.05 * v, "highpass", 5200, 8000, 1); tone(bus(), "sine", 3100 * p, t, 0.3, 0.03 * v, { vib: 12, release: 0.08 }); }
+      else if (k === "drop") tone(bus(), "triangle", 2600 * p, t, 0.25, 0.03 * v, { slide: 1800 * p });
+      else { var big = k === "big" || k === "snap";
+        noise(bus(), t, 0.025, (big ? 0.2 : 0.13) * v, "highpass", 4200);                       /* the snap */
+        for (var i = 0; i < (big ? 6 : 3); i++) noise(bus(), t + 0.02 + i * 0.022 + Math.random() * 0.01, 0.012, 0.07 * v, "bandpass", 3000 + Math.random() * 3000, 0, 3);   /* the crackle */
+        tone(bus(), "sine", 2960 * p, t + 0.01, big ? 0.4 : 0.2, 0.035 * v, { decay: 0.05, release: 0.1 }); tone(bus(), "sine", 3720 * p, t + 0.02, big ? 0.35 : 0.18, 0.025 * v, { decay: 0.05, release: 0.1 });
+        if (big) thump(t, 90 * p, 0.1 * v); }
+    },
+    /* fire: a whoomp going out, a crackling burst landing */
+    fire: function (t, k, v, p) {
+      if (k === "cast" || k === "set") { noise(bus(), t, 0.14, 0.3 * v, "lowpass", 500 * p, 1700 * p, 0.9); thump(t, 90 * p, 0.05 * v); }
+      else if (k === "beam") { noise(bus(), t, 0.34, 0.26 * v, "lowpass", 700, 2400, 0.8); noise(bus(), t + 0.05, 0.3, 0.05 * v, "highpass", 4000); }
+      else if (k === "drop") noise(bus(), t, 0.3, 0.04 * v, "bandpass", 2400, 700, 2);
+      else { var big = k === "big" || k === "snap"; noise(bus(), t, big ? 0.36 : 0.16, (big ? 0.2 : 0.2) * v, "lowpass", 1600 * p, 300, 0.8);
+        for (var i = 0; i < (big ? 6 : 3); i++) noise(bus(), t + 0.04 + Math.random() * (big ? 0.3 : 0.12), 0.01, 0.05 * v, "highpass", 3500);
+        if (big) thump(t, 60 * p, 0.16 * v); }
+    },
+    /* magma: fire, lower and heavier, with a hiss after */
+    magma: function (t, k, v, p) {
+      if (k === "cast" || k === "set") { noise(bus(), t, 0.18, 0.08 * v, "lowpass", 300 * p, 900 * p, 1); thump(t, 50 * p, 0.06 * v); }
+      else if (k === "beam" || k === "drop") MV.fire(t, k, v * 1.1, p * 0.7);
+      else { var big = k === "big" || k === "snap"; thump(t, 42 * p, (big ? 0.22 : 0.12) * v); noise(bus(), t, big ? 0.45 : 0.22, (big ? 0.12 : 0.07) * v, "lowpass", 900 * p, 200, 0.9); noise(bus(), t + 0.12, big ? 0.6 : 0.3, 0.025 * v, "highpass", 5000); }
+    },
+    /* earth: a woody thunk out, a crunch of dirt and stone landing */
+    earth: function (t, k, v, p) {
+      if (k === "cast" || k === "set") { tone(bus(), "triangle", 230 * p, t, 0.06, 0.1 * v, { slide: 130 * p, release: 0.03 }); noise(bus(), t, 0.02, 0.04 * v, "bandpass", 2500); }
+      else if (k === "beam") { noise(bus(), t, 0.3, 0.3 * v, "lowpass", 800, 300, 1); thump(t, 80 * p, 0.06 * v); }
+      else if (k === "drop") noise(bus(), t, 0.3, 0.14 * v, "lowpass", 600, 200, 1);
+      else { var big = k === "big" || k === "snap"; noise(bus(), t, big ? 0.3 : 0.14, (big ? 0.13 : 0.08) * v, "lowpass", 1100 * p, 260, 1); thump(t, (big ? 48 : 70) * p, (big ? 0.2 : 0.1) * v);
+        for (var i = 0; i < (big ? 5 : 2); i++) noise(bus(), t + 0.03 + Math.random() * 0.15, 0.015, 0.05 * v, "bandpass", 1500 + Math.random() * 1500, 0, 2); }
+    },
+    /* wind: a whoosh that sweeps; a gust puffing out */
+    wind: function (t, k, v, p) {
+      if (k === "cast" || k === "set" || k === "slash") noise(bus(), t, 0.18, 0.45 * v, "bandpass", 600 * p, 2600 * p, 1.6);
+      else if (k === "beam") noise(bus(), t, 0.4, 0.32 * v, "bandpass", 500, 3000, 1.2);
+      else if (k === "drop") noise(bus(), t, 0.3, 0.18 * v, "bandpass", 3000, 600, 1.5);
+      else { var big = k === "big" || k === "snap"; noise(bus(), t, big ? 0.4 : 0.2, (big ? 0.5 : 0.4) * v, "bandpass", 1500 * p, 380, 1.2); if (big) thump(t, 70 * p, 0.08 * v); }
+    },
+    /* lightning: a zap, and a crackle of little sparks */
+    lightning: function (t, k, v, p) {
+      if (k === "cast" || k === "set") { tone(bus(), "square", 1500 * p, t, 0.06, 0.045 * v, { slide: 240 * p, release: 0.02 }); noise(bus(), t, 0.03, 0.04 * v, "highpass", 6000); }
+      else if (k === "beam" || k === "chain") { tone(bus(), "sawtooth", 110 * p, t, 0.22, 0.05 * v, { vib: 30, release: 0.03 }); for (var i = 0; i < 6; i++) tone(bus(), "square", (900 + Math.random() * 1800) * p, t + i * 0.035, 0.015, 0.035 * v, { release: 0.01 }); }
+      else if (k === "drop") tone(bus(), "square", 300 * p, t, 0.2, 0.03 * v, { slide: 2000 * p });
+      else { var big = k === "big" || k === "snap"; for (var j = 0; j < (big ? 8 : 4); j++) tone(bus(), "square", (700 + Math.random() * 2400) * p, t + j * 0.022, 0.012, 0.045 * v, { release: 0.01 });
+        tone(bus(), "sawtooth", 95 * p, t, big ? 0.22 : 0.1, 0.06 * v, { release: 0.03 }); if (big) noise(bus(), t, 0.25, 0.08 * v, "highpass", 2500); }
+    },
+    /* poison: bubbles. A blorp going out; a squelch and pops landing */
+    poison: function (t, k, v, p) {
+      if (k === "cast" || k === "set") tone(bus(), "sine", 170 * p, t, 0.1, 0.08 * v, { slide: 430 * p, vib: 14, release: 0.03 });
+      else if (k === "beam") { noise(bus(), t, 0.3, 0.06 * v, "lowpass", 900, 400, 2); for (var i = 0; i < 5; i++) plip(t + i * 0.055, 200 * p, 520 * p, 0.04, 0.05 * v); }
+      else if (k === "drop") tone(bus(), "sine", 500 * p, t, 0.25, 0.04 * v, { slide: 150 * p, vib: 10 });
+      else { var big = k === "big" || k === "snap"; noise(bus(), t, big ? 0.28 : 0.14, (big ? 0.1 : 0.06) * v, "lowpass", 800 * p, 220, 1.6);
+        for (var j = 0; j < (big ? 5 : 2); j++) plip(t + 0.05 + j * 0.05 + Math.random() * 0.02, (160 + Math.random() * 120) * p, (450 + Math.random() * 300) * p, 0.04, 0.06 * v); }
+    },
+    /* dark: a low hollow swell, two notes rubbing against each other */
+    dark: function (t, k, v, p) {
+      if (k === "cast" || k === "set") { tone(bus(), "sine", 150 * p, t, 0.12, 0.065 * v, { slide: 75 * p, release: 0.05 }); noise(bus(), t, 0.12, 0.03 * v, "lowpass", 400); }
+      else if (k === "beam" || k === "drop") { tone(bus(), "triangle", 110 * p, t, 0.3, 0.035 * v, { detune: -12, release: 0.08 }); tone(bus(), "triangle", 116 * p, t, 0.3, 0.035 * v, { release: 0.08 }); }
+      else { var big = k === "big" || k === "snap"; tone(bus(), "triangle", 220 * p, t, big ? 0.45 : 0.22, 0.07 * v, { decay: 0.1, release: 0.1 }); tone(bus(), "triangle", 233 * p, t, big ? 0.45 : 0.22, 0.06 * v, { decay: 0.1, release: 0.1 }); thump(t, 55 * p, (big ? 0.16 : 0.08) * v); }
+    },
+    /* light: chimes and a bell */
+    light: function (t, k, v, p) {
+      if (k === "cast" || k === "set") { tone(bus(), "triangle", 1320 * p, t, 0.05, 0.05 * v, { release: 0.05 }); tone(bus(), "triangle", 1760 * p, t + 0.04, 0.05, 0.04 * v, { release: 0.06 }); }
+      else if (k === "beam") [1320, 1568, 1976, 2637].forEach(function (f, i) { tone(bus(), "sine", f * p, t + i * 0.05, 0.12, 0.04 * v, { decay: 0.2, release: 0.08 }); });
+      else if (k === "drop") tone(bus(), "sine", 2637 * p, t, 0.25, 0.03 * v, { slide: 1320 * p });
+      else { var big = k === "big" || k === "snap"; tone(bus(), "sine", 1568 * p, t, big ? 0.6 : 0.3, 0.06 * v, { decay: 0.04, release: 0.12 }); tone(bus(), "sine", 2093 * p, t + 0.01, big ? 0.5 : 0.25, 0.04 * v, { decay: 0.04, release: 0.12 }); if (big) tone(bus(), "sine", 3136 * p, t + 0.05, 0.4, 0.03 * v, { decay: 0.04, release: 0.12 }); }
+    },
+    /* beast: a thump and a scuff */
+    beast: function (t, k, v, p) { if (k === "cast" || k === "slash") noise(bus(), t, 0.08, 0.06 * v, "bandpass", 900 * p, 400, 1.2); else { thump(t, 75 * p, 0.1 * v); noise(bus(), t, 0.06, 0.05 * v, "bandpass", 1200, 500, 1); } },
+    /* plain gel: a soft pop */
+    bubble: function (t, k, v, p) { if (k === "cast" || k === "set") plip(t, 480 * p, 900 * p, 0.04, 0.08 * v); else { plip(t, 700 * p, 300 * p, 0.05, 0.07 * v); noise(bus(), t, 0.05, 0.03 * v, "bandpass", 1500, 800, 1); } },
+    /* metal (Bolt Spit): a clink going out, a ringing ping off what it hits */
+    metal: function (t, k, v, p) { if (k === "cast") clang(t, 1250 * p, 0.12, 0.05 * v); else clang(t, 900 * p, k === "big" ? 0.5 : 0.28, 0.07 * v); },
+    /* exhaust: putt, BANG, then the hiss of smoke */
+    exhaust: function (t, k, v, p, w) {
+      if (k === "cast" || k === "set") { noise(bus(), t, 0.09, 0.08 * v, "lowpass", 450 * p, 200, 1.2); tone(bus(), "square", 62 * p, t, 0.05, 0.05 * v, { release: 0.02 }); tone(bus(), "square", 58 * p, t + 0.07, 0.04, 0.035 * v, { release: 0.02 }); }
+      else if (k === "beam") { noise(bus(), t, 0.4, 0.12 * v, "lowpass", 300, 1400, 0.9); tone(bus(), "sawtooth", 55 * p, t, 0.36, 0.035 * v, { slide: 110 * p, release: 0.05 }); noise(bus(), t + 0.1, 0.5, 0.03 * v, "highpass", 4500); }
+      else if (k === "drop") noise(bus(), t, 0.35, 0.04 * v, "bandpass", 2600, 500, 2);
+      else { var big = k === "big" || k === "snap"; thump(t, 46 * p, (big ? 0.26 : 0.12) * v); noise(bus(), t, big ? 0.3 : 0.12, (big ? 0.18 : 0.08) * v, "lowpass", 2500 * p, 250, 0.7);
+        noise(bus(), t + 0.08, big ? 0.9 : 0.35, (big ? 0.035 : 0.02) * v, "highpass", 3800, 2400, 0.7); }       /* the smoke hissing out */
+    },
+    /* rust: scraping iron going out; a heavy clang landing; a chain rattles; a trap snaps */
+    rust: function (t, k, v, p, w) {
+      if (k === "cast" || k === "set") { tone(bus(), "sawtooth", 85 * p, t, 0.09, 0.04 * v, { slide: 70 * p, release: 0.03 }); noise(bus(), t, 0.1, 0.04 * v, "bandpass", 2200 * p, 1400, 3); if (k === "set") clang(t + 0.05, 700 * p, 0.15, 0.04 * v); }
+      else if (k === "chain") { for (var i = 0; i < 6; i++) clang(t + i * 0.04 + Math.random() * 0.01, (1100 + Math.random() * 500) * p, 0.06, 0.035 * v); }
+      else if (k === "beam") { noise(bus(), t, 0.36, 0.06 * v, "bandpass", 900, 500, 1.5); for (var j = 0; j < 4; j++) plip(t + j * 0.07, 180 * p, 420 * p, 0.04, 0.04 * v); }
+      else if (k === "drop") noise(bus(), t, 0.35, 0.04 * v, "bandpass", 1800, 400, 2);
+      else if (k === "snap") { noise(bus(), t, 0.02, 0.2 * v, "highpass", 3500); clang(t, 620 * p, 0.3, 0.09 * v); clang(t + 0.03, 830 * p, 0.25, 0.06 * v); }
+      else { var big = k === "big", anvil = w === "anvilDrop"; clang(t, (anvil ? 260 : big ? 330 : 520) * p, anvil ? 1.1 : big ? 0.6 : 0.25, (anvil ? 0.16 : big ? 0.11 : 0.06) * v);
+        thump(t, (anvil ? 38 : 52) * p, (big ? 0.2 : 0.07) * v); if (big) noise(bus(), t, 0.25, 0.07 * v, "lowpass", 900, 250, 1); }
+    }
+  };
+  /* Gummy (Dec 3): Sweet is soft: a rubbery boing going out, a squishy plop and a sprinkle of chimes landing, a warm
+   * rising chime when it looks after the horde. Sour is sharp: a fizz going out, a crackling pop and a hiss landing. */
+  MV.gummy = function (t, k, v, p) { if (k === "cast" || k === "set") tone(bus(), "sine", 300 * p, t, 0.09, 0.09 * v, { slide: 620 * p, vib: 18, release: 0.03 }); else { tone(bus(), "sine", 520 * p, t, 0.08, 0.08 * v, { slide: 220 * p, release: 0.03 }); noise(bus(), t, 0.06, 0.04 * v, "lowpass", 900, 300, 1.5); } };
+  MV.sweet = function (t, k, v, p) {
+    if (k === "heal") { [660, 880, 1100, 1320].forEach(function (f, i) { tone(bus(), "sine", f * p, t + i * 0.06, 0.18, 0.045 * v, { decay: 0.2, release: 0.1 }); }); return; }
+    if (k === "cast" || k === "set" || k === "slash") { tone(bus(), "sine", 240 * p, t, 0.12, 0.1 * v, { slide: 520 * p, vib: 22, release: 0.04 }); return; }
+    if (k === "beam" || k === "drop") { tone(bus(), "triangle", 900 * p, t, 0.25, 0.04 * v, { slide: 400 * p, release: 0.05 }); return; }
+    var big = k === "big" || k === "snap"; tone(bus(), "sine", 420 * p, t, 0.1, (big ? 0.12 : 0.08) * v, { slide: 160 * p, release: 0.04 }); noise(bus(), t, big ? 0.16 : 0.08, (big ? 0.08 : 0.05) * v, "lowpass", 1000, 250, 1.4);
+    for (var i = 0; i < (big ? 4 : 2); i++) tone(bus(), "triangle", (1600 + Math.random() * 1200) * p, t + 0.04 + i * 0.04, 0.04, 0.025 * v, { release: 0.03 });
+  };
+  MV.sour = function (t, k, v, p) {
+    if (k === "cast" || k === "set") { noise(bus(), t, 0.12, 0.08 * v, "highpass", 3500, 6000, 1); plip(t, 700 * p, 1400 * p, 0.03, 0.04 * v); return; }
+    if (k === "beam") { noise(bus(), t, 0.36, 0.1 * v, "bandpass", 3000, 5000, 1.2); for (var j = 0; j < 5; j++) plip(t + j * 0.06, (500 + Math.random() * 400) * p, 1300 * p, 0.03, 0.03 * v); return; }
+    if (k === "drop") { noise(bus(), t, 0.3, 0.05 * v, "highpass", 2000, 5000, 1); return; }
+    if (k === "chain") { for (var c = 0; c < 5; c++) { noise(bus(), t + c * 0.05, 0.03, 0.06 * v, "highpass", 4000); plip(t + c * 0.05, 600 * p, 1200 * p, 0.03, 0.03 * v); } return; }
+    var big = k === "big" || k === "snap"; noise(bus(), t, 0.03, (big ? 0.16 : 0.1) * v, "highpass", 3800); noise(bus(), t + 0.02, big ? 0.5 : 0.22, (big ? 0.06 : 0.035) * v, "highpass", 5000, 3000, 0.8);
+    for (var i = 0; i < (big ? 6 : 3); i++) plip(t + 0.02 + i * 0.03 + Math.random() * 0.02, (600 + Math.random() * 600) * p, (1400 + Math.random() * 800) * p, 0.025, 0.035 * v);
+    if (big) thump(t, 70 * p, 0.1 * v);
+  };
+  /* Gold (Dec 3): Midas rings like struck gold: a bright bell with a long shimmer. Jackpot clinks: coins, a slot
+   * machine's ding, and for a JACKPOT a rising run of chimes with coins pouring. */
+  function bell(t, f, v, len) { tone(bus(), "sine", f, t, len, v, { decay: len * 0.8, release: 0.1 }); tone(bus(), "sine", f * 2.76, t, len * 0.5, v * 0.35, { decay: len * 0.4, release: 0.06 }); tone(bus(), "triangle", f * 5.4, t, len * 0.25, v * 0.15, { decay: len * 0.2, release: 0.04 }); }
+  function clink(t, f, v) { tone(bus(), "triangle", f, t, 0.05, v, { release: 0.04 }); tone(bus(), "sine", f * 1.5, t + 0.01, 0.06, v * 0.5, { release: 0.05 }); }
+  MV.gold = function (t, k, v, p) { if (k === "cast" || k === "set") clink(t, 2200 * p, 0.05 * v); else { clink(t, 1800 * p, 0.06 * v); clink(t + 0.05, 2600 * p, 0.04 * v); } };
+  MV.midas = function (t, k, v, p) {
+    if (k === "cast" || k === "set" || k === "slash") { bell(t, 880 * p, 0.05 * v, 0.35); return; }
+    if (k === "beam") { bell(t, 660 * p, 0.06 * v, 0.6); noise(bus(), t, 0.4, 0.03 * v, "bandpass", 5000, 7000, 3); return; }
+    var big = k === "big" || k === "snap" || k === "drop";
+    bell(t, (big ? 440 : 990) * p, (big ? 0.1 : 0.06) * v, big ? 0.9 : 0.4); if (big) { thump(t, 60 * p, 0.12 * v); noise(bus(), t + 0.02, 0.5, 0.025 * v, "highpass", 6000, 8000, 1); }
+  };
+  MV.jackpot = function (t, k, v, p) {
+    var i;
+    if (k === "slots" || k === "slotsWin" || k === "slotsBust") {           /* reels clicking round, three clunks as they stop, then the payoff */
+      for (i = 0; i < 14; i++) tone(bus(), "square", (900 + (i % 3) * 120) * p, t + i * 0.05, 0.015, 0.018 * v, { release: 0.01 });
+      [0.35, 0.55, 0.75].forEach(function (d) { noise(bus(), t + d, 0.04, 0.07 * v, "lowpass", 900, 600, 1.5); tone(bus(), "triangle", 520 * p, t + d, 0.05, 0.04 * v, { release: 0.03 }); });
+      if (k === "slotsWin") { [1047, 1319, 1568].forEach(function (f, j) { bell(t + 0.8 + j * 0.06, f * p, 0.06 * v, 0.35); }); for (i = 0; i < 6; i++) clink(t + 0.95 + i * 0.04, (1800 + Math.random() * 1200) * p, 0.03 * v); }
+      if (k === "slotsBust") { tone(bus(), "sawtooth", 160 * p, t + 0.8, 0.5, 0.06 * v, { slide: 60 * p, release: 0.1 }); thump(t + 0.8, 50 * p, 0.16 * v); noise(bus(), t + 0.8, 0.5, 0.06 * v, "lowpass", 400, 120, 1); }
+      return;
+    }
+    if (k === "invest" || k === "investCrit") {        /* coins pouring out, then landing heavy */
+      for (i = 0; i < 12; i++) clink(t + i * 0.025 + Math.random() * 0.01, (1500 + Math.random() * 1500) * p, 0.03 * v);
+      thump(t + 0.38, 55 * p, 0.14 * v); noise(bus(), t + 0.38, 0.2, 0.05 * v, "lowpass", 1200, 300, 1);
+      if (k === "investCrit") [784, 1047, 1568].forEach(function (f, j) { bell(t + 0.45 + j * 0.05, f * p, 0.07 * v, 0.5); });
+      return;
+    }
+    if (k === "jackpot") { [1047, 1319, 1568, 2093].forEach(function (f, j) { bell(t + j * 0.07, f * p, 0.06 * v, 0.4); }); for (i = 0; i < 10; i++) clink(t + 0.25 + i * 0.035 + Math.random() * 0.02, (1800 + Math.random() * 1500) * p, 0.035 * v); return; }
+    if (k === "cast" || k === "set") { for (i = 0; i < 3; i++) tone(bus(), "square", (700 + i * 120) * p, t + i * 0.035, 0.03, 0.02 * v, { release: 0.02 }); return; }
+    if (k === "chain") { for (i = 0; i < 4; i++) { noise(bus(), t + i * 0.06, 0.03, 0.06 * v, "bandpass", 1500, 1500, 2); clink(t + i * 0.06 + 0.01, 1400 * p, 0.03 * v); } return; }
+    var big = k === "big" || k === "snap" || k === "drop";
+    tone(bus(), "square", 1320 * p, t, 0.08, 0.03 * v, { release: 0.05 });
+    for (i = 0; i < (big ? 7 : 3); i++) clink(t + 0.03 + i * 0.04 + Math.random() * 0.02, (1600 + Math.random() * 1400) * p, 0.035 * v);
+    if (big) thump(t, 70 * p, 0.1 * v);
+  };
+  MV.nature = MV.earth; MV.machine = MV.lightning; MV.slime = MV.poison; MV.holy = MV.light; MV.lightning2 = MV.lightning;
+
   /* ---------- sound effects ---------- */
   var SFX = {
     /* 17z33: a raid on your land: three rising two-tone blasts */
@@ -200,13 +367,18 @@
       tone(sfxBus, "square", 180, t, 0.18, 0.06, { slide: 50, release: 0.06 });
       [72, 76, 79, 84].forEach(function (n, i) { tone(sfxBus, "p25", hz(n), t + 0.22 + i * 0.06, 0.09, 0.045, { decay: 0.4 }); });
     },
-    /* the rival's entrance: three falling notes and a sting */
-    rival: function (t) {
+    /* a sting: three falling notes (world event warnings, a lost duel) */
+    sting: function (t) {
       [79, 75, 72].forEach(function (n, i) { tone(sfxBus, "p25", hz(n), t + i * 0.09, 0.08, 0.07, { release: 0.03 }); tone(sfxBus, "triangle", hz(n - 24), t + i * 0.09, 0.08, 0.09, { release: 0.03 }); });
       tone(sfxBus, "p12", hz(78), t + 0.3, 0.4, 0.06, { decay: 0.3, vib: 9 });
       tone(sfxBus, "triangle", hz(42), t + 0.3, 0.45, 0.11, { decay: 0.4 });
       noise(sfxBus, t + 0.3, 0.3, 0.05, "bandpass", 3000, 600, 2);
     },
+    /* Dec 3 (Isaac: "work on every element... water sound kind of like water droppy... ice sound like freezing ice,
+     * like a freezing snap... and so on"): what a move sounds like, by its element and what it is doing.
+     * arg: { el, k, v } k: "cast" (fired), "hit", "big" (a blast or a landing), "beam", "drop" (falling), "chain",
+     * "slash", "set" (a trap laid), "snap" (a trap or bomb going off); v: loudness 0..1. js/move-sounds.js calls it. */
+    mv: function (t, o) { var f = MV[o && o.el] || MV.bubble; f(t, o.k || "cast", (o.v == null ? 1 : o.v) * MV_VOL, 0.92 + Math.random() * 0.16, o.w); },
     sizzle: function (t) { noise(sfxBus, t, 0.5, 0.05, "bandpass", 3200, 5200, 1.5); },
     whoosh: function (t) { noise(sfxBus, t, 0.6, 0.06, "bandpass", 300, 1800, 1.2); }
   };
@@ -900,6 +1072,18 @@
     /* for a check: schedule bars [from, to) of a track far in the future and report what threw */
     _dry: function (id, from, to) { var P, b, st, errs = []; if (!ctx()) return ["no audio"]; P = new Player(id); P.gain.gain.value = 0; for (b = from; b < Math.min(to, P.T.bars); b++) for (st = 0; st < 16; st++) { try { P.schedule(ac.currentTime + 5 + b * 0.01, b, st); } catch (e) { errs.push(id + " bar " + b + " step " + st + ": " + e.message); } } try { P.gain.disconnect(); } catch (e2) {} return errs; },
     _degToMidi: degToMidi,
+    /* Dec 3: render a list of sounds offline: [[sfxName, arg, atSeconds], ...]; resolves to an AudioBuffer */
+    _renderSfx: function (list, secs) {
+      var OAC = global.OfflineAudioContext || global.webkitOfflineAudioContext, keep = { ac: ac, sfxBus: sfxBus, noiseBuf: noiseBuf, waves: waves, muted: muted }, sr = 44100, off, n, i, d;
+      off = new OAC(1, Math.ceil(sr * secs), sr);
+      ac = off; muted = false; waves = {}; waves.p25 = pulseWave(0.25); waves.p12 = pulseWave(0.125);
+      var cp = ac.createDynamicsCompressor(); cp.threshold.value = -9; cp.knee.value = 10; cp.ratio.value = 3; cp.connect(ac.destination);
+      sfxBus = ac.createGain(); sfxBus.gain.value = SFX_VOL * 1.6; sfxBus.connect(cp);
+      n = sr; noiseBuf = ac.createBuffer(1, n, sr); d = noiseBuf.getChannelData(0); for (i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+      try { list.forEach(function (s) { if (SFX[s[0]]) SFX[s[0]](s[2], s[1]); }); }
+      finally { ac = keep.ac; sfxBus = keep.sfxBus; noiseBuf = keep.noiseBuf; waves = keep.waves; muted = keep.muted; }
+      return off.startRendering();
+    },
     /* for a check and for previews: render `secs` of a track (from bar `from`) offline; resolves to an AudioBuffer */
     _render: function (id, secs, from) {
       var OAC = global.OfflineAudioContext || global.webkitOfflineAudioContext, keep, sr = 44100, P, off;

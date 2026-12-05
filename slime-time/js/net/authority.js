@@ -1,7 +1,7 @@
 /* Host-authoritative sim: fixed tick, input-only ingress, snapshot/delta egress.
  * Runnable in the browser (in-process) and headless in Node. The host is just
  * another client. Six slots. When a MissionSim is attached, it owns mission
- * HP, enemies, pickups, drops, and hunger. Client-asserted damage/currency is rejected.
+ * HP, enemies, pickups and drops. Client-asserted damage/currency is rejected.
  */
 (function (global) {
   "use strict";
@@ -291,7 +291,6 @@
       snap.phase = ms.phase;
       snap.farm = ms.farm;
       snap.clock = ms.clock;
-      snap.rival = ms.rival;
       snap.weather = ms.weather;
       /* the living world (Nov 20): rain in the low spots, who holds the land, the fronts, the nests */
       snap.soak = ms.soak; snap.terr = ms.terr; snap.fronts = ms.fronts; snap.nests = ms.nests; snap.nems = ms.nems;

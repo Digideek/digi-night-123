@@ -38,7 +38,7 @@ const coins1 = D.cosmetics.bits(); D.lab.refundRetired();
 ok(D.cosmetics.bits() === coins1, "only once");
 const total = L.cost.reduce((a, b) => a + b, 0);
 const whole = L.list.reduce((a, u) => a + (u.costs || L.cost).reduce((x, y) => x + y, 0), 0);
-ok(whole === 7615, "the whole Lab costs " + whole + " Goo Coins (the eleven boosts, the Slimepod Port, the Kit Bag and the Move Slot)");
+ok(whole === 7200, "the whole Lab costs " + whole + " Goo Coins (the eight boosts: Full Belly went with feeding, Dec 4; the Slimepod Port, the Kit Bag, the Move Slot and Lucky Dice)");
 const ms = L.list.find(u => u.id === "moveslot");
 ok(ms && ms.max === 1 && ms.costs.length === 1 && ms.costs[0] >= 1000, "the Move Slot: one level only, a big saving goal (" + (ms && ms.costs[0]) + " Goo Coins)");
 

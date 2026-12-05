@@ -63,12 +63,12 @@ ok(!A.progression.act({ type: "farm.enter", id: "a" }).ok, "and the ranch with i
 ok(!sim._fall(p), "no more respawns");
 /* one life: losing home ends the run */
 const B = world(pick, "survival"); B.sim.home.hp = 0; B.sim._updateHome(0.1); ok(B.sim.runOver, "one life: losing your home ends the run");
-/* guards and the stationed Hatchery slimes */
-const G = world(pick, "open", { form: "nimb", stage: 3, pers: "brave", name: "Gabu" });
+/* guards (Dec 3: no Hatchery slimes among them, the Hatchery is gone) */
+const G = world(pick, "open");
 G.sim.home.guardT = 0; G.sim._updateHome(0.1);
-const gd = G.sim.enemies.filter(e => e.homeGuard && !e.dead), hg = gd.find(e => e.hatchGuard);
-ok(gd.length >= 2 && hg && hg.type === "nimb" && hg.war === pick, "guards at home, and your Hatchery Nimb with them");
-ok(G.sim._spares("a", hg), "your guardian is on your side");
+const gd = G.sim.enemies.filter(e => e.homeGuard && !e.dead);
+ok(gd.length >= 2 && gd.every(e => e.war === pick), "guards at home, on your side");
+ok(G.sim._spares("a", gd[0]), "your guards are on your side");
 /* land-minutes and the score */
 G.sim.home.share = 0.5; G.sim.home.shareT = G.sim.time; G.sim._updateHome(60);
 const rec = G.sim._runRecord(G.p); ok(rec.landMin > 0.4 && rec.home === pick, "land-minutes go on the record (" + rec.landMin + ")");
@@ -95,9 +95,9 @@ ok(pd.side === pick, "a friend whose game sent no pick takes the host's");
 ok(pe.free && !pe.side, "a friend can go Freelance while you have a home");
 ok(M.sim._landXp(pe) > 1 && M.sim._landXp(M.p) >= 1, "the freelancer gets the freelance pay");
 hB.guardT = 0; M.sim.home.guardT = 0; M.sim._updateHome(0.1);
-const gB = M.sim.enemies.filter(e => e.homeGuard && !e.dead && e.guardOf === other), vee = gB.find(e => e.hatchGuard);
-ok(gB.length >= 2 && vee && vee.type === "morb", "their home has its own guards, and their stationed Morb");
-ok(M.sim._spares("a", vee) && M.sim._spares("b", M.sim.enemies.find(e => e.hatchGuard && e.guardOf === pick)), "everyone's guards are the team's: nobody hits them");
+const gB = M.sim.enemies.filter(e => e.homeGuard && !e.dead && e.guardOf === other);
+ok(gB.length >= 2, "their home has its own guards");
+ok(M.sim._spares("a", gB[0]) && M.sim._spares("b", M.sim.enemies.find(e => e.homeGuard && e.guardOf === pick)), "everyone's guards are the team's: nobody hits them");
 ok(M.sim._homeFoe(M.sim.home) !== other && M.sim._homeFoe(hB) !== pick, "the team's biomes don't raid each other's homes");
 hB.raidAt = 0.05; M.sim.time = 400; M.sim._updateHome(0.1);
 const rB = M.sim.enemies.filter(e => e.homeRaid && !e.dead && e.raidOn === other);
@@ -109,7 +109,6 @@ const v = M.sim._homeView(); ok(v.all.length === 2 && v.of.b === other && v.of.a
 hB.hp = 0; M.sim._updateHome(0.1);
 ok(!hB.alive && M.sim.home.alive, "their home can fall while yours stands");
 ok(!M.A.progression.act({ type: "farm.enter", id: "b" }).ok, "their ranch is gone");
-ok(M.sim._homeReport("b") && M.sim._homeReport("b").homeFell, "their stationed one reports its home fell");
 const M2 = world(pick, "survival"); M2.A.join({ id: "b", kind: "client", hasKeeper: true, form: "plub", x: 0, y: 0, mx: 20, my: 0, homePick: other }); M2.sim._updateHome(0.1);
 M2.sim.coop = true; M2.sim._homeBySide(other).hp = 0; M2.sim._updateHome(0.1);
 const m2b = M2.sim.player("b");

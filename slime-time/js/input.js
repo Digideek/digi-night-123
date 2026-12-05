@@ -56,8 +56,8 @@
   var pointers = Object.create(null);
   var pinch = { active: false, dist: 0, angle: 0, zoom0: 1, rot0: 0 };
   var GLYPHS = {
-    keyboard: { move: "WASD", aim: "Mouse", interact: "E", feed: "F", capture: "E", shop: "Q", pause: "Esc", menu: "Tab", confirm: "Enter", back: "Esc", punch: "Space", slots: "1–9", dash: "Shift", burst: "R", farm: "E", skills: "K", stats: "T", inv: "I", pvp: "V", send: "Click", yes: "Y", no: "N" },
-    mouse:    { move: "WASD", aim: "Mouse", interact: "E", feed: "F", capture: "E", shop: "Q", pause: "Esc", menu: "Tab", confirm: "Enter", back: "Esc", punch: "Space", slots: "1–9", dash: "Shift", burst: "R", farm: "E", skills: "K", stats: "T", inv: "I", pvp: "V", send: "Click", yes: "Y", no: "N" },
+    keyboard: { move: "WASD", aim: "Mouse", interact: "E", feed: "F", capture: "E", shop: "Q", pause: "Esc", menu: "Tab", confirm: "Enter", back: "Esc", punch: "Space", slots: "1–9", dash: "Shift", burst: "R", farm: "E", skills: "K", stats: "T", inv: "I", pvp: "V", send: "Click", yes: "Y", no: "N", elem: "Z" },
+    mouse:    { move: "WASD", aim: "Mouse", interact: "E", feed: "F", capture: "E", shop: "Q", pause: "Esc", menu: "Tab", confirm: "Enter", back: "Esc", punch: "Space", slots: "1–9", dash: "Shift", burst: "R", farm: "E", skills: "K", stats: "T", inv: "I", pvp: "V", send: "Click", yes: "Y", no: "N", elem: "Z" },
     gamepad:  { move: "LS", aim: "RS", interact: "Y", capture: "X", feed: "LB", shop: "Y", pause: "Start", menu: "Start", confirm: "A", back: "B", punch: "A", slots: "LB/RB", dash: "RT", burst: "RB", farm: "LT", skills: "View", stats: "R3", inv: "", pvp: "L3", send: "RT", yes: "A", no: "B" },
     touch:    { move: "", aim: "", interact: "", feed: "", capture: "", shop: "", pause: "", menu: "", confirm: "", back: "", punch: "", slots: "", dash: "", burst: "", farm: "", skills: "", stats: "", inv: "", pvp: "", send: "", yes: "", no: "", camera: "Pinch / twist" }
   };
@@ -165,7 +165,7 @@
     setSource("keyboard");
     if (k === "Enter" || k === " " || k === "Spacebar") emit("confirm");
     if (k === "Escape") {
-      if (global.DBH && (DBH.state === "paused" || DBH.state === "keeper" || DBH.state === "egg" || DBH.state === "gameover" || DBH.state === "shop" || DBH.state === "farm" || DBH.state === "lobby" || DBH.state === "join")) emit("back");
+      if (global.DBH && (DBH.state === "paused" || DBH.state === "keeper" || DBH.state === "egg" || DBH.state === "gameover" || DBH.state === "shop" || DBH.state === "lobby" || DBH.state === "join")) emit("back");
       else emit("pause");
     }
     if (k === "Tab") { e.preventDefault(); emit("menu"); }
@@ -173,7 +173,6 @@
     /* 17z33: no shop key: the shop is Old Glop, walk up to him and press E */
     if (k === "r" || k === "R") emit("useMedicine");
     if (k === "e" || k === "E") emit("interact");
-    if (k === "f" || k === "F") emit("feed");
     if (k >= "1" && k <= "9") emit("slot", k.charCodeAt(0) - 49);
     if (k === "ArrowLeft" || k === "a" || k === "A") emit("nav", -1);
     if (k === "ArrowRight" || k === "d" || k === "D") emit("nav", 1);
@@ -584,10 +583,8 @@
       if (scrollerUnder(e.target, canvas)) return;
       e.preventDefault();
       setSource("mouse");
-      /* The wheel zooms the view. At the ranch it still flips through the
-       * item slots (hold Ctrl there to zoom). */
-      var atFarm = global.DBH && global.DBH.state === "farm";
-      if (!atFarm || e.ctrlKey || e.metaKey) {
+      /* The wheel zooms the view. */
+      {
         /* one notch, one crisp step (a trackpad's small deltas add up to a notch first) */
         wheelAcc += e.deltaMode ? e.deltaY * 40 : e.deltaY;
         if (Math.abs(wheelAcc) < 50 && Date.now() - wheelAt > 250) wheelAcc = e.deltaY > 0 ? 50 : -50;
