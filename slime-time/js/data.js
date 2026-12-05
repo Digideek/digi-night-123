@@ -57,7 +57,12 @@
    * become ice instead"; fire's other side is Magma). The split comes at the morph into a Baron, the first one after
    * the element is picked. Staying ("doubling down") gives `devoted`; turning means morphing into a Baron of the
    * other element. Magma is new: fire's moves, on Molten versions of fire's grown slimes (js/branches.js). */
-  var BRANCH = { on: true, at: 3, pairs: { fire: "magma", water: "ice", earth: "poison", wind: "lightning", light: "dark" },
+  /* Dec 5 (Isaac: "you pick water... at level five, I want you to be able to choose... two moves, a water move or an ice
+   * move. If you pick the water move, you stay water... if you pick ice, you turn into the ice slime... you can only
+   * pick ice moves"): `atPick` moves the split to the first level-up cards once the slime has its element (from
+   * CLEAR.level): two cards, one move of each side. The other side's move turns it into that element's Knight
+   * (CLEAR.pool); its old element's moves go, their points come back. All five pairs; it replaces the Baron split. */
+  var BRANCH = { on: true, at: 3, atPick: true, pairs: { fire: "magma", water: "ice", earth: "poison", wind: "lightning", light: "dark" },
                  devoted: { damage: 1.12, hp: 1.12 } };
   /* Dec 2 (Isaac: "really lean on the different stats... fire is faster, magma is slower but its moves hit harder,
    * maybe a different kind of splash"): what each element does to YOUR slime, for the whole run, on top of

@@ -661,6 +661,7 @@
     var id = String(intent.skill || "");
     if (!((p.skillPoints || 0) > 0)) return { ok: false, reason: "No skill points" };
     p.skills = p.skills || {};
+    if (p.splitOffer && (id === p.splitOffer.stay.move || id === p.splitOffer.go.move)) return this._splitPick(p, id === p.splitOffer.go.move ? "go" : "stay");   /* Dec 5 */
     var why = SK.blocked(this.data, p.form, p.skills, id);
     if (why) return { ok: false, reason: why };
     /* a skill not known yet can only be learned from the cards on offer */
@@ -683,6 +684,35 @@
     return { ok: true, skill: id, level: p.skills[id], left: p.skillPoints };
   };
 
+  /* Dec 5 (Isaac): the element split, answered with a card. "stay": its own element's move, doubled down (BRANCH.devoted).
+   * "go": it turns into its partner element's Knight; the old element's moves go and their points come back (its free
+   * starter excepted), and from here only the new element's moves are offered. */
+  Progression.prototype._splitPick = function (p, ch) {
+    var sim = this.sim(), SK = sim && sim._sk && sim._sk(), so = p.splitOffer, D = this.data, id, res, oldM, newM, k, back = 0, starter;
+    if (!so || !SK) return { ok: false, reason: "no-offer" };
+    id = ch === "go" ? so.go.move : so.stay.move;
+    if (ch === "go") {
+      oldM = D.splitMoves(p.form, {}); starter = (D.movePool(p.form) || {}).starter;
+      res = this._applyForm(p, so.go.form, "standard");
+      if (!res.ok) return res;
+      newM = D.splitMoves(p.form, {});
+      for (k in p.skills) if (p.skills[k] > 0 && !SK.PASSIVE_BY[k] && oldM[k] != null && newM[k] == null) { back += p.skills[k] - (k === starter ? 1 : 0); delete p.skills[k]; }
+      p.skillPoints = (p.skillPoints || 0) + Math.max(0, back);
+      p.element = so.to; p.devoted = false;
+      if (so.go.egg && D.SPECIES[so.go.egg]) p.eggForm = so.go.egg;
+    } else p.devoted = true;
+    p.branchDone = true; p.splitOffer = null; p._statsKey = null;
+    p.skills[id] = (p.skills[id] || 0) + 1; p.skillPoints -= 1;
+    if (SK.learned) SK.learned(D, p.skills, id);
+    sim._syncMoves(p);
+    if (sim._stats) sim._stats(p);
+    p.skillOffer = null;
+    if (sim._rollOffer) sim._rollOffer(p);
+    var sp = D.SPECIES[p.form];
+    this.emit({ type: "branch.picked", id: p.id, choice: ch, el: ch === "go" ? so.to : so.from, to: p.form, line: sp && !sp.molten ? sp.line || null : null, back: back });
+    this.emit({ type: "skill.add", id: p.id, skill: id, level: p.skills[id], left: p.skillPoints });
+    return { ok: true, skill: id, split: ch, to: p.form, back: back, left: p.skillPoints };
+  };
   /* Dec 4 (Isaac): a reroll deals new cards for whatever is still waiting: the skill cards and the stat picks together.
    * A skill already taken this level leaves only the stats to reroll, and the other way round. */
   Progression.prototype._handlers.reroll = function (intent) {
@@ -693,7 +723,7 @@
     st = (p.statPicks || 0) > 0 && p.statOffer && p.statOffer.length;
     if (!sk && !st) return { ok: false, reason: "Nothing to reroll" };
     p.rerolls -= 1;
-    if (sk) { p.skillOffer = null; sim._rollOffer(p); }
+    if (sk) { p.skillOffer = null; p.splitOffer = null; sim._rollOffer(p); }   /* a split rerolls into two new moves (and maybe another Knight) */
     if (st) { p.statOffer = null; p.statAmt = null; sim._rollStatOffer(p); }
     this.emit({ type: "reroll", id: p.id, left: p.rerolls, skills: !!sk, stats: !!st });
     return { ok: true, left: p.rerolls, skills: !!sk, stats: !!st };

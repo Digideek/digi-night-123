@@ -47,7 +47,7 @@ function world() {
   return { sim, A, p };
 }
 function follower(w, el, dy) {
-  const e = w.sim.spawnEnemy(byEl[el], { keepType: true, quiet: true, x: B.x - T, y: B.y + (dy || 0) });
+  const e = w.sim.spawnEnemy(byEl[el], { keepType: true, quiet: true, x: B.x - T, y: B.y + (dy || 0), pocketOk: true });   /* placed on purpose */
   e.horde = "a"; e.rally = "a"; e.hordeCost = 1; e.hp = e.maxHp = 1e5; return e;
 }
 function run(w, sec) { for (let i = 0; i < sec * auth.TICK_HZ; i++) { w.A.pushInput({ id: "a", seq: i + 1 + (w.seq = (w.seq || 0) + 1), x: 0, y: 0 }); w.A.step(); } }

@@ -46,6 +46,9 @@ function toKnight(el, seed) {
   s.p.level = 14; s.p.foodEaten = 40; s.p.happiness = 90; s.p.hp = s.p.maxHp; s.p.evoLock = 0;
   return { s, r };
 }
+/* Dec 5: a player now splits at the level-up cards (split-cards-test.js); this old way is what CPU slimes still do.
+ * Tested here as it was, with the cards off. */
+D.BRANCH.atPick = false;
 let { s, r } = toKnight("water");
 ok(r.ok && D.fanElementOf(s.p.form) === "water" && D.moveStageIdx(s.p.form) === 2, "a Clear Slime takes Water once it has soaked it up: " + s.p.form);
 let e = s.prog.act({ type: "evolve", id: s.p.id });
@@ -85,6 +88,7 @@ const fx = start(fo.go, 9); fx.prog._applyForm(fx.p, fo.go, "standard"); fx.sim.
 let seenR = null; const auraWas = fx.sim._auraHit; fx.sim._auraHit = function (x, y, lv) { seenR = lv.radius; };
 const burstId = Object.keys(D.WEAPONS).find(id => D.WEAPONS[id].type === "aura" && D.WEAPONS[id].levels);
 if (burstId) { fx.sim._fireFrom(fx.p, 0.1, 0, 0, null, { id: burstId, level: 1, cd: 0 }); ok(seenR && Math.abs(seenR - D.WEAPONS[burstId].levels[0].radius * ES.magma.area) < 0.01, "an aura move from a magma slime reaches " + ES.magma.area + "x as far (" + Math.round(seenR) + ")"); }
+D.BRANCH.atPick = true;
 /* a CPU decides by itself */
 ({ s } = toKnight("earth", 10)); s.p.kind = "cpu"; s.prog.act({ type: "evolve", id: s.p.id });
 ok(!s.p.branchOffer && s.p.branchDone && ["earth", "poison"].indexOf(D.fanElementOf(s.p.form)) >= 0, "a CPU slime takes a side by itself (" + D.fanElementOf(s.p.form) + ")");

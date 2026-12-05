@@ -80,6 +80,7 @@
   function due(p, toForm) {
     var B = D.BRANCH;
     if (!B || !B.on || !p || p.branchDone) return false;
+    if (B.atPick && !(p.kind === "cpu" || p.away || p.hasKeeper === false)) return false;   /* Dec 5: a player splits at the cards now (splitDue); CPU slimes, with no cards, still at the Baron */
     if (D.moveStageIdx(p.form) >= B.at || D.moveStageIdx(toForm) < B.at) return false;
     return !!baseOf(p.form);
   }
@@ -100,5 +101,59 @@
     }
     return { from: el, to: other, stay: stay, go: go };
   }
+  /* ---- Dec 5: the split as two level-up cards (data.js BRANCH.atPick) ---- */
+  function allMoves(form, skills) {
+    var SK = D.SKILLS, t = SK && SK.tree ? SK.tree(D, form, skills || {}) : null, out = {}, s, i;
+    if (!t) return out;
+    for (s in t.slots) for (i = 0; i < t.slots[s].length; i++) out[t.slots[s][i].id] = t.slots[s][i].tier || 0;
+    return out;
+  }
+  /* is the split waiting on this slime's next cards? (a player's slime with a base element, before the Baron, from level 5) */
+  function splitDue(p) {
+    var B = D.BRANCH, C = D.CLEAR;
+    if (!B || !B.on || !B.atPick || !p || p.branchDone) return false;
+    if (p.kind === "cpu" || p.away || p.hasKeeper === false) return false;
+    if (!baseOf(p.form) || D.moveStageIdx(p.form) >= B.at) return false;
+    return (p.level || 1) >= ((C && C.level) || 5);
+  }
+  /* the partner's slime at the same point of its line (a Seedling turns into a Seedling, a Knight into a Knight) */
+  function sameStage(form, go) {
+    var G = go.line && D.LINES && D.LINES[go.line], roles = ["seedling", "training", "knight"], i, k;
+    if (!G || !D.LINES) return go.form;
+    for (k in D.LINES) for (i = 0; i < roles.length; i++) if (D.LINES[k] && D.LINES[k][roles[i]] === form && G[roles[i]] && D.SPECIES[G[roles[i]]]) return G[roles[i]];
+    return go.form;
+  }
+  /* the two cards: a new move of its own element (stay), and one of its partner's (turn into that element's Knight) */
+  function splitOffer(p, rng) {
+    var B = D.BRANCH, C = D.CLEAR, SK = D.SKILLS, el = baseOf(p.form), other = B.pairs[el], sk = p.skills || {}, list, go, own, cand, id, stay, gm, gp;
+    rng = rng || Math.random;
+    list = (C && C.pool && C.pool[other]) || [];
+    if (!el || !list.length || !SK) return null;
+    go = list[Math.floor(rng() * list.length) % list.length];
+    /* each card is its own side's move only (a plain move both sides share is not a choice) */
+    own = allMoves(p.form, sk); var gt = allMoves(go.form, {}); cand = [];
+    for (id in own) if (own[id] === 0 && gt[id] == null && !(sk[id] > 0) && !SK.PASSIVE_BY[id] && !SK.blocked(D, p.form, sk, id)) cand.push(id);
+    if (!cand.length) for (id in own) if (own[id] === 0 && gt[id] == null && !SK.PASSIVE_BY[id]) cand.push(id);    /* all known: raise one */
+    stay = cand.length ? cand[Math.floor(rng() * cand.length) % cand.length] : null;
+    gp = D.movePool(go.form); gm = gp && gp.starter;
+    if (!gm || gm === stay || sk[gm] > 0 || own[gm] != null) {
+      cand = [];
+      for (id in gt) if (gt[id] === 0 && own[id] == null && !(sk[id] > 0) && !SK.PASSIVE_BY[id]) cand.push(id);
+      var okG = cand.filter(function (x) { return !SK.blocked(D, go.form, {}, x); }); if (okG.length) cand = okG;   /* one it could learn now */
+      gm = cand.length ? cand[Math.floor(rng() * cand.length) % cand.length] : null;
+    }
+    /* fire and magma share fire's moves: there the cards are two different fire moves, and the side is what counts */
+    if (!stay && !gm && other === "magma") {
+      var pr = (D.movePool(p.form) || {}).primary, free = [], rest = [];
+      for (id in own) if (own[id] === 0 && id !== pr && !(sk[id] > 0) && !SK.PASSIVE_BY[id]) (SK.blocked(D, p.form, sk, id) ? rest : free).push(id);
+      var sp0 = free.length ? free : rest;
+      stay = sp0.length ? sp0[Math.floor(rng() * sp0.length) % sp0.length] : null;
+      cand = (free.length >= 2 ? free : free.concat(rest)).filter(function (x) { return x !== stay; });
+      gm = cand.length ? cand[Math.floor(rng() * cand.length) % cand.length] : null;
+    }
+    if (!stay || !gm || stay === gm) return null;
+    return { from: el, to: other, stay: { move: stay }, go: { form: sameStage(p.form, go), egg: go.egg || null, line: go.line || null, move: gm } };
+  }
   D.branchDue = due; D.branchOptions = options; D.branchBaseOf = baseOf;
+  D.splitDue = splitDue; D.splitOffer = splitOffer; D.splitMoves = allMoves;
 })(typeof window !== "undefined" ? window : globalThis);

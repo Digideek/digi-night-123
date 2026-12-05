@@ -68,7 +68,7 @@
     /* may this keeper take that fallen slime into the horde? "" when yes, else why not */
     MissionSim.prototype._hordeWhyNot = function (p, e) {
       var H = cfg(this), def = this._enemies()[e.type] || {}, m = this._mode ? this._mode() : "", cost;
-      if (!H || !p || p.hasKeeper === false || p.kind === "cpu" || m === "versus" || m === "duel") return "off";
+      if (!H || !p || p.hasKeeper === false || p.kind === "cpu" || m === "versus" || m === "duel" || m === "siege") return "off";   /* Dec 5 (Isaac): no capturing in Night Siege: just you and your team */
       if (def.boss || e.boss || e.emperor || e.lord || e.crown || e.giant || e.plague || e.nem || e.nemesis || e.nemLead != null || e.raider || e.spire || e.wev || e.pvpOf || e.horde != null || e.stdUntil || e.homeGuard || e.siege || e.cart) return "special";
       if (this._isEgg && this._isEgg(p.form)) return "egg";
       if (this._hordeRank(e.type) > this._hordeRank(p.form)) return "rank";

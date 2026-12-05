@@ -310,7 +310,7 @@
           a = this.rng() * Math.PI * 2; d = C.ring[0] + this.rng() * (C.ring[1] - C.ring[0]);
           s = this._snap(p.x + Math.cos(a) * d, p.y + Math.sin(a) * d, 12, 200);
           type = this._siegeType(NK.kind === "swarm" ? night - sw.back : night, NK.kind === "flyer");
-          e = type ? this.spawnEnemy(type, { keepType: true, quiet: true, x: s.x, y: s.y, dwarf: true }) : null;
+          e = type ? this.spawnEnemy(type, { keepType: true, quiet: true, x: s.x, y: s.y, cx: p.x, cy: p.y, dwarf: true }) : null;
           if (e) {
             e.siege = night; made++;
             if (e && this._dwarfStats && C.dwarves) this._dwarfStats(e, night);
@@ -343,7 +343,7 @@
       if (!p) return null;
       bt = this._siegeType(Math.min(C.stages.length, night + 1), false, "giant"); a = this.rng() * Math.PI * 2;
       s = this._snap(p.x + Math.cos(a) * C.ring[1], p.y + Math.sin(a) * C.ring[1], 24, 240);
-      e = bt ? this.spawnEnemy(bt, { keepType: true, boss: true, x: s.x, y: s.y, dwarf: true }) : null;
+      e = bt ? this.spawnEnemy(bt, { keepType: true, boss: true, x: s.x, y: s.y, cx: p.x, cy: p.y, dwarf: true }) : null;
       if (!e) return null;
       e.siege = night; e.giant = G.scale;
       if (this._dwarfStats && C.dwarves) this._dwarfStats(e, night);
@@ -392,7 +392,7 @@
           sg.bossNight = night;
           p = this._siegeNest() || up[(this.rng() * up.length) | 0];
           var bt = this._siegeType(Math.min(C.stages.length, night + 1), false, "boss"), a = this.rng() * Math.PI * 2, s = this._snap(p.x + Math.cos(a) * C.ring[1], p.y + Math.sin(a) * C.ring[1], 16, 200);
-          e = bt ? this.spawnEnemy(bt, { keepType: true, boss: true, x: s.x, y: s.y, dwarf: true }) : null;
+          e = bt ? this.spawnEnemy(bt, { keepType: true, boss: true, x: s.x, y: s.y, cx: p.x, cy: p.y, dwarf: true }) : null;
           if (e) { e.siege = night; if (this._dwarfStats && C.dwarves) this._dwarfStats(e, night); this._siegeToughen(e, night); e.hp = e.maxHp = this._siegeBossHp(night); this.emit({ type: "siege.boss", night: night, enemyType: bt, x: Math.round(s.x), y: Math.round(s.y) }); }
         }
         /* dawn: the ones left run off; everyone standing is paid */

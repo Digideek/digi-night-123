@@ -907,3 +907,12 @@ button.btn.hub-mini.is-shop:hover { background: #e04a80; }
   .has-hub .title-brand { left: 85%; top: 128px; width: min(300px, 25vw); }
   .has-hub .title-sky { right: auto; bottom: auto; left: 85%; top: calc(136px + min(300px, 25vw) * 0.72); transform: translateX(-50%); }
 }
+
+/* Dec 5 (Isaac: the pictures by Story, Survival and Night Siege "are a little too big... overlapping the actual frame of
+   the button"): on the wide menu each picture sits inside its banner, under the top drips and clear of the edges and
+   the SOLO OR CO-OP tag, with its own rounded corners */
+@media (min-width: 1200px) and (min-height: 620px) {
+  #hub .hub-tile.is-mode .hub-art { z-index: 0; align-self: end; width: calc(100% - 16px); height: calc(100% - 44px); margin: 0 0 9px 12px; border-radius: 8px; object-position: center bottom; }
+  #hub .hub-tile.is-mode .hub-tag { z-index: 3; }
+  #hub .hub-tile.is-mode:hover .hub-art { transform: scale(1.03); }
+}

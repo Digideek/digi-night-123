@@ -137,7 +137,7 @@
       a = this.rng() * Math.PI * 2; d = DY.ring[0] + this.rng() * (DY.ring[1] - DY.ring[0]);
       s = this._snap(p.mx + Math.cos(a) * d, p.my + Math.sin(a) * d, 12, 200);
       type = this._dwarfType(night);
-      e = this.spawnEnemy(type, { keepType: true, quiet: true, x: s.x, y: s.y, dwarf: true });
+      e = this.spawnEnemy(type, { keepType: true, quiet: true, x: s.x, y: s.y, cx: p.mx, cy: p.my, dwarf: true });
       if (!e) return;
       e.siege = night; e.scout = 1;
       this._dwarfStats(e, night);

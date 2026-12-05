@@ -632,8 +632,10 @@
     var T = HOME_THEMES[home.th], c, hx, by, x, off = 0, sy = 1, HOLD_ST = 3.2;
     hx = Math.round(W * (W > 260 ? 0.79 : 0.7));
     if (Math.abs(hx - W * cam.eggX) < moundR() * 0.6) hx = Math.round(W * 0.88);
-    by = H; for (x = hx - 20; x <= hx + 20; x++) by = Math.min(by, farY(x));
-    by += 2;
+    /* Dec 5 (Isaac: "lower it a little bit more into the mountain silhouette... doesn't look like it's hovering"): it
+       stands on the lowest point under it, sunk a little into the ridge, not perched on the highest */
+    by = 0; for (x = hx - 22; x <= hx + 22; x++) by = Math.max(by, farY(x));
+    by += 5;
     home.pt += dt;
     if (home.phase === "rise") { off = Math.round((1 - Math.min(1, home.pt / 1.4)) * 14); if (home.pt >= 1.4) { home.phase = "hold"; home.pt = 0; } }
     else if (home.phase === "hold") {

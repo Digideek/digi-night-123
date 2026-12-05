@@ -935,7 +935,7 @@
       run.horde = p.horde || null;
       run.loot = p.loot || null; run.chestN = p.chestN || 0; run.chestCost = p.chestCost || 0;   /* Dec 3: chests (loot-sim.js) */                    /* Dec 1: horde slots, how many are used, who is in it (horde-sim.js) */
       run.statPoints = p.statPoints || 0; run.attrs = p.attrs || null; run.attrBonus = p.attrBonus || null; run.attrParts = p.attrParts || null; if (p.moveMul) run.moveMul = p.moveMul;
-      run.skills = p.skills || null; run.skillPoints = p.skillPoints || 0; run.skillOffer = p.skillOffer || null;
+      run.skills = p.skills || null; run.skillPoints = p.skillPoints || 0; run.skillOffer = p.skillOffer || null; run.splitOffer = p.splitOffer || null;
       run.statPicks = p.statPicks || 0; run.statOffer = p.statOffer || null; run.statAmt = p.statAmt || null; run.rerolls = p.rerolls || 0;     /* Dec 4: a stat to raise with each level-up */
       run.evoHoldUntil = p.evoHoldUntil || 0;
     }
@@ -2301,7 +2301,8 @@
     /* Level-up cards: with a point to spend and an offer waiting, the panel
      * shows the three cards. "Skip" turns to the tree, where the point can
      * go into anything already known. New skills come only from cards. */
-    var offer = (D.SKILL_CARDS && run.skillOffer ? run.skillOffer : []).filter(function (id) { return !SK.blocked(D, run.form, sk, id); });
+    var split = run.splitOffer && run.splitOffer.stay && run.skillOffer && run.skillOffer.indexOf(run.splitOffer.go.move) >= 0 ? run.splitOffer : null;   /* Dec 5: the element split */
+    var offer = (D.SKILL_CARDS && run.skillOffer ? run.skillOffer : []).filter(function (id) { return (split && (id === split.stay.move || id === split.go.move)) || !SK.blocked(D, run.form, sk, id); });
     var cardsOn = !!(D.SKILL_CARDS && run.skillOffer), showCards = pts > 0 && offer.length > 0 && skillsUi.view !== "tree";
     skillsUi.cards = showCards ? offer : null;
     sig = (run.statPicks || 0) + ":" + (run.statOffer || []).join(",") + (run.statAmt || []).join("") + "|" + run.form + "|" + pts + "|" + JSON.stringify(sk) + "|" + (showCards ? "c" : "t") + offer.join(",") + "|" + (run.equip || []).join(",") + "|" + (run.equipN || 0) + "|" + (skillsUi.swap || "") + "|" + (run.level || 1) + "|r" + (run.rerolls || 0);
@@ -2315,7 +2316,14 @@
        * as the three attack rows (○ damage, △ cooldown, ✕ the extra), a holo sticker for NEW or UPGRADE. A passive
        * is a purple Option card. */
       html = "<div class='lu-banner'><b data-px='CHOOSE A CARD'></b><i data-px='JOB LEVEL " + (run.level || 1) + "!'></i><small>" + pts + (pts === 1 ? " point" : " points") + " to spend \u00b7 press 1, 2 or 3</small></div><div class='skill-cards lu-cards'>";
-      for (i = 0; i < offer.length; i++) html += luCard(offer[i], i, sk);      html += "</div>" + statRowHtml() + rerollHtml() + "<button type='button' class='skill-skip' id='skill-skip'>Skip the cards: raise something I already know</button>";
+      if (split) {
+        /* Dec 5: the split: its own element's move keeps it (doubled down), the partner's turns it */
+        var sN = elName(split.from), gN = elName(split.to), dvp = Math.round((((D.BRANCH && D.BRANCH.devoted) || {}).damage || 1) * 100 - 100);
+        html = "<div class='lu-banner lu-split-banner'><b data-px='" + (sN + " OR " + gN).toUpperCase() + "?'></b><i data-px='JOB LEVEL " + (run.level || 1) + "!'></i><small>Your element's big choice, once per run \u00b7 press 1 or 2</small></div><div class='skill-cards lu-cards'>";
+      }
+      for (i = 0; i < offer.length; i++) html += luCard(offer[i], i, sk);      html += "</div>";
+      if (split) html += "<div class='lu-split'><span><b>1</b> Stay " + escTxt(sN) + ": +" + dvp + "% damage and health. Only " + escTxt(sN) + " moves from now on.</span><span><b>2</b> Become " + escTxt(gN) + ": turns into " + escTxt(formNameSafe(split.go.form)) + ". Only " + escTxt(gN) + " moves from now on; your " + escTxt(sN) + " moves go and their points come back.</span></div>";
+      html += statRowHtml() + rerollHtml() + "<button type='button' class='skill-skip' id='skill-skip'>Skip the cards: raise something I already know</button>";
       panel.classList.add("is-cards");
       rows = $("skills-rows");
       rows.innerHTML = html;
@@ -8688,6 +8696,7 @@
     updateHudRevive();
     if (el.promptBar && D.input && D.input.applyGlyphs) {
       el.promptBar.hidden = !(state === "playing" || state === "shop" || state === "paused" || state === "brawl" || state === "levelup");
+      var sendHint = el.promptBar.querySelector("[data-glyph=\"send\"]"); if (sendHint) sendHint.hidden = !!(run && run.mode === "siege");   /* Dec 5: no horde in Night Siege */
       D.input.applyGlyphs(el.promptBar);
     }
     el.hudLevel.textContent = "Lv " + run.level;

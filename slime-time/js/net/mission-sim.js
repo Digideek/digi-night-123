@@ -2501,6 +2501,10 @@
     else if (side === 2) { sy = hy - halfH; sx = hx + (this.rng() * 2 - 1) * halfW; }
     else { sy = hy + halfH; sx = hx + (this.rng() * 2 - 1) * halfW; }
     if (flags.x == null) { var spot = this._snap(sx, sy, 12, 260); sx = spot.x; sy = spot.y; }
+    /* Dec 5: never shut in between cliffs and water (a swimmer or a flyer can get out of anywhere) */
+    /* (only for spawns that pick a spot round a player: wild ones and Night Siege dwarves; a lord on its lair, a nest's
+       guard or a home's keep where they were put) */
+    if (!flags.pocketOk && this._unpocket && (flags.x == null || flags.dwarf || flags.cx != null)) { var cr0 = this._crossFor({ type: type }), up = this._unpocket(sx, sy, cr0, flags.x != null && flags.cx != null ? flags.cx : hx, flags.x != null && flags.cy != null ? flags.cy : hy, 12); sx = up.x; sy = up.y; }
     var hpMul = flags.fodder ? 1 : (wave.hpMul || 1);   /* swarm Babies never toughen up */
     var bosses = this._bosses();
     var isBoss = !!def.boss || !!flags.boss;
@@ -2822,7 +2826,7 @@
     var B = this.data.BURST;
     if (!B || this._isEgg(p.form)) return;
     if (p.burstLeft > 0) {
-      p.burstLeft -= dt;
+      if (!(p.choosing > 0)) p.burstLeft -= dt;        /* Dec 5 (Isaac): the warp's timer waits while you pick a level-up */
       if (p.burstLeft <= 0 || p.downed || p.faint > 0) {
         p.burstLeft = 0; p.burstForm = null; p.burstWeapons = null; p.burstStyle = null; p._burstCfg = null;
         this.emit({ type: "burst.end", id: p.id, x: p.mx, y: p.my });
@@ -3473,6 +3477,7 @@
       key = tx + "," + ty;
       for (k = 0; k < sufs.length; k++) if (nav.solid[key + sufs[k]] !== undefined) delete nav.solid[key + sufs[k]];
     }
+    nav.pk = {};                                                 /* Dec 5: shut-in spots are worked out again too */
     for (k in nav.fields) {
       f = nav.fields[k];
       if (f.R == null || f.tx + f.R < x0 || f.tx - f.R > x1 || f.ty + f.R < y0 || f.ty - f.R > y1) continue;
@@ -3482,7 +3487,9 @@
 
   /* Breadth-first distance field around a target, R tiles each way. */
   MissionSim.prototype._flowField = function (key, x, y, cross) {
-    var T = this._navT, nav = this._nav, R = 20, W = R * 2 + 1;
+    /* Dec 5 (Isaac: "smart enough to go around things to make their way to me"): the map reaches 32 tiles each way
+       (was 20), so a way round a lake or a ridge that bends out past the old edge is still found */
+    var T = this._navT, nav = this._nav, R = 32, W = R * 2 + 1;
     if (cross) key += "|" + cross;
     var tx = Math.floor(x / T), ty = Math.floor(y / T);
     var f = nav.fields[key];
@@ -3526,6 +3533,47 @@
       }
     }
     return f;
+  };
+
+  /* Dec 5 (Isaac: "some enemies can spawn in areas that they can't get out of... between cliffs and water. Make sure
+   * that no one can spawn in an area that they can't get out of"): is this spot shut in? Walks the open ground from it
+   * (no corner cutting, as the path map) until it has found POCKET_OPEN tiles; fewer than that and it's a pocket.
+   * Worked out once per tile, kept with the path maps (forgotten with them when the map changes). */
+  var POCKET_OPEN = 220;
+  MissionSim.prototype._pocket = function (x, y, cross) {
+    if (!this._navReady()) return false;
+    var T = this._navT, nav = this._nav, tx = Math.floor(x / T), ty = Math.floor(y / T), key = tx + "," + ty + "|" + (cross || 0), seen, q, head = 0, n = 0, c, k, nx, ny, sk, DX = [1, -1, 0, 0], DY = [0, 0, 1, -1], sx, sy, b, a;
+    nav.pk = nav.pk || {};
+    if (nav.pk[key] !== undefined) return nav.pk[key];
+    sx = tx; sy = ty;
+    if (this._solid(tx, ty, cross)) {
+      for (b = 0, a = false; b < 9 && !a; b++) { nx = tx + (b % 3) - 1; ny = ty + ((b / 3) | 0) - 1; if (!this._solid(nx, ny, cross)) { sx = nx; sy = ny; a = true; } }
+      if (!a) return (nav.pk[key] = true);
+    }
+    seen = {}; q = [[sx, sy]]; seen[sx + "," + sy] = 1;
+    while (head < q.length && n < POCKET_OPEN) {
+      c = q[head++]; n++;
+      for (k = 0; k < 4; k++) {
+        nx = c[0] + DX[k]; ny = c[1] + DY[k]; sk = nx + "," + ny;
+        if (seen[sk]) continue; seen[sk] = 1;
+        if (this._solid(nx, ny, cross)) continue;
+        q.push([nx, ny]);
+      }
+    }
+    nav.pkN = (nav.pkN || 0) + 1;
+    if (nav.pkN > 6000) { nav.pk = {}; nav.pkN = 0; }
+    return (nav.pk[key] = n < POCKET_OPEN);
+  };
+  /* a spawn spot that isn't shut in: this one, or the nearest open one round the same centre at about the same distance */
+  MissionSim.prototype._unpocket = function (x, y, cross, cx, cy, rad) {
+    if (cross === 1 || cross === 2 || !this._pocket(x, y, cross)) return { x: x, y: y, moved: false };
+    var a0 = Math.atan2(y - cy, x - cx), d0 = Math.sqrt((x - cx) * (x - cx) + (y - cy) * (y - cy)), k, a, d, s, tries = [0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.6, -1.6, 2.2, -2.2, 2.8, -2.8, Math.PI];
+    for (k = 0; k < tries.length * 2; k++) {
+      a = a0 + tries[k % tries.length]; d = d0 * (k < tries.length ? 1 : 1.35);
+      s = this._snap(cx + Math.cos(a) * d, cy + Math.sin(a) * d, rad || 12, 200, cross);
+      if (!this._pocket(s.x, s.y, cross)) return { x: s.x, y: s.y, moved: true };
+    }
+    return { x: x, y: y, moved: false };
   };
 
   /* Clear straight line? Sampled every half tile. */
@@ -4179,7 +4227,7 @@
     pool = RO.ORDER.filter(function (s) { return (p.attrs[s] || 1) < RO.CFG.cap; });
     var want = Math.min(SP.count, pool.length);
     while (out.length < want) { k = pool.splice(Math.floor(this.rng() * pool.length) % pool.length, 1)[0]; out.push(k); }
-    if (SP.hordeChance && this._hordeSlotCost && this._hordeSlotCost(p) != null && this.rng() < SP.hordeChance) out[out.length - 1] = "horde";
+    if (SP.hordeChance && this._hordeSlotCost && this._hordeSlotCost(p) != null && !(this._mode && this._mode() === "siege") && this.rng() < SP.hordeChance) out[out.length - 1] = "horde";   /* Dec 5: no horde in Night Siege */
     p.statOffer = out;
     /* Dec 4: each one rolls its tier (data.js STAT_PICKS.tiers): mostly +1, now and then +2, +3, rarely +4 */
     var T = SP.tiers, sum = 0, rng = this.rng, i;
@@ -4201,6 +4249,11 @@
     if (!SK || !SK.offer || !this.data.SKILL_CARDS || !p || this._isEgg(p.form)) return;
     if (p.kind === "cpu" || p.away || p.hasKeeper === false) return;
     if (!((p.skillPoints || 0) > 0)) { p.skillOffer = null; return; }
+    /* Dec 5: the element split, as two cards (data.js BRANCH.atPick, branches.js splitOffer); it comes first */
+    if (this.data.splitDue && this.data.splitDue(p)) {
+      if (!p.splitOffer) p.splitOffer = this.data.splitOffer(p, this.rng);
+      if (p.splitOffer) { p.skillOffer = [p.splitOffer.stay.move, p.splitOffer.go.move]; return; }
+    }
     if (p.skillOffer && p.skillOffer.length) return;
     p.skillOffer = SK.offer(this.data, p.form, p.skills || {}, this.rng, this.data.SKILL_CARDS.count);
   };
@@ -4430,7 +4483,7 @@
         attrBonus: this._ro() ? this._jobBonus(p) : null, attrParts: this._ro() ? this._attrParts(p) : null,
         moveMul: p.stats ? [Math.round(p.stats.budSpeedMul * 100), Math.round(p.stats.speedMul * 100), Math.round((p.stats.trackSpeed || 0) * 100), p.stats.boots || 0, Math.round(p.stats.magnetMul * 100)] : null,
         burst: Math.floor(p.burst || 0), burstLeft: p.burstLeft > 0 ? Math.round(p.burstLeft * 10) / 10 : 0, burstForm: p.burstLeft > 0 ? p.burstForm : null, burstStyle: p.burstLeft > 0 ? p.burstStyle : null, shiny: !!p.shiny, shinyBoost: p.shinyBoost || 0, passives: p.passives || [],
-        evoOffer: p.evoOffer || null, elemOffer: p.elemOffer || null, soak: p.soak || null, elemCan: p.elemCan || null, branchOffer: p.branchOffer || null, devoted: p.devoted ? 1 : 0, stb: stBits(p), flavor: p.flavor || null, evoCount: p.evoCount || 0, holdbacks: p.holdbacks || 0, evoHoldUntil: p.evoHoldUntil || 0,
+        evoOffer: p.evoOffer || null, elemOffer: p.elemOffer || null, soak: p.soak || null, elemCan: p.elemCan || null, branchOffer: p.branchOffer || null, splitOffer: p.splitOffer || null, devoted: p.devoted ? 1 : 0, stb: stBits(p), flavor: p.flavor || null, evoCount: p.evoCount || 0, holdbacks: p.holdbacks || 0, evoHoldUntil: p.evoHoldUntil || 0,
         farmVisitIndex: p.farmVisitIndex, pendingFarm: p.pendingFarm,
         lastFarmAt: p.lastFarmAt || 0, farmDueAt: p.farmDueAt,
         pendingBrawl: !!p.pendingBrawl, lastBrawlLevel: p.lastBrawlLevel,

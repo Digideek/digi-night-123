@@ -1143,6 +1143,8 @@
       /* shown at once here; the host applies the same tree rules */
       /* (17z33) the skills live in this player's slow record, not the fast one */
       var sl2 = Object.assign({}, G.slow || {}, m), sk2 = Object.assign({}, (G.slow && G.slow.skills) || m.skills || {});
+      /* Dec 5: the element split's cards: the host turns the slime (or not); just close the cards here */
+      if (sl2.splitOffer && sl2.splitOffer.stay && (intent.skill === sl2.splitOffer.stay.move || intent.skill === sl2.splitOffer.go.move)) { G.overrides.push({ n: G.intentN, f: { skillOffer: null, splitOffer: null } }); return { ok: true, pending: true }; }
       if (!D.SKILLS || !((sl2.skillPoints || 0) > 0) || D.SKILLS.blocked(D, sl2.form, sk2, intent.skill)) return { ok: false, reason: "Can't learn that yet" };
       if (D.SKILL_CARDS && !(sk2[intent.skill] > 0) && sl2.skillOffer && sl2.skillOffer.indexOf(intent.skill) < 0) return { ok: false, reason: "New skills come from level-up cards" };
       sk2[intent.skill] = (sk2[intent.skill] || 0) + 1;

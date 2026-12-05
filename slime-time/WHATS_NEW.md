@@ -2,6 +2,41 @@
 
 ## What changed
 
+### b190 (Dec 5) - GPU textures freed; blank frames retried
+- Isaac (video, Night Siege, day 3): his big ice slime vanished for most of each hop while walking; its name and bars stayed. Every frame draws fine on its own (checked every ice slime, plain and hit-flash), in 2D and in headless WebGL; the difference is his graphics card.
+- Cause (best reading): js/gl/renderer.js gave every slime frame (and every tint, hit flash, infected look) its own texture and never freed one: a canvas the game dropped kept its texture forever (only known through a WeakMap). Once the card was full, uploads failed; the out-of-memory check only runs every 0.4-1 s, so failed uploads in between were cached as empty textures and drawn as nothing for good.
+- Now: every texture is listed (with a WeakRef to its canvas); every 120 frames, textures whose canvas is gone are deleted, and over 900 loaded, ones not drawn for 900 frames are freed (they reload when drawn). An upload that fails for room sweeps at once and retries, so it shows that frame. When out-of-memory is spotted, the uploads since the last check are forgotten so they reload instead of staying blank. The renderer's own textures (white, clear, circles, atlas) are never swept.
+- New test: scripts/gl-sweep-test.js (a fake graphics card that runs out of room).
+
+### b189 (Dec 5) - No spawning shut in; better pathing round obstacles
+- Isaac: enemies spawn in little areas between cliffs and water they can't get out of; make them go around things to reach him.
+- mission-sim.js _pocket: walks the open ground from a spot until 220 tiles are found; fewer and it's shut in (cached per tile, forgotten on map changes). _unpocket: swaps a shut-in spawn for open ground round the same centre at about the same distance (swimmers and flyers exempt). spawnEnemy uses it for spawns that pick a spot round a player: wild ones (no flags.x) and Night Siege dwarves (flags.cx/cy, passed by dwarf-sim.js and siege-sim.js). Lords on lairs, nest guards, home guards and other placed spawns stay where they're put; flags.pocketOk skips it (horde-water-test's placed followers).
+- _flowField: the path map reaches 32 tiles each way (was 20), so a way round that bends past the old edge is found.
+- New test: scripts/pocket-path-test.js (fails on the old code: pocket spawns, and a 60-tile wall never got round).
+
+### b188 (Dec 5) - No capturing in Night Siege
+- Isaac: you can still capture dwarves in Night Siege; take it out, it's just you and your teammates.
+- horde-sim.js _hordeWhyNot: "off" in siege, so no catch spots (mission-sim.js _catchSpot) and no capture prompt or button. mission-sim.js _rollStatOffer: no horde slot card in siege. game.js: the Horde attack hint is hidden in siege.
+- New test: scripts/siege-nocapture-test.js.
+
+### b187 (Dec 5) - The element split is two level-up cards
+- Isaac: at level 5, two moves, a water move or an ice move; water keeps you water (no more ice moves), ice turns you into the ice slime (only ice moves). All five pairs; replaces the Baron split.
+- data.js BRANCH.atPick. branches.js splitDue/splitOffer/splitMoves: from CLEAR.level, a player's base-element slime before the Baron gets two cards: a move only its element has, and one only the partner has (fire/magma share fire's moves: two different fire moves). The partner's slime is at the same stage of its line (sameStage). The old Baron split (branchDue) is now only for CPU slimes.
+- mission-sim.js _rollOffer: the split's cards come first; splitOffer in the snapshot. progression.js _splitPick (from skill.add): go = _applyForm to the partner's slime, old-element moves removed with their points refunded (its free starter excepted), eggForm set; stay = devoted. Emits branch.picked (opens the egg, toast) and skill.add. A reroll deals a new split.
+- online.js: the split's cards go straight to the host. game.js: the cards are titled "WATER OR ICE?" with a line under each saying what it does. css .lu-split.
+- New test: scripts/split-cards-test.js; branch-test.js now tests the CPU Baron split.
+
+### b186 (Dec 5) - Warp timer pauses on level-up
+- Isaac: the warp (R) timer kept running out while he was on a level-up.
+- mission-sim.js _updateBurst: burstLeft doesn't count down while p.choosing > 0 (the level-up pick window, solo and online).
+- New test: scripts/burst-pause-test.js.
+
+### b185 (Dec 5) - Menu pictures fit, castle sits in the ridge
+- Isaac: the mode pictures overlap their banners' frames; lower the castle into the mountain silhouette so it doesn't hover.
+- css/hub.css (wide menu): each mode picture sits inside its banner, under the drips, clear of the edges and the SOLO OR CO-OP tag, with rounded corners; the tag stays on top.
+- title-scene.js drawHome: the home stands on the lowest point of the ridge under it, 5 px into it (was the highest point, 2 px).
+- (The Dec 5 Hatchery/Duel removal was stopped at Isaac's word before shipping; this build starts from b184.)
+
 ### b184 (Dec 4) - Old checker removed
 - Isaac: "Delete it." Removed scripts/validate-evo.js: it still expected the old neglect morph routes and had been failing since before b170. Not one of the tests; nothing used it.
 

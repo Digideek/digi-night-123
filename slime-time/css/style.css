@@ -3123,3 +3123,8 @@ body.touch-ui #spec-bar { bottom: max(150px, env(safe-area-inset-bottom)); }
 .lu-reroll kbd { background: #120a22; border-radius: 4px; padding: 1px 5px; font-size: 11px; }
 .lu-reroll:hover:not([disabled]) { filter: brightness(1.2); }
 .lu-reroll[disabled] { opacity: 0.45; cursor: default; }
+
+/* Dec 5: the element split on the level-up cards */
+.lu-split { display: flex; gap: 12px; justify-content: center; margin: 6px auto 4px; max-width: 760px; }
+.lu-split span { flex: 1; background: rgba(12, 10, 28, 0.8); border: 2px solid #6a58c8; border-radius: 10px; padding: 7px 10px; color: #e8e2ff; font: 600 12.5px/1.35 system-ui, sans-serif; }
+.lu-split b { display: inline-block; min-width: 18px; margin-right: 4px; text-align: center; background: #ffd23a; color: #1a1030; border-radius: 4px; }

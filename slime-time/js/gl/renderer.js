@@ -132,6 +132,7 @@
     this._textures = [];
     this._texMap = typeof WeakMap !== "undefined" ? new WeakMap() : null;
     this._texId = 0;
+    this._recs = []; this._frameN = 0;   /* Dec 5: every loaded texture, for the sweep (sweepTextures) */
     this._white = null;
     this._circle = null;
     this._ring = null;
@@ -195,6 +196,7 @@
     this._none = this._makeClear();
     this._circle = this._makeCircle(false);
     this._ring = this._makeCircle(true);
+    [this._white, this._none, this._circle, this._ring].forEach(function (r) { if (r) r.keep = true; });   /* Dec 5: never swept */
     gl.disable(gl.DEPTH_TEST);
     gl.enable(gl.BLEND);
     this._setBlend(false);
@@ -208,6 +210,7 @@
       self.ok = false;
       self._texMap = typeof WeakMap !== "undefined" ? new WeakMap() : null;
       self._textures = [];
+      self._recs = [];
       self._white = self._circle = self._ring = self._none = null;
       self._aRec = null;               /* the page itself is kept: it goes back up whole once restored */
       self._curTex = null;
@@ -252,7 +255,7 @@
         A = this._atlas = { canvas: c, g: g, W: ATLAS_W, H: ATLAS_H, x: 0, y: 0, rowH: 0, resets: 0 };
         this._atlasClear();
       }
-      var rec = this.upload(A.canvas, { nearest: false, wrap: "clamp" });
+      var rec = this.upload(A.canvas, { nearest: false, wrap: "clamp" }); if (rec) rec.keep = true;
       if (rec && rec !== this._white && rec !== this._none) {
         this._aRec = rec;
         this._wu = 2 / A.W; this._wv = 2 / A.H;      /* the middle of the 4x4 white patch */
@@ -286,7 +289,7 @@
     this._atlasClear();
     A.resets++;
     this.stats.textResets = A.resets;
-    if (this._aRec) this._aRec = this.upload(A.canvas, { dirty: true, nearest: false, wrap: "clamp" });
+    if (this._aRec) { this._aRec = this.upload(A.canvas, { dirty: true, nearest: false, wrap: "clamp" }); if (this._aRec) this._aRec.keep = true; }
   };
 
   /* fully transparent: what a failed upload draws as (Nov 21: it used to be solid white) */
@@ -306,8 +309,42 @@
     this.flush();
     if (this._curTex === rec) this._curTex = null;
     try { this.gl.deleteTexture(rec.tex); } catch (e) {}
+    rec.tex = null; rec.dead = true;
     this._texMap.delete(src);
     this.stats.live = Math.max(0, (this.stats.live || 0) - 1);
+  };
+
+  /* Dec 5 (Isaac: his ice slime vanished every other moment while walking, late in a Night Siege): every frame of
+   * every slime is its own texture on the graphics card, and before this nothing let go of them. A canvas the
+   * game threw away (an old tint, a hit flash, an infected look) kept its texture for good, since the game only
+   * knew it by that canvas. The card filled up, the next upload failed, and the frame drew as nothing.
+   * Now, now and then: a texture whose canvas is gone is freed, and once a lot are loaded, the ones not drawn for
+   * a while are freed too (they load again the moment they're drawn). When an upload fails for lack of room,
+   * room is made at once and it tries again, so the frame still shows. */
+  var SWEEP_EVERY = 120, SOFT_LIVE = 900, IDLE_FRAMES = 900;
+  Renderer.prototype.sweepTextures = function (urgent) {
+    var L = this._recs, keep = [], i, r, src, gl = this.gl, n = this.stats.live || 0, idle = urgent ? 30 : IDLE_FRAMES, freed = 0;
+    if (!gl || !L) return 0;
+    this.flush();
+    for (i = 0; i < L.length; i++) {
+      r = L[i];
+      if (!r || r.dead || !r.tex) continue;
+      src = r.ref ? r.ref.deref() : r.src;
+      if (r.keep) { keep.push(r); continue; }
+      if (r.ref && !src) {                                     /* its canvas is gone: nobody can draw it again */
+        try { gl.deleteTexture(r.tex); } catch (e) {} r.tex = null; r.dead = true; n--; freed++; continue;
+      }
+      if ((urgent || n > SOFT_LIVE) && this._frameN - (r.used || 0) > idle && src) {
+        if (this._curTex === r) this._curTex = null;
+        try { gl.deleteTexture(r.tex); } catch (e2) {} r.tex = null; r.dead = true;
+        if (this._texMap) this._texMap.delete(src);
+        n--; freed++; continue;
+      }
+      keep.push(r);
+    }
+    this._recs = keep;
+    this.stats.live = Math.max(0, n); this.stats.freed = (this.stats.freed || 0) + freed;
+    return freed;
   };
 
   Renderer.prototype._makeCircle = function (ring) {
@@ -330,8 +367,10 @@
     var rec = this._texMap && this._texMap.get(src);
     if (rec && rec.tex && !opts.dirty) {
       rec.nearest = opts.nearest != null ? opts.nearest : rec.nearest;
+      rec.used = this._frameN;
       return rec;
     }
+    if (rec && !rec.tex) rec = null;                       /* freed by the sweep: load it again */
     var gl = this.gl;
     var tex = rec && rec.tex ? rec.tex : gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, tex);
@@ -353,18 +392,35 @@
          * every 0.4 s still catches running out of memory within a frame or two */
         if (tNow - (this._errAt || 0) > ((this.stats.live || 0) > 600 ? 400 : 1000)) {
           this._errAt = tNow;
-          if (gl.getError() === gl.OUT_OF_MEMORY) failed = true;
+          if (gl.getError() === gl.OUT_OF_MEMORY) {
+            failed = true;
+            /* Dec 5: any of the uploads since the last look may have come up empty too: forget them, so each loads
+               again the next time it's drawn instead of drawing as nothing for good */
+            var sc = this._since || [], si, sr;
+            for (si = 0; si < sc.length; si++) { sr = sc[si]; if (sr && sr.tex && !sr.keep) { var ss = sr.ref ? sr.ref.deref() : sr.src; try { gl.deleteTexture(sr.tex); } catch (e4) {} sr.tex = null; sr.dead = true; if (ss && this._texMap) this._texMap.delete(ss); this.stats.live = Math.max(0, (this.stats.live || 0) - 1); } }
+          }
+          this._since = [];
         }
       }
     } catch (e) {
       failed = true;
+    }
+    if (failed && !opts._retry && this.sweepTextures(true) > 0) {
+      /* Dec 5: out of room: make room and try once more, so it shows this frame */
+      if (!rec) { try { gl.deleteTexture(tex); } catch (e3) {} }
+      var o2 = {}, ok2; for (ok2 in opts) o2[ok2] = opts[ok2]; o2._retry = true;
+      return this.upload(src, o2);
     }
     if (failed) {
       /* draw nothing this frame (not a white block) and try again next time */
       if (!rec) { try { gl.deleteTexture(tex); } catch (e2) {} }
       return this._none || this._white;
     }
+    var fresh = !rec;
     rec = rec || { tex: tex, id: ++this._texId, w: src.width || 1, h: src.height || 1 };
+    rec.used = this._frameN;
+    if (fresh && this._recs) { if (typeof WeakRef !== "undefined") rec.ref = new WeakRef(src); else rec.src = src; this._recs.push(rec); }
+    if ((src.width || 0) * (src.height || 0) > 4096) { this._since = this._since || []; if (this._since.length < 400) this._since.push(rec); }
     rec.w = src.width || rec.w;
     rec.h = src.height || rec.h;
     rec.nearest = !!opts.nearest;
@@ -411,6 +467,8 @@
     if (opt) this.setCamera(opt);
     var gl = this.gl;
     if (!gl || this.lost) return;
+    this._frameN++;
+    if (this._frameN % SWEEP_EVERY === 0) this.sweepTextures(false);   /* Dec 5 */
     gl.viewport(0, 0, this.canvas.width, this.canvas.height);
     gl.clearColor(0.027, 0.07, 0.14, 1);
     gl.clear(gl.COLOR_BUFFER_BIT);
