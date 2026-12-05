@@ -96,6 +96,26 @@
     return (official[id] && official[id].scale) || (OFFICIAL_MANIFEST[id] && OFFICIAL_MANIFEST[id].scale) || 1;
   }
 
+  /* Dec 5 (Isaac: "start small and slowly, as the stages go, all the way up... the size that Nimbor is right now is
+   * the final size. I want only the final guy to be that size... every size a little bit smaller on the way down"):
+   * each stage has its height on screen (STAGE_H, in screen pixels; Nimbor, a Baron, stood 104 before this), and
+   * every slime is drawn near its stage's height. Within a stage they still differ, but less than before
+   * (STAGE_KEEP: how much of a slime's own difference from its stage's usual height it keeps). STAGE_NOW: how tall
+   * each stage stood before (the middle one), measured Dec 5. A lord, a Crystal, any custom sheet is left as drawn. */
+  var STAGE_H = { "Seedling I": 20, "Seedling II": 28, Knight: 42, Warden: 60, Baron: 60, King: 80, Emperor: 104, "Emperor+": 104 };
+  var STAGE_NOW = { "Seedling I": 19, "Seedling II": 26, Knight: 41, Warden: 69, Baron: 99, King: 69, Emperor: 120, "Emperor+": 138 };
+  var STAGE_KEEP = 0.25;
+  function stageOf(id) {
+    var T = global.EVO_TREE, D = global.DBH, sp = (T && T.species && T.species[id]) || (D && D.SPECIES && D.SPECIES[id]);
+    return sp ? (sp.stage || sp.stageKey || null) : null;
+  }
+  function stageFit(id, h) {
+    var A = atlasIndex[id], st, want, now;
+    if (!h || (A && A.custom)) return 1;
+    st = stageOf(id); want = STAGE_H[st]; now = STAGE_NOW[st];
+    if (!want || !now) return 1;
+    return want * Math.pow(h / now, STAGE_KEEP) / h;
+  }
   function pickOfficialScale(id) {
     ensureHeight(id);
     var src = official[id] && official[id].idle && official[id].idle[0];
@@ -116,6 +136,7 @@
     } else {
       base = manifestScale(id) || 1;
     }
+    base *= stageFit(id, nativeH * base);
     if (!src) return base;
     /* On phones, keep large forms (Bolbum, Pluboom) from swallowing the viewport. */
     if (Math.max(nativeW, nativeH) < 90) return base;
@@ -288,11 +309,33 @@
     var gap = rec.gap == null ? 1 : rec.gap;
     var fw = rec.w, fh = rec.h, cols = rec.cols || Math.max(1, (rec.idle || 0) + (rec.walk || 0));
     var meta0 = OFFICIAL_MANIFEST[id] || {};
+    /* Dec 5 (Isaac: the big slimes, and only the big ones, vanished for most of each hop, even on the title screen):
+     * cutting a frame straight out of a very wide sheet (a big slime's is ~4000 px across) through the graphics card
+     * could come out empty on his card, and the frame then stayed blank for good. So the sheet is put on a plain
+     * memory canvas once and each frame is copied out pixel for pixel, which the card has no part in. A frame that
+     * still comes out empty is counted (DBH.spriteCheck, sprite-check.html) and cut the old way instead. */
+    var whole = null, wg = null;
+    try {
+      whole = document.createElement("canvas"); whole.width = img.width; whole.height = img.height;
+      wg = whole.getContext("2d", { willReadFrequently: true });
+      if (wg) { wg.imageSmoothingEnabled = false; wg.drawImage(img, 0, 0); } else whole = null;
+    } catch (e0) { whole = wg = null; }
     function frameAt(i) {
       var col = i % cols, row = Math.floor(i / cols);
       var sx = col * (fw + gap), sy = row * (fh + gap);
-      var m = makeCanvas(fw, fh);
+      var m = makeCanvas(fw, fh), d, k, n = 0;
       m.ctx.imageSmoothingEnabled = false;
+      if (wg) {
+        try {
+          d = wg.getImageData(sx, sy, fw, fh);
+          for (k = 3; k < d.data.length; k += 16) if (d.data[k] > 20) { n++; if (n > 8) break; }
+          m.ctx.putImageData(d, 0, 0);
+          if (n > 8) return m.canvas;
+          var SC = (global.DBH = global.DBH || {}).spriteCheck || (global.DBH.spriteCheck = { empty: 0, list: [] });
+          SC.empty++; if (SC.list.length < 40) SC.list.push(id + "#" + i);
+        } catch (e1) {}
+      }
+      m.ctx.clearRect(0, 0, fw, fh);
       m.ctx.drawImage(img, sx, sy, fw, fh, 0, 0, fw, fh);
       return m.canvas;
     }
@@ -2278,7 +2321,7 @@
     drawProp: drawProp,
     officialScale: officialScale,
     bodyRadius: bodyRadius,
-    visualHeight: visualHeight,
+    visualHeight: visualHeight, STAGE_H: STAGE_H,
     visualWidth: visualWidth,
     drawPartner: drawPartner,
     frameFilter: FRAME_FILTER,
@@ -2306,6 +2349,7 @@
     litKeepers: litKeepers,
     headAnchor: headAnchor,
     lastHatAnchor: lastHatAnchor,
+    _frames: function (id) { return official[id] || null; },   /* Dec 5: sprite-check.js */
     clearLastDraw: function () { lastDraw.sheet = null; },
     bakeAll: bakeAll,
     loadOfficial: loadOfficialSprites,

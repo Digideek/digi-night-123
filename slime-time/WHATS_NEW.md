@@ -2,6 +2,16 @@
 
 ## What changed
 
+### b192 (Dec 5) - Big slime frames cut without the GPU; sprite check page
+- Isaac: still vanishing through every jump after b190, and big slimes on the title screen too; small ones never. So not GPU memory (b190's guess; that change stays, it's still a real leak). The title draws on a plain 2D canvas and the game through WebGL, and both lose it: the frames themselves must come out blank on his machine.
+- sprites.js sliceAtlas: the sheet is drawn once to a willReadFrequently (memory) canvas and each frame is copied out with getImageData/putImageData, not drawImage from a ~4000 px wide picture. A frame that comes out empty is counted (DBH.spriteCheck) and cut the old way.
+- New js/sprite-check.js: index.html?check=<form> shows the form four ways (the game's frames, the old cut, the game's hop drawing, the raw sheet) with the GPU name and empty-frame counts. New start-sprite-check.bat (host-game.js --page check=nimbor). sprites._frames(id) exposed for it.
+
+### b191 (Dec 5) - Size grows stage by stage
+- Isaac: Nimbor (a Baron) looked like a final form; start small and grow a little each stage, only the final form at Nimbor's size.
+- sprites.js stageFit in pickOfficialScale: each stage has its height on screen (STAGE_H: Seedling 20, Squire 28, Knight 42, Baron/Warden 60, King 80, Emperor and Emperor+ 104 = Nimbor's old 104). A slime keeps a quarter of its own difference from its stage's old usual height (STAGE_NOW, measured; STAGE_KEEP 0.25), so a stage still varies a little. Custom sheets (lords, Crystals, Brood Mother) are left as they were. Before: Barons stood ~99, Kings ~69, Emperors ~120.
+- Body size for bumping follows the picture (bodyRadius), so Barons are a bit smaller to hit now, Kings a bit bigger.
+
 ### b190 (Dec 5) - GPU textures freed; blank frames retried
 - Isaac (video, Night Siege, day 3): his big ice slime vanished for most of each hop while walking; its name and bars stayed. Every frame draws fine on its own (checked every ice slime, plain and hit-flash), in 2D and in headless WebGL; the difference is his graphics card.
 - Cause (best reading): js/gl/renderer.js gave every slime frame (and every tint, hit flash, infected look) its own texture and never freed one: a canvas the game dropped kept its texture forever (only known through a WeakMap). Once the card was full, uploads failed; the out-of-memory check only runs every 0.4-1 s, so failed uploads in between were cached as empty textures and drawn as nothing for good.

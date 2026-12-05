@@ -576,7 +576,7 @@ server.on("listening", function () {
   if (flag("tunnel") && publicFrom !== "option") startCloudflared();
   pollNgrok();
   setInterval(pollNgrok, 5000).unref();
-  if (!flag("no-open")) openBrowser("http://localhost:" + PORT);
+  if (!flag("no-open")) openBrowser("http://localhost:" + PORT + (opt("page", "") ? "/?" + String(opt("page", "")).replace(/[^a-z0-9=_]/gi, "") : ""));   /* Dec 5: --page check opens the sprite check */
 });
 if (!fs.existsSync(path.join(ROOT, "index.html"))) {
   console.error("Game files not found at " + ROOT + "\nKeep host-game.js next to the slime-time folder.");
