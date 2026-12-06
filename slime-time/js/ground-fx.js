@@ -46,7 +46,7 @@
   /* a slime goes by: id (to know how far it moved), where its feet are, what it is, whether it is moving */
   function slime(id, x, y, form, moving, inWater) {
     var L = last[id], dx, dy, d, el, g, r;
-    cur[id] = { x: x, y: y, t: now, r: sizeOf(form) * 1.3, el: elementOf(form) };
+    cur[id] = { x: x, y: y, t: now, r: sizeOf(form) * 1.3, el: elementOf(form), form: form, cap: stageCap(form) || (cur[id] && cur[id].cap) || 1, a: cur[id] && cur[id].a };   /* (Dec 5: kept from frame to frame, so the pick-up check sees it) */
     if (!L) { last[id] = { x: x, y: y, sp: 0 }; return; }
     dx = x - L.x; dy = y - L.y; d = dx * dx + dy * dy;
     press(x, y);
@@ -351,6 +351,15 @@
    * out from how big its body was last drawn. Full, it rolls over the rest. */
   var BIT = 16;
   function capOf(a) { if (!a) return 1; var w = a.w * 0.72, h = (a.bh || a.w) * 0.5; return Math.max(1, Math.min(10, Math.floor((w / (BIT * 0.95)) * (h / (BIT * 0.95)) + 0.35))); }
+  /* Dec 5 (Isaac: "the small one can only pick up one, and then the bigger it gets, the more pieces it can pick up. But
+   * the first stage is the only one that can only pick up one"). Since sizes grow by stage (sprites.js STAGE_H), the
+   * body-size rule left nearly every slime at one. Now each stage holds a set number; bits shrink a little to fit. */
+  var STAGE_CAP = [1, 2, 3, 4, 5, 6];       /* Seedling, Squire, Knight, Baron, King, Emperor */
+  function stageCap(form) {
+    if (!form || !D.SPECIES || !D.SPECIES[form] || D.SPECIES[form].hatchTo || !D.moveStageIdx) return 0;
+    var i = D.moveStageIdx(form);
+    return STAGE_CAP[Math.max(0, Math.min(STAGE_CAP.length - 1, i))];
+  }
   function room(id) {
     var s = cur[id], n = (belly[id] || []).length, f = 0, i;
     for (i = 0; i < flying.length; i++) if (flying[i].id === id) f++;
@@ -379,8 +388,11 @@
       /* anyone rolling over it? */
       for (var i = 0; i < ids.length; i++) {
         id = ids[i]; s = cur[id]; if (!s || now - s.t > 0.3) continue;
-        dx = s.x - x; dy = s.y - y; r = s.r * 0.9;
-        if (dx * dx + dy * dy * 2 < r * r && room(id)) {
+        /* Dec 5 (Isaac: "I have to sit in exactly the right spot and wait a second... If I touch it, I want it to just get
+         * sucked up"): touching is enough. Its reach is its body as drawn (or its size) plus the bit's own half-width,
+         * and it is taken even when the slime is full: the oldest one inside dissolves to make room (drawBelly). */
+        dx = s.x - x; dy = s.y - y; r = Math.max(s.r, s.a && s.a.w ? s.a.w * 0.5 : 0) + 10;
+        if (dx * dx + dy * dy * 1.3 < r * r) {
           picked.set(key, now);
           flying.push({ id: id, kind: kind, x0: x, y0: y, t: now, rot: h01(cx, cy, 5) < 0.5 });
           pt = 1; break;
@@ -399,7 +411,8 @@
     if (!s || !a) return;
     el = s.el;
     cx = a.x; cy = a.y + (a.bh || a.w) * 0.7; rx = a.w * 0.3; ry = (a.bh || a.w) * 0.2;
-    s.cap = capOf(a);
+    s.fit = capOf(a); s.cap = stageCap(s.form) || s.fit; s.a = { x: a.x, y: a.y, w: a.w, bh: a.bh || a.w };   /* (its drawn body: how far it reaches to pick bits up) */
+    var shrink = s.cap > s.fit ? Math.max(0.5, Math.sqrt(s.fit / s.cap)) : 1;     /* more than its body fits at full size: smaller bits */
     /* bits on their way in: a quick arc into the slime */
     for (i = flying.length - 1; i >= 0; i--) {
       f = flying[i]; if (f.id !== id) continue;
@@ -408,7 +421,7 @@
         flying.splice(i, 1);
         B = belly[id] = belly[id] || [];
         B.push({ kind: f.kind, t: now, ph: Math.random() * 6.28, sp: 0.6 + Math.random() * 0.6, rot: f.rot });
-        if (B.length > s.cap) B[0].t = Math.min(B[0].t, now - BELLY_LIFE + 0.8);     /* grew smaller (a new form)? the oldest dissolves */
+        for (k = 0; k < B.length - s.cap; k++) B[k].t = Math.min(B[k].t, now - BELLY_LIFE + 0.8);     /* full (or a new, smaller form)? the oldest dissolve to make room */
         sparks.push({ x: cx, y: cy - ry, vx: 0, vy: -20, t: now, life: 0.4, c: "#ffffff", g: 0 });     /* blup */
         continue;
       }
@@ -429,8 +442,8 @@
       var ang = Math.sin(now * 0.5 * q.sp + q.ph) * 1.2 + q.ph;
       /* eaten: whole for the first stretch, then it wears away pixel by pixel to nothing, shedding crumbs */
       var eat = Math.max(0, Math.min(1, (life - BELLY_LIFE * 0.3) / (BELLY_LIFE * 0.68)));
-      if (!(eat > 0 && debrisEaten(ctx, q.kind, bx, by, BIT / 16 * Math.max(0.3, grow), ang, eat, (GOO[el] || GOO.clear).c[0])))
-        debrisArt(ctx, q.kind, bx, by, Math.max(0.3, grow * fade) * 1.6 * (BIT / 16), q.rot, ang);   /* one size for all, drifting and slowly turning */
+      if (!(eat > 0 && debrisEaten(ctx, q.kind, bx, by, BIT / 16 * Math.max(0.3, grow) * shrink, ang, eat, (GOO[el] || GOO.clear).c[0])))
+        debrisArt(ctx, q.kind, bx, by, Math.max(0.3, grow * fade) * 1.6 * (BIT / 16) * shrink, q.rot, ang);   /* one size for all, drifting and slowly turning */
       if (eat > 0 && eat < 1 && Math.random() < 0.05 + eat * 0.08) {
         var Pc = pixelsOf(Math.max(0, DEB_KINDS.indexOf(q.kind))), cr = Pc && Pc[(Math.random() * Pc.length) | 0];
         sparks.push({ x: bx + (Math.random() - 0.5) * 8, y: by + (Math.random() - 0.5) * 6, vx: (Math.random() - 0.5) * 6, vy: -6 - Math.random() * 8, t: now, life: 0.9, c: cr ? cr.c : "#ffffff", g: -4 });
@@ -440,6 +453,6 @@
   }
   function reset() { dots.length = 0; sparks.length = 0; ripples.length = 0; last = {}; flat.clear(); picked.clear(); cur = {}; belly = {}; flying.length = 0; }
 
-  D.groundFx = { _age: function (id, ages) { (belly[id] || []).forEach(function (q, i) { q.t = now - (ages[i] || 0); }); }, _capMe: function () { return cur.me && cur.me.cap || 1; }, capOf: capOf, stuff: function (id, kinds) { belly[id] = kinds.map(function (k, i) { return { kind: k, t: now - i * 0.5, ph: i * 1.3, sp: 0.7 + i * 0.1, rot: i % 2 === 0 }; }); }, _dbg: function () { return { picked: picked.size, flying: flying.length, cur: JSON.stringify(cur).slice(0, 200) }; }, bellyOf: function (id) { return (belly[id] || []).map(function (q) { return q.kind; }); }, drawDebris: drawDebris, drawBelly: drawBelly, debrisArt: debrisArt, drawLand: drawLand, slime: slime, press: press, squash: squash, update: update, drawUnder: drawUnder, drawOver: drawOver, reset: reset, elementOf: elementOf, GOO: GOO };
+  D.groundFx = { _age: function (id, ages) { (belly[id] || []).forEach(function (q, i) { q.t = now - (ages[i] || 0); }); }, _capMe: function () { return cur.me && cur.me.cap || 1; }, capOf: capOf, stageCap: stageCap, STAGE_CAP: STAGE_CAP, stuff: function (id, kinds) { belly[id] = kinds.map(function (k, i) { return { kind: k, t: now - i * 0.5, ph: i * 1.3, sp: 0.7 + i * 0.1, rot: i % 2 === 0 }; }); }, _dbg: function () { return { picked: picked.size, flying: flying.length, cur: JSON.stringify(cur).slice(0, 200) }; }, bellyOf: function (id) { return (belly[id] || []).map(function (q) { return q.kind; }); }, drawDebris: drawDebris, drawBelly: drawBelly, debrisArt: debrisArt, drawLand: drawLand, slime: slime, press: press, squash: squash, update: update, drawUnder: drawUnder, drawOver: drawOver, reset: reset, elementOf: elementOf, GOO: GOO };
   if (typeof module !== "undefined" && module.exports) module.exports = D.groundFx;
 })(typeof window !== "undefined" ? window : globalThis);

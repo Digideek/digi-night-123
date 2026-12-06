@@ -983,7 +983,7 @@
       { id: "m_leech", kind: "charm", rarity: "rare", name: "Leech Charm", text: "A critical hit heals 1% of your slime's health.", fx: { leech: 0.01 } },
       { id: "m_clock", kind: "charm", rarity: "prismatic", name: "Old Clock", text: "Warp bursts last a second longer.", fx: { burstTime: 1 } },
       { id: "m_prism", kind: "charm", rarity: "prismatic", name: "Prism Shard", text: "Three times the chance of a shiny morph.", fx: { shiny: 3 } },
-      { id: "u_protein", kind: "cons", rarity: "common", name: "Protein", text: "Your slime hatches at job level 3, with two skill points to spend.", fx: { level: 3 } },
+      { id: "u_protein", kind: "cons", rarity: "common", name: "Protein", text: "Your slime hatches at level 3, with two skill points to spend.", fx: { level: 3 } },
       { id: "u_lucky", kind: "cons", rarity: "rare", name: "Lucky Charm", text: "The first morph this run is 20 times likelier to turn shiny.", fx: { luckyShiny: 20 } },
       { id: "u_wind", kind: "cons", rarity: "prismatic", name: "Second Wind", text: "Once this run, a blow that would finish your slime leaves it on half health instead.", fx: { wind: 1 } },
       /* 17z33: small head starts */
@@ -2164,7 +2164,11 @@
     /* The keeper's (base) level: the same XP gems as the partner, `xpMul`
      * times the requirement (7 since Nov 18; it was 3.5). Status points and what the six stats do follow
      * the classic RPG rules in js/ro-stats.js. Wiped when the run ends. */
-    KEEPER_LEVEL: { xpMul: 7, luckyEvoPer: 0.004, luckyEvoMax: 0.25 },
+    KEEPER_LEVEL: { xpMul: 7, luckyEvoPer: 0.004, luckyEvoMax: 0.25,
+      /* Dec 5 (Isaac: "there doesn't need to be two bars and two XPs and two levels"): one level. The old Base level is
+       * the slime's level now (mission-sim.js _keeperXp), shown once; its stat growth comes one point every `statEvery`
+       * levels, so the pace stays about what the slow Base level gave (it needed 7x the XP). */
+      one: true, statEvery: 2 },
     /* Eggs beyond the five starters open by defeating that Seedling in the wild:
      * `first` for the first egg won, `step` more for each one after. */
     EGG_UNLOCK: { first: 1000, step: 250, common: ["plub", "nimb", "pomi", "morbi", "brimi"], starters: ["clear"]   /* Dec 2: only the Clear Egg is open at first; the rest are earned (CLEAR) */ },

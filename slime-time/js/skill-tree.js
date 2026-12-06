@@ -168,7 +168,7 @@
     for (i = 0; i < fi.sibs.length; i++) { sib = fi.sibs[i]; if (sib !== id && lvOf(skills, sib) > 0) taken.push(sib); }
     cap = fi.fork === 3 && skills && skills["#x"] ? (R.lastPicks || 2) : 1;
     if (taken.length >= cap) return "Closed: you took " + nameOf(data, taken[0]);
-    if (lv < fi.fork * R.every) return "Opens at Job Lv " + (fi.fork * R.every);
+    if (lv < fi.fork * R.every) return "Opens at Lv " + (fi.fork * R.every);
     return null;
   }
   /* the fork a slime may pick from right now: the moves on offer, or [] */

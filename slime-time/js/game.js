@@ -1304,9 +1304,9 @@
       } else if (e.type === "level" && e.skillPoints != null) {
         /* the fireworks go up first; the skill window follows a moment later so it does not cover them */
         if (e.pause > 0 && (state === "playing")) levelWinQueue = { t: state === "playing" ? LEVEL_FX.windowDelay : 0, pause: e.pause, hold: !!e.hold, lock: e.lock == null ? !!e.hold : !!e.lock, level: e.level };
-        else if (e.pause > 0 && missionAuth && e.id === missionLocalId) { missionAuth.act({ type: "breather.end", id: missionLocalId }); showNoticeToast("Job level " + e.level + "!  +1 skill point. Press K to spend it."); }
-        else showNoticeToast("Job level " + e.level + "!  +1 skill point. Press K to spend it.");
-        addFloat(run.mx, run.my - 44, "Job Lv " + e.level + "!", "#9fe8ff");
+        else if (e.pause > 0 && missionAuth && e.id === missionLocalId) { missionAuth.act({ type: "breather.end", id: missionLocalId }); showNoticeToast("Level " + e.level + "!  +1 skill point. Press K to spend it."); }
+        else showNoticeToast("Level " + e.level + "!  +1 skill point. Press K to spend it.");
+        addFloat(run.mx, run.my - 44, "Lv " + e.level + "!", "#9fe8ff");
         levelFxJob(run.mx, budHeadY(run.form, run.my));
       } else if (e.type === "level" && state === "playing") {
         /* pendingLevels / offers applied from snapshot */
@@ -2291,7 +2291,7 @@
     chip.hidden = !on;
     if (!on) { panel.hidden = true; skillsUi.open = false; return; }
     var pts = run.skillPoints || 0, sk = run.skills || {}, t, act, firing = {}, html = "", i, s, list, e, def, lv, why, sig, rows, btns, ml, ico, cv, g, p, legacy;
-    $("skills-chip-text").textContent = "Job Lv " + (run.level || 1) + (pts ? "" : "  \u00b7  Skills" + kh("skills"));
+    $("skills-chip-text").textContent = "Lv " + (run.level || 1) + (pts ? "" : "  \u00b7  Skills" + kh("skills"));
     var sp = statPickOn() ? run.statPicks : 0;
     $("skills-chip-badge").hidden = !pts && !sp;
     $("skills-chip-badge").textContent = (pts ? pts + (pts === 1 ? " pt" : " pts") : "") + (pts && sp ? " + " : "") + (sp ? sp + " stat" : "") + kh("skills");
@@ -2309,7 +2309,7 @@
     if (sig === skillsUi.sig) return;
     skillsUi.sig = sig;
     if (showCards) {
-      $("skills-title").textContent = ((D.SPECIES[run.form] && D.SPECIES[run.form].name) || "Slime") + "  \u00b7  Job Lv " + (run.level || 1);
+      $("skills-title").textContent = ((D.SPECIES[run.form] && D.SPECIES[run.form].name) || "Slime") + "  \u00b7  Lv " + (run.level || 1);
       $("skills-points").textContent = "Choose one  (" + pts + (pts === 1 ? " point" : " points") + " to spend)";
       /* 17z33 (Isaac picked "E · Card Slash"): each card a slime card. A move is a slime card in its element's
        * colours: the partner's stage in the corner, Pure / Wild / Blight, the silver Card Slash stripe, its numbers
@@ -2355,7 +2355,7 @@
     if (fanTree) html += "<div class='skill-group is-attack'>\u2726 " + (((D.CLEAR || {}).names || {})[fanEl] || fanEl) + " moves: your path</div>" +
       "<div class='fan-wrap'><canvas id='fan-cv' width='360' height='252'></canvas><div class='fan-cap' id='fan-cap'>Tap a move to see it. Gold is yours, green is open now; picking one closes its neighbour and all under it.</div></div>";
     else if (D.CLEAR && run.form === D.CLEAR.form) html += "<div class='skill-note'>A Clear Slime has no element yet. At level " + D.CLEAR.level + " you choose one, and its moves show here.</div>";
-    $("skills-title").textContent = ((D.SPECIES[run.form] && D.SPECIES[run.form].name) || "Slime") + "  \u00b7  Job Lv " + (run.level || 1);
+    $("skills-title").textContent = ((D.SPECIES[run.form] && D.SPECIES[run.form].name) || "Slime") + "  \u00b7  Lv " + (run.level || 1);
     $("skills-points").textContent = "Skill points: " + pts;
     for (s = 0; s < SK.SLOTS.length; s++) {
       list = t.slots[SK.SLOTS[s]];
@@ -2441,7 +2441,7 @@
     }
     /* the fork levels, down the right */
     g.font = "bold 9px Trebuchet MS, sans-serif"; g.textAlign = "right"; g.fillStyle = "#7f93b8";
-    for (i = 1; i <= 3; i++) g.fillText("Job Lv " + i * R.every, 358, [0, 62, 126, 190][i]);
+    for (i = 1; i <= 3; i++) g.fillText("Lv " + i * R.every, 358, [0, 62, 126, 190][i]);
     /* the lines first */
     for (i = 0; i < nodes.length; i++) {
       n = nodes[i]; par = n.parent && by[n.parent];
@@ -2548,7 +2548,7 @@
     if (statsUi.open || pts < (statsUi.seen || 0)) statsUi.seen = pts;
     panel.hidden = !statsUi.open;
     if (!statsUi.open) return;
-    $("stats-title").textContent = (D.STAT_PICKS && D.STAT_PICKS.on) ? "Your stats   \u00b7   Job Lv " + (run.level || 1) : "Base Lv " + lvl + "   \u00b7   Job Lv " + (run.level || 1);
+    $("stats-title").textContent = (D.STAT_PICKS && D.STAT_PICKS.on) ? "Your stats   \u00b7   Lv " + (run.level || 1) : "Base Lv " + lvl + "   \u00b7   Lv " + (run.level || 1);
     $("stats-xp-fill").style.width = Math.round(clamp((run.keeperXp || 0) / (run.keeperXpNext || 1), 0, 1) * 100) + "%";
     $("stats-points").textContent = (D.STAT_PICKS && D.STAT_PICKS.on) && !pts ? "Every level-up lets you raise one of a few stats (they change each time)." : "Status points: " + pts;
     /* 17z33: Classic-RPG-style. Left: each stat as your points + one green bonus, with +1 / +10. Right: the
@@ -5752,7 +5752,7 @@
       if (levelWinQueue.t <= 0) {
         f = levelWinQueue; levelWinQueue = null;
         if (run && !run.ended && (state === "playing")) levelWindow(f.pause, f.hold, f.lock);
-        else if (missionAuth && run && !run.ended) { missionAuth.act({ type: "breather.end", id: missionLocalId }); showNoticeToast("Job level " + f.level + "!  +1 skill point. Press K to spend it."); }
+        else if (missionAuth && run && !run.ended) { missionAuth.act({ type: "breather.end", id: missionLocalId }); showNoticeToast("Level " + f.level + "!  +1 skill point. Press K to spend it."); }
       }
     }
     if (!run) { levelFx.length = 0; return; }
@@ -6681,7 +6681,7 @@
       if (!me) return;
       camX = e.x; camY = e.y; run.ended = false;
       showNoticeToast("You fell, but you are not out. You are an egg again, back near the start where the land is gentle. Your stats kept" +
-        (e.peak > 3 ? "; it earns extra XP until it is near job level " + e.peak + " again." : "."), "is-season");
+        (e.peak > 3 ? "; it earns extra XP until it is near level " + e.peak + " again." : "."), "is-season");
       noticeToastTimer = 6; sfx("level");
     } else if (e.type === "bounty.set") {
       showNoticeToast(me ? "You have beaten " + e.streak + " players in a row: there is a " + e.bits + " Bit bounty on your head!" : who + " is on a " + e.streak + " win streak: " + e.bits + " Bit bounty on them.", "is-season is-war");
@@ -7690,7 +7690,7 @@
       var myInfo = online() && D.online.playerInfo && D.online.netId ? (D.online.playerInfo(D.online.netId()) || {}) : {};
       nameTags.push({ x: run.x, y: run.y, label: (D.profile && D.profile.name && D.profile.name()) || myInfo.name || "You", col: myInfo.color || "#ffd23a" });
       /* the keeper's own (slow) XP bar, in violet so it is not mistaken for the partner's */
-      if (state !== "evolution" && run.keeperXpNext > 0 && D.KEEPER_LEVEL && !isEggForm(run.form)) {
+      if (state !== "evolution" && run.keeperXpNext > 0 && D.KEEPER_LEVEL && !D.KEEPER_LEVEL.one && !isEggForm(run.form)) {   /* Dec 5: one level, one bar */
         var tw = 26, tx0 = Math.round(run.x - tw / 2), ty0 = Math.round(run.y - 50), tr = clamp((run.keeperXp || 0) / run.keeperXpNext, 0, 1), tp = run.statPoints > 0;
         ctx.fillStyle = "rgba(8,10,22,0.8)";
         ctx.fillRect(tx0 - 1, ty0 - 1, tw + 2, 5);
@@ -8783,7 +8783,7 @@
       tags.innerHTML = th;
     }
     function tile(v, l) { return "<div class='pause-tile'><b>" + v + "</b><span>" + l + "</span></div>"; }
-    if (tiles) tiles.innerHTML = tile(run.level || 1, "Job level") + tile(run.keeperLevel || 1, "Base level") + tile(run.kills || 0, "KOs") + tile(run.bits || 0, "Drops");
+    if (tiles) tiles.innerHTML = (D.KEEPER_LEVEL && D.KEEPER_LEVEL.one ? tile(run.level || 1, "Level") : tile(run.level || 1, "Job level") + tile(run.keeperLevel || 1, "Base level")) + tile(run.kills || 0, "KOs") + tile(run.bits || 0, "Drops");
     function meter(label, v, cls, note) {
       return "<div class='pause-meter'><span>" + label + "</span><div class='pause-track'><i class='" + cls + "' style='width:" + Math.round(clamp(v, 0, 100)) + "%'></i></div><b>" + Math.round(v) + (note ? " <small>" + note + "</small>" : "") + "</b></div>";
     }

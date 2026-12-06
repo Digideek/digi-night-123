@@ -44,13 +44,13 @@
   add("Growth", "shiny", "One in a Thousand", "Have a slime turn shiny", 3);
   add("Growth", "facet", "Hidden Facet", "Find the form nobody talks about", 4, S);
   ladder("Growth", "shinies", function (n) { return "Have " + n + " slimes turn shiny"; }, [[3, "sh3", "Glitter", 4], [10, "sh10", "Prism", 4]]);
-  add("Growth", "jl10", "Apprentice", "Reach job level 10 in a run", 1);
-  add("Growth", "jl25", "Adept", "Reach job level 25 in a run", 2);
-  add("Growth", "jl50", "Master", "Reach job level 50 in a run", 3);
-  add("Growth", "jl75", "Grandmaster", "Reach job level 75 in a run", 4);
-  add("Growth", "bl10", "Level Head", "Reach job level 15 in a run", 1);          /* Dec 4: base level is gone from the screen; these three moved to job level (Isaac) */
-  add("Growth", "bl25", "Seasoned", "Reach job level 35 in a run", 2);
-  add("Growth", "bl50", "Sage", "Reach job level 60 in a run", 3);
+  add("Growth", "jl10", "Apprentice", "Reach level 10 in a run", 1);
+  add("Growth", "jl25", "Adept", "Reach level 25 in a run", 2);
+  add("Growth", "jl50", "Master", "Reach level 50 in a run", 3);
+  add("Growth", "jl75", "Grandmaster", "Reach level 75 in a run", 4);
+  add("Growth", "bl10", "Level Head", "Reach level 15 in a run", 1);          /* Dec 4: base level is gone from the screen; these three moved to job level (Isaac) */
+  add("Growth", "bl25", "Seasoned", "Reach level 35 in a run", 2);
+  add("Growth", "bl50", "Sage", "Reach level 60 in a run", 3);
   add("Growth", "sk10", "Signature Move", "Take one skill all the way to level 10", 2);
   add("Growth", "st50", "Specialist", "Raise a single stat to 50", 3);
   add("Growth", "burst", "Warp Speed", "Set off a warp burst", 1);

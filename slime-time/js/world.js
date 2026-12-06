@@ -957,7 +957,7 @@
       /* liquids: 1 water, 2 lava. Each pulls back from the other (and from cliffs), so where a lava field
          meets a lake there is a strip of bank with an outline on both sides, never one straight seam */
       lq[k] = m0 === MAT.WATER ? (bM[k] && bM[k].solidWater ? 2 : 1) : 0;
-      vW[k] = m0 === MAT.CLIFF || lq[k] === 2 ? -1 : (lq[k] === 1 && !fzM[k] ? 1 : 0);
+      vW[k] = m0 === MAT.CLIFF || lq[k] === 2 ? -1 : (lq[k] === 1 ? 1 : 0);      /* Dec 5: frozen water is still water under its ice (the ice is painted over it, below) */
       vA[k] = m0 === MAT.CLIFF || lq[k] === 2 ? -1 : (lq[k] === 1 ? 1 : 0);
       vL[k] = m0 === MAT.CLIFF || lq[k] === 1 ? -1 : (lq[k] === 2 ? 1 : 0);
       vP[k] = m0 === MAT.CLIFF ? -1 : (m0 === MAT.PATH ? 1 : 0);
@@ -979,6 +979,29 @@
       bgrid[iy * VG + ix] = valueNoise((cx * N - 4 + ix * 4) / 30, (cy * N - 4 + iy * 4) / 30, seed + 617);
       bgrid2[iy * VG + ix] = valueNoise((cx * N - 4 + ix * 4) / 30, (cy * N - 4 + iy * 4) / 30, seed + 619);
     }
+    /* Dec 5 (Isaac: the ice over a lake "looks like squares... make it look less like it's a tile of ice at a time and
+     * more like actual ice growing over"). Ice is worked out per art pixel like the shores: the frozen tiles blurred,
+     * against a threshold that a fine world-space noise shakes, so it spreads in round, frosty-edged sheets. code 5. */
+    var vF = new Float32Array(M * M), anyF = new Uint8Array(M * M), ffA = new Float32Array(PW * PW), IG = ((N + 8) >> 1) + 2, igrid = null;
+    for (k = 0; k < M * M; k++) vF[k] = fzM[k] ? 1 : 0;
+    for (iy = 1; iy < M - 1; iy++) for (ix = 1; ix < M - 1; ix++) {
+      q = iy * M + ix; if (lq[q] !== 1) continue;
+      for (k = -1; k <= 1 && !anyF[q]; k++) for (j = -1; j <= 1; j++) if (fzM[q + k * M + j]) { anyF[q] = 1; break; }
+    }
+    function iceThr(ax, ay) {
+      if (!igrid) { igrid = new Float32Array(IG * IG); for (var yy = 0; yy < IG; yy++) for (var xx = 0; xx < IG; xx++) igrid[yy * IG + xx] = valueNoise((cx * N - 4 + xx * 2) / 3.2, (cy * N - 4 + yy * 2) / 3.2, seed + 733) * 0.6 + valueNoise((cx * N - 4 + xx * 2) / 11, (cy * N - 4 + yy * 2) / 11, seed + 739) * 0.4; }
+      var ox = ax + 4, oy = ay + 4, g0 = (oy >> 1) * IG + (ox >> 1), u = (ox & 1) / 2, v = (oy & 1) / 2;
+      var n = (igrid[g0] * (1 - u) + igrid[g0 + 1] * u) * (1 - v) + (igrid[g0 + IG] * (1 - u) + igrid[g0 + IG + 1] * u) * v;
+      return 0.5 + (n - 0.5) * 0.55;
+    }
+    function iceAt(o, q, lx, ly, ix, iy) {
+      var f = 0, w, c0, k, j;
+      for (k = -1; k <= 1; k++) for (j = -1; j <= 1; j++) {
+        c0 = q + k * M + j; if (iy + k < 0 || iy + k >= M || ix + j < 0 || ix + j >= M) c0 = q;
+        f += vF[c0] * WT[ly * 3 + k + 1] * WT[lx * 3 + j + 1];
+      }
+      return f;
+    }
     /* a tile whose eight neighbours are all the same material needs no blur: it is that material throughout */
     var uni = new Uint8Array(M * M);
     for (iy = 1; iy < M - 1; iy++) for (ix = 1; ix < M - 1; ix++) {
@@ -991,7 +1014,7 @@
     for (ay = -E; ay < N + E; ay++) for (ax = -E; ax < N + E; ax++) {
       iy = (ay + 16 * R) >> 4; ix = (ax + 16 * R) >> 4; q = iy * M + ix; m0 = mats[q]; o = (ay + E) * PW + ax + E;
       if (m0 === MAT.CLIFF) { code[o] = 0; continue; }
-      if (fzM[q]) { code[o] = 4; continue; }
+      if (uni[q] && fzM[q]) { code[o] = 5; liqT[o] = q; ffA[o] = 1; continue; }       /* Dec 5: ice all round: ice */
       if (uni[q]) { code[o] = m0 === MAT.WATER ? 3 : (m0 === MAT.PATH ? 2 : 1); liqT[o] = q; continue; }
       fw = 0; fa = 0; fl = 0; fp = 0; lx = (ax + 16 * R) & 15; ly = (ay + 16 * R) & 15;
       for (k = -1; k <= 1; k++) for (j = -1; j <= 1; j++) {
@@ -1018,10 +1041,15 @@
           }
           liqT[o] = bq;
         }
+        /* Dec 5: on or beside frozen water, this water pixel may be under the ice */
+        if (c0 === 1 && (anyF[q] || fzM[q])) {
+          fw = iceAt(o, q, lx, ly, ix, iy) - iceThr(ax, ay); ffA[o] = fw;
+          if (fw >= 0) { code[o] = 5; liqT[o] = fzM[q] ? q : liqT[o]; }
+        }
       } else code[o] = fp >= thr ? 2 : 1;
     }
     /* how far each water pixel is from the bank (1-5, 5 = further): a two-sweep city-block distance */
-    for (o = 0; o < PW * PW; o++) { c0 = code[o]; dist[o] = (c0 === 3 || c0 === 4) ? 5 : 0; }
+    for (o = 0; o < PW * PW; o++) { c0 = code[o]; dist[o] = (c0 === 3 || c0 === 4 || c0 === 5) ? 5 : 0; }
     for (ay = 0; ay < PW; ay++) for (ax = 0; ax < PW; ax++) {
       o = ay * PW + ax; if (!dist[o]) continue;
       if (ax > 0 && dist[o - 1] + 1 < dist[o]) dist[o] = dist[o - 1] + 1;
@@ -1068,6 +1096,23 @@
       o = (ay + E) * PW + ax + E; pc = code[o]; dd = dist[o];
       bayer = BAYER[(ax & 1) + ((ay & 1) << 1)];
       pB = Bs[ti];
+      if (pc === 5) {
+        /* Dec 5: ice, painted in world space (no tile seams): clearer and cloudier patches, long hairline cracks,
+         * a frosted white rim at its edge, glints; still a touch of the water's blue under it */
+        Bq = bM[liqT[o]] || pB; dd = ffA[o];
+        n = valueNoise(wx / 9, wy / 9, seed + 741); h = hash2(wx, wy, seed + 743);
+        col = mixHex(mixHex((Bq && Bq.w0) || "#1c6874", "#9fd0e6", 0.6), "#e2f3fb", 0.3 + 0.45 * n + h * 0.08);
+        tf = valueNoise(wx / 23, wy / 23, seed + 747);
+        if (Math.abs(tf - 0.5) < 0.012) col = mixHex(col, "#5f93b3", 0.55);                          /* cracks */
+        else if (Math.abs(tf - 0.5) < 0.024) col = mixHex(col, "#ffffff", 0.35);
+        if (dd < 0.05) col = mixHex(col, "#f6fcff", 0.75);                                            /* the frosty rim */
+        else if (dd < 0.1) col = mixHex(col, "#ffffff", 0.35);
+        if (h > 0.992) col = "#ffffff";
+        if (dist[o] <= 2) col = mixHex(col, EDGE_INK, dist[o] === 1 ? 0.7 : 0.35);                   /* still outlined at the bank */
+        rgbOf(col);
+        for (j = 0; j < SCALE; j++) for (k = 0; k < SCALE; k++) { f = i + (j * W + k) * 4; d[f] = r; d[f + 1] = g; d[f + 2] = b2; }
+        continue;
+      }
       if ((pc === 1 || pc === 2) && mixB[(iy + R) * M + ix + R]) pB = borderBiome(ax, ay, (iy + R) * M + ix + R, bayer);
       else if (pc === 3 && dd > 1) {
         pB = bM[liqT[o]];
@@ -1100,7 +1145,7 @@
         cv = 1;
         if (mt !== MAT.GRASS) { if (masks[ti] === undefined) masks[ti] = neighborMask(cx * CHUNK + ix, cy * CHUNK + iy, mt); cv = coverage(lx, ly, masks[ti]); }
         lip = pc === 2 && lipAt(o);
-        if (pc !== own || cv < 0.999 || (pc === 3 && dd <= 3) || lip || pB !== Bs[ti]) {
+        if (pc !== own || cv < 0.999 || (pc === 3 && dd <= 3) || lip || pB !== Bs[ti] || (pc === 3 && fzM[(iy + R) * M + ix + R])) {
           B = pB; vr = (hash2(cx * CHUNK + ix, cy * CHUNK + iy, seed + 40) * 6) | 0;
           q = pc === 1 ? 0 : pc === 2 ? (lip ? 2 : 1) : (dd === 1 ? 3 : dd === 2 ? 4 : dd === 3 ? 5 : 6);
           ck = (B ? B.id : "") + "|" + season; cc = shoreCache[ck] || (shoreCache[ck] = {});
@@ -1137,6 +1182,7 @@
           else if (tf[2] && lx === tf[0] + 2 && ly === tf[1]) { r *= 0.8; g *= 0.85; b2 *= 0.8; }
         }
       } else if (pc === 3 && dd > 3 && !(pB && (pB.solidWater || pB.id === "snow"))) {
+        if (ffA[o] < 0 && ffA[o] > -0.07) { r += (214 - r) * 0.4; g += (238 - g) * 0.4; b2 += (248 - b2) * 0.4; }   /* Dec 5: slush at the ice's edge */
         dp = Math.max(0, Math.min(1, (dep((ax + 0.5) / 16, (ay + 0.5) / 16) - 0.9) / 2.2));
         dp = Math.round(dp * 6 + (bayer - 0.375)) / 6;
         /* the shallows: lighter and a little greener; the deep: darker */

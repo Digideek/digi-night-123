@@ -27,7 +27,7 @@ ok(ch.element === "fire" && ch.primary.length === 1 && ch.primary[0].id === "pla
 ok(pool.primary === "plainSpurt" && pool.starter === D.FAN_STARTER.fire, "it starts with Plain Spurt and " + W[pool.starter].name);
 const f = FAN.fire, A = f[0][0], B = f[1][0], A1 = f[0][1][0][0], A2 = f[0][1][1][0], B1 = f[1][1][0][0], T = f[0][1][0][1];
 let s = { plainSpurt: 1, "#lv": 1 }; s[pool.starter] = 1;
-ok(/Job Lv 10/.test(SK.blocked(D, "plub", s, A)) && /Job Lv 10/.test(SK.blocked(D, "plub", s, B)), "fork 1 is shut before Job level 10");
+ok(/Lv 10\b/.test(SK.blocked(D, "plub", s, A)) && /Lv 10\b/.test(SK.blocked(D, "plub", s, B)), "fork 1 is shut before Job level 10");
 ok(SK.blocked(D, "plub", s, pool.starter) === null, "the starter can be raised from the first level");
 ok(SK.offer(D, "plub", s, () => 0.5, 3).every(id => !INFO[id]), "and no fan move is offered yet");
 s["#lv"] = 10;
@@ -36,12 +36,12 @@ ok(SK.offer(D, "plub", s, () => 0.5, 3).sort().join() === [A, B].sort().join(), 
 ok(/first/.test(SK.blocked(D, "plub", s, A1)), "fork 2 needs a fork 1 pick first");
 s[A] = 1;
 ok(/Closed/.test(SK.blocked(D, "plub", s, B)) && /Closed/.test(SK.blocked(D, "plub", s, B1)), "take " + W[A].name + ": " + W[B].name + " closes, with everything under it");
-ok(/Job Lv 20/.test(SK.blocked(D, "plub", s, A1)), "fork 2 waits for Job level 20");
+ok(/Lv 20\b/.test(SK.blocked(D, "plub", s, A1)), "fork 2 waits for Job level 20");
 ok(SK.blocked(D, "plub", s, A) === null, "the move you own can always be raised");
 s["#lv"] = 20;
 ok(SK.offer(D, "plub", s, () => 0.5, 3).sort().join() === [A1, A2].sort().join(), "at 20 the cards are its own two: " + W[A1].name + " or " + W[A2].name);
 s[A1] = 1;
-ok(/Closed/.test(SK.blocked(D, "plub", s, A2)) && /Job Lv 30/.test(SK.blocked(D, "plub", s, T[0])), "pick one, the other closes; fork 3 waits for Job level 30");
+ok(/Closed/.test(SK.blocked(D, "plub", s, A2)) && /Lv 30\b/.test(SK.blocked(D, "plub", s, T[0])), "pick one, the other closes; fork 3 waits for Job level 30");
 s["#lv"] = 30;
 ok(SK.offer(D, "plub", s, () => 0.5, 3).sort().join() === T.slice().sort().join(), "at 30 the cards are its own three: " + T.map(id => W[id].name).join(", "));
 s[T[0]] = 1;

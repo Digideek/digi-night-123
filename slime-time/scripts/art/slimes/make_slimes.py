@@ -309,13 +309,34 @@ def render(el,size,rar,anim,f,decor):
     cl=Wl//2+g["dx"]; Gl=Hl-1               # the coarse grid the small details are placed on
     if K>1: g=dict(g); g.update(ar=g["ar"]*K,al=g["al"]*K,hh=g["hh"]*K,lift=g["lift"]*K,a=g["a"]*K)
     c=cl*K; G=H-1
+    # Dec 5 (Isaac: the flat-bottomed slimes "stay flat no matter if they're airborne... move as if it were a liquid or a
+    # gel"). OPT["sag"] (the Melty Ooze body): off the ground, the base pulls in and the bottom hangs down in a round
+    # drop, by how high it is in its hop (the same beats sprites.js hopAt lifts it by); it spreads flat again on landing.
+    AIR=0.0
+    if OPT.get("sag") and anim=="walk":
+        p_=f/float(WALK_N)
+        if size=="giant": AIR=max(0.0,math.sin(2*math.pi*p_-2.2))*0.9
+        elif HOP_T[1]<=p_<HOP_T[2]: AIR=math.sin(math.pi*(p_-HOP_T[1])/(HOP_T[2]-HOP_T[1]))
+    # Dec 5, round 2 (Isaac: "even more... like a reverse water drop... the liquid would kind of stay to the ground, so it
+    # would turn into an egg shape as it goes up, and then flatten back out as it goes down"): a deep round drop under it,
+    # the base drawn in to meet it, and the top narrowed: bottom-heavy, like an egg
+    SAG=0.40*AIR; PINCH=0.30*AIR; TOPN=0.30*AIR
+    if SAG and size=="giant": g=dict(g); g["lift"]=g["lift"]+SAG*g["hh"]+K      # room under it for the drop
+    elif SAG: g=dict(g); g["lift"]=max(g["lift"],SAG*g["hh"]+K)                 # (a small one: it is in the air anyway)
+    def shape_(nx_,t_,size_):
+        if not SAG: return shape(nx_,t_,size_)
+        nxp=nx_*(1+PINCH*np.clip((0.32-t_)/0.32,0,1.6)+TOPN*np.clip((t_-0.25)/0.75,0,1)**1.4)   # the base pulls in, the top narrows
+        up=shape(nxp,np.maximum(t_,0.0),size_)
+        rb=np.abs(nx_*(1+PINCH))/0.98
+        hang=(t_<0)&(t_>=-SAG*np.sqrt(np.clip(1-rb**2,0,1)))&shape(nxp,np.zeros_like(t_)+0.001,size_)   # a round, full drop
+        return (up&(t_>=0))|hang
     ys,xs=np.mgrid[0:H,0:W]; py=ys+.5
     LEAN=g.get("lean",0.0); TAP=g.get("tap",0.0)
     px=xs+.5-c-LEAN*np.maximum(0,G-g["lift"]-py)
     nx=np.where(px>=0,px/g["ar"],px/g["al"]); t=(G-g["lift"]-py)/g["hh"]
     if TAP: nx=nx*(1+TAP*(np.clip(t,0,1)-0.45))
     fa=f if anim=="idle" else int(f*13/WALK_N)        # the little things inside tick at the old pace, however many walk frames there are
-    body=shape(nx,t,size)
+    body=shape_(nx,t,size)
     mask=body.copy()
     stalks=[]
     if size=="tiny":
@@ -341,7 +362,7 @@ def render(el,size,rar,anim,f,decor):
     yc=G-g["lift"]-.34*g["hh"]
     def layer(k):
         nx2=nx/k; t2=(G-g["lift"]-(yc+(py-yc)/k))/g["hh"]
-        return shape(nx2,t2,size)&body
+        return shape_(nx2,t2,size)&body
     def edge(m):
         e=np.zeros_like(m); e[1:,:]|=m[1:,:]&~m[:-1,:]; e[:-1,:]|=m[:-1,:]&~m[1:,:]
         e[:,1:]|=m[:,1:]&~m[:,:-1]; e[:,:-1]|=m[:,:-1]&~m[:,1:]; return e

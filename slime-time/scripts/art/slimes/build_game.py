@@ -4,7 +4,7 @@ Usage: build_game.py <species.json> <game_dir>   (game_dir = .../slime-time)"""
 import sys, os, json, random
 import numpy as np
 from PIL import Image
-import make_slimes as M, looks as L
+import make_slimes as M, looks as L, flair as FL
 from multiprocessing import Pool
 SP=json.load(open(sys.argv[1])); GAME=sys.argv[2]; OUT=os.path.join(GAME,"assets","sprites","atlases-slimes")
 ELMAP={"fire":"fire","ice":"ice","water":"water","nature":"earth","beast":"earth","wind":"wind","machine":"lightning","slime":"poison","dark":"dark","holy":"light","clear":"clear","magma":"magma"}
@@ -35,15 +35,15 @@ def one(id_):
     rec=None
     for suf,gl,db,sw in VARS:
         if el=="clear": gl,db,sw=1,False,None                  # the Clear Slime is always plain see-through, in all five files
-        L.setlook({'glass':gl,'debris':db,'elder':elder,'eyes':SP[id_].get('eyes'),'mouth':SP[id_].get('mouth'),'swirl':sw},ov)
+        L.setlook({'glass':gl,'debris':db,'elder':elder,'eyes':SP[id_].get('eyes'),'mouth':SP[id_].get('mouth'),'swirl':sw,'sag':body==3},ov)      # sag: the Melty Ooze body droops like gel in the air (make_slimes.py)
         M.GEOM["tiny"]=dict(M.GEOM["tiny"]); M.FACE["tiny"]=dict(M.FACE["tiny"])
         M.GEOM["tiny"]["a"]=min(11.0,M.GEOM["tiny"]["a"]*1.25); M.GEOM["tiny"]["h"]*=1.3; M.FACE["tiny"]["mt"]=.70
         dec=M.make_decor(el,size,rar,random.Random("slime-"+id_))
         if sw: dec=[d_ for d_ in dec if d_["kind"] in("shard",)]      # a swirled body carries no specks of its element
-        fr=[M.render(el,size,rar,"idle",f,dec) for f in range(16)]
+        fr=[FL.apply(id_,M.render(el,size,rar,"idle",f,dec),"idle",f,16) for f in range(16)]      # flair.py: the Dec 5 Emperors' own features
         if rec is None:
             M.render(el,size,rar,"idle",0,dec); bh,bw=M.LAST_BOX
-        fr+=[M.render(el,size,rar,"walk",f,dec) for f in range(M.WALK_N)]
+        fr+=[FL.apply(id_,M.render(el,size,rar,"walk",f,dec),"walk",f,M.WALK_N) for f in range(M.WALK_N)]
         W,H=M.frame_size(size); n=len(fr)
         cols=(n+1)//2                                   # two rows, so the widest sheet stays about 4000 across
         atlas=np.zeros((2*H+1,cols*(W+1)-1,4),np.uint8)

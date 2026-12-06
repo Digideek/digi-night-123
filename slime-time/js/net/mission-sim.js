@@ -1811,6 +1811,11 @@
     }
     return p.attrs;
   };
+  /* the level the stat growth counts: the Base level, or with one level (data.js KEEPER_LEVEL.one) one point every statEvery levels */
+  MissionSim.prototype._statLevel = function (p) {
+    var TL = this.data && this.data.KEEPER_LEVEL, lv = p.keeperLevel || 1;
+    return TL && TL.one ? 1 + Math.floor((lv - 1) / (TL.statEvery || 1)) : lv;
+  };
   MissionSim.prototype._jobBonus = function (p) {
     var RO = this._ro(), fam = this.data.moveFamilyOf ? this.data.moveFamilyOf(p.form) : null;
     var pa = this._attrParts(p);
@@ -1820,7 +1825,7 @@
   MissionSim.prototype._attrParts = function (p) {
     var RO = this._ro(), fam = this.data.moveFamilyOf ? this.data.moveFamilyOf(p.form) : null, keeper = !(p.kind === "cpu" || p.hasKeeper === false);
     return {
-      level: keeper ? RO.levelBonus(p.keeperLevel || 1, fam) : RO.jobBonus(0, fam, 0),
+      level: keeper ? RO.levelBonus(this._statLevel(p), fam) : RO.jobBonus(0, fam, 0),
       evo: RO.jobBonus(this._isEgg(p.form) ? 0 : (p.evoCount || 0), fam, 0),
       farm: keeper && RO.farmBonus ? RO.farmBonus(p.trainStats, p.bondTrain) : RO.jobBonus(0, fam, 0),
       item: RO.plus(RO.jobBonus(0, fam, 0), p.itemAttr || null),         /* 17z33: seeds from one-run items */
@@ -4134,6 +4139,7 @@
   MissionSim.prototype._keeperXp = function (p, amount) {
     var TL = this.data && this.data.KEEPER_LEVEL;
     if (!TL || !p || p.kind === "cpu" || p.hasKeeper === false) return;
+    if (TL.one) { this._oneLevel(p); return; }      /* Dec 5: one level (data.js KEEPER_LEVEL.one) */
     p.keeperLevel = p.keeperLevel || 1;
     p.keeperXpNext = p.keeperXpNext || this._keeperNeed(p.keeperLevel);
     p.keeperXp = (p.keeperXp || 0) + amount;
@@ -4272,7 +4278,18 @@
     this._syncMoves(p);
   };
 
+  /* Dec 5: one level. The Base level follows the slime's level; no XP of its own, no bar, no "base level" event */
+  MissionSim.prototype._oneLevel = function (p) {
+    var lv = p.level || 1;
+    if (p.keeperLevel !== lv) { p.keeperLevel = lv; p._statsKey = null; }
+    p.keeperXp = p.xp || 0; p.keeperXpNext = p.xpNext || 1;
+  };
   MissionSim.prototype._tryLevel = function (p) {
+    var TL1 = this.data && this.data.KEEPER_LEVEL;
+    if (TL1 && TL1.one && p && p.kind !== "cpu" && p.hasKeeper !== false) { try { return this._tryLevel0(p); } finally { this._oneLevel(p); } }
+    return this._tryLevel0(p);
+  };
+  MissionSim.prototype._tryLevel0 = function (p) {
     var SK = this._sk();
     while (SK && p.xp >= p.xpNext) {
       /* job level up: one skill point, no card pick */

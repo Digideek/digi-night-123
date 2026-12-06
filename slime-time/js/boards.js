@@ -17,7 +17,7 @@
   ORDER = ORDER.filter(function (k) { return !(D && D.MODES && D.MODES.off && D.MODES.off[k]); });
   var TAB = { weekly: "Weekly", ranked: "Ranked", level: "Level", emperor: "Fastest Emperor", time: "Survival", lords: "Lords", pvp: "PvP", story: "Story", siege: "Night Siege", versus: "Versus", duel: "Duel" };
   var ABOUT = { story: "Fastest to finish the story.", siege: "Most nights held in one Night Siege run.", versus: "Versus matches won, all time.", duel: "Duels are just for fun: no ranking, only your own record.",
-    weekly: "Best score on this week's map.", ranked: "Best Ranked score.", level: "Highest job level in a Survival run.", emperor: "Fastest to Emperor in a Survival run.", time: "Longest Survival run.", lords: "Most lords beaten in a Survival run.", pvp: "PvP wins in Survival, all time." };
+    weekly: "Best score on this week's map.", ranked: "Best Ranked score.", level: "Highest level in a Survival run.", emperor: "Fastest to Emperor in a Survival run.", time: "Longest Survival run.", lords: "Most lords beaten in a Survival run.", pvp: "PvP wins in Survival, all time." };
   var BIOME = { plains: "Jelly Plains", forest: "Forest", desert: "Desert", snow: "Snow", swamp: "Swamp", volcano: "Volcano", circuit: "Circuit", glitch: "Glitch" };
 
   function $(id) { return document.getElementById(id); }

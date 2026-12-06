@@ -71,4 +71,8 @@ D.EGGS.filter(e => !e.clear && D.SPECIES[e.hatch]).forEach(e => {
 });
 ok(!short.length, "every element egg can grow to an Emperor of its element" + (short.length ? ": " + short.join("; ") : ""));
 ok(!Object.keys(onlyWay).length, "no egg slime ever left its element, not even at a dead end");
+/* Dec 5: the twelve new Emperors (branches.js NEW_EMP): each is its King's own-element top, with a sheet */
+const fs = require("fs"), IDX = fs.readFileSync(path.join(root, "js/up-atlas-index.js"), "utf8");
+const bad = (D.NEW_EMPERORS || []).filter(id => { const sp = D.SPECIES[id], k = sp && sp.newEmperor; return !sp || D.moveStageIdx(id) !== 5 || fe(id) !== fe(k) || !(global.EVO_TREE.branches[k] || []).some(b => b.to === id) || IDX.indexOf('"' + id + '"') < 0 || !fs.existsSync(path.join(root, "assets/sprites/atlases-slimes/" + id + ".png")); });
+ok((D.NEW_EMPERORS || []).length === 12 && !bad.length, "12 new Emperors, each its King's own-element top with its sheet" + (bad.length ? ": " + bad.join(", ") : ""));
 console.log(failed ? "FAILED " + failed : "ALL OK"); process.exit(failed ? 1 : 0);

@@ -47,7 +47,7 @@
       boss: "Beat " + (Q.goal || 1) + " boss, lord or Emperor",
       evolve: "Morph " + (Q.goal || 2) + " times",
       chest: "Open " + (Q.goal || 3) + " chests",
-      levels: "Gain " + (Q.goal || 10) + " job levels",
+      levels: "Gain " + (Q.goal || 10) + " levels",
       minutes: "Play " + (Q.goal || 15) + " minutes in one run",
       catch: "Recruit " + (Q.goal || 1) + " slimes into your horde",
       plague: "Beat " + (Q.goal || 3) + " infected slimes",

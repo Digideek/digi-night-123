@@ -9,6 +9,43 @@
 (function (root) {
   var D = root.DBH, T = root.EVO_TREE || (typeof EVO_TREE !== "undefined" ? EVO_TREE : null);
   if (!D || !D.SPECIES || !D.fanElementOf || !D.moveStageIdx || !T) return;
+  /* ---- Dec 5 (Isaac: "create the new final forms of the slimes that didn't have their final forms"). Twelve Kings had no
+   * Emperor of their own element to grow into (every route left their element, which an element egg can't take now).
+   * Each gets an Emperor of its own: its line's face and body, grown to the top, with the stats and moves of an Emperor of
+   * its element (tmpl). Its sheet is drawn by scripts/art/slimes (species.json). The King's old routes stay, for slimes
+   * free to change element. Added before the Molten slimes below, so the two fire ones get Molten versions too. ---- */
+  var NEW_EMP = [
+    { id: "flumomar", name: "Flumomar", king: "flumoom", tmpl: "gelorus" },
+    { id: "whimorus", name: "Whimorus", king: "whimolm", tmpl: "gelorus" },
+    { id: "belogon", name: "Belogon", king: "beloom", tmpl: "lulorus" },
+    { id: "zumbomar", name: "Zumbomar", king: "zumboom", tmpl: "pumorus" },
+    { id: "zimomar", name: "Zimomar", king: "zimoom", tmpl: "pumorus" },
+    { id: "embogon", name: "Embogon", king: "embaro", tmpl: "pumorus" },
+    { id: "halmorus", name: "Halmorus", king: "halmolm", tmpl: "bolborus" },
+    { id: "nimbomar", name: "Nimbomar", king: "nimbolm", tmpl: "bolborus" },
+    { id: "lumogon", name: "Lumogon", king: "lumoom", tmpl: "bolborus" },
+    { id: "brimogon", name: "Brimogon", king: "brimolm", tmpl: "bolborus" },
+    { id: "shilomar", name: "Shilomar", king: "shiloom", tmpl: "belorus" },
+    { id: "morborus", name: "Morborus", king: "morbolm", tmpl: "halmomar" }
+  ];
+  (function () {
+    var i, e, kb, std, sp, c2;
+    for (i = 0; i < NEW_EMP.length; i++) {
+      e = NEW_EMP[i];
+      if (D.SPECIES[e.id] || !D.SPECIES[e.king] || !D.SPECIES[e.tmpl] || !T.species[e.tmpl]) continue;
+      sp = JSON.parse(JSON.stringify(D.SPECIES[e.tmpl])); sp.id = e.id; sp.name = e.name; sp.color = D.SPECIES[e.king].color || sp.color; sp.belly = D.SPECIES[e.king].belly || sp.belly;
+      sp.evolutions = []; sp.newEmperor = e.king; D.SPECIES[e.id] = sp;
+      if (D.ENEMIES && D.ENEMIES[e.tmpl]) { c2 = JSON.parse(JSON.stringify(D.ENEMIES[e.tmpl])); c2.id = e.id; c2.name = e.name; c2.color = sp.color; c2.noWild = true; D.ENEMIES[e.id] = c2; }
+      c2 = JSON.parse(JSON.stringify(T.species[e.tmpl])); c2.id = e.id; c2.name = e.name; T.species[e.id] = c2;
+      T.branches[e.id] = [];
+      kb = T.branches[e.king] = T.branches[e.king] || [];
+      std = kb.filter(function (b) { return b.kind === "standard"; })[0] || kb[0] || { conditions: { minLevel: 50 }, priority: 50 };
+      kb.push({ to: e.id, kind: "standard", priority: (std.priority || 50) - 1, conditions: JSON.parse(JSON.stringify(std.conditions || {})), ownEmperor: true });
+      kb.push({ to: e.id, kind: "fallback", priority: 19, conditions: { minLevel: ((std.conditions && std.conditions.minLevel) || 1) + 1 }, ownEmperor: true });
+      if (D.SPECIES[e.king].evolutions) D.SPECIES[e.king].evolutions.push({ to: e.id });
+    }
+    D.NEW_EMPERORS = NEW_EMP.map(function (x) { return x.id; });
+  })();
   var SUF = "_mg", src = [], set = {}, id, k, c, i;
   for (id in D.SPECIES) {
     if (id.slice(-SUF.length) === SUF) continue;
@@ -172,6 +209,8 @@
       for (x in D.SPECIES) if (T.species[x] && D.ENEMIES && D.ENEMIES[x] && D.fanElementOf(x) === el && D.moveStageIdx(x) === s + 1) pool.push(x);
       if (!pool.length) continue;
       pool.sort();
+      var fam = pool.filter(function (x) { return x.slice(0, 3) === id.slice(0, 3); });   /* its own family's next form, if there is one (Embolm -> Embomar) */
+      if (fam.length) pool = fam;
       for (h = 0, k = 0; k < id.length; k++) h = (h * 31 + id.charCodeAt(k)) >>> 0;
       add.push({ id: id, to: pool[h % pool.length], std: list.filter(function (b) { return b.kind === "standard"; })[0] || list[0] });
     }

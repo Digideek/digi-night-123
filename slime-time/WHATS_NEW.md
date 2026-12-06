@@ -2,6 +2,45 @@
 
 ## What changed
 
+### b206 (Dec 5) - More gel
+- Isaac: do it even more, like a reverse water drop: the liquid stays low, egg-shaped going up, flattening back out coming down.
+- make_slimes.py sag: the drop 0.40*air of its height (was 0.17), a round full drop (sqrt profile), the base drawn in to meet it (0.30), the top narrowed (0.30, from a quarter up): bottom-heavy egg. Small ones lifted in the frame enough for the drop. 52 sheets redrawn; dedupe re-run. Video gel-hop-2.mp4 (second half at half speed).
+
+### b205 (Dec 5) - Gel in the air
+- Isaac: the flat-bottomed body (Morbolm, Morborus) stays flat even airborne; make it move like liquid/gel when it jumps. And send a video.
+- make_slimes.py render: OPT sag (build_game.py sets it for body 3, Melty Ooze). Airborne amount from the same beats as sprites.js hopAt (small: HOP_T air phase; giant: max(0, sin(2pi p - 2.2)) * 0.9); the base pulls in (pinch 0.38*air below t .32) and the bottom hangs in a round drop (0.17*air of its height); giants get room under them. 52 slimes redrawn (all looks). Video: gel-hop.mp4 (Morbi, Morb, Morbolm, Morborus walking, game hop lift). Re-ran scripts/art/dedupe_sheets.py: the rebuild wrote back swirled-look copies; they're shared again via sheet-same.js.
+
+### b204 (Dec 5) - Belogon's coils
+- Isaac: the tesla coils look a little weird: shrink them, make them look better, askew, leaning out from each other.
+- flair.py tesla_rods: drawn along a tilted axis (0.42 rad outward each), about 60% the size: two insulator rings, a copper winding on a dark core, a cap, a polished ball with sparks; the forked bolt arcs between the balls. Sheet redrawn.
+
+### b203 (Dec 5) - Flair round 2
+- Isaac: Molten Whimorus/Flumomar look the same as the fire ones (molten more rocky, fire more vapid and flamey); Belogon's rods weird (more pixels, more stylized); Halmorus's boulders look like a different animation (more pixels, more real, more diverse).
+- flair.py: FINE (2 sheet px an art pixel) for these six; a skin layer painted on the body only (faded lower down, the face left clear). wisp_flames (Flumomar: six see-through wispy tongues, embers), lava_crown + _crust (Molten Flumomar: basalt spires with glowing cracks, lava dribble, smoke, a crust of rock plates with lava seams), flame_horns (Whimorus: ridged obsidian horns wreathed in flame; shortened to fit the frame), rock_horns + _crust (Molten Whimorus: stacked cracked-rock horns with lava seams), tesla_rods (Belogon: insulator discs, copper coil, shiny spheres, sparks, a forked arc drawn over its glow), boulders (Halmorus: five faceted stones of granite/sandstone/basalt with speckle or strata, cracks, dithered moss, pebbles, sprout). Six sheets redrawn.
+
+### b202 (Dec 5) - Emperor flair
+- Isaac: the new Emperors look good but cookie-cutter; add artistic flair.
+- New scripts/art/slimes/flair.py: a feature per id, drawn on every idle and walk frame (build_game.py calls FL.apply after M.render), anchored to that frame's body top (solid pixels, ignoring sparkles above) so it rides the hop, phased by frame so it loops; 3 sheet px an art pixel, ink outline, a no-outline layer for glows/ooze. Flame crest, obsidian horns (hot for Molten), conductor rods + flickering arc, toxic ooze (kept on the body) + popping bubbles, spore toadstools, smoke vents, mossy boulders + sprout, geodes with a glint, sapling with a falling leaf, stone ridge, thorn crown + dark wisps, floating halo + rays. 14 sheets redrawn (all looks).
+
+### b201 (Dec 5) - Debris on touch
+- Isaac: picking up debris needs the exact spot and a wait; touching it should suck it up, no matter what.
+- ground-fx.js drawDebris: reach = the body as drawn (half its width, kept in cur[id].a by drawBelly, carried across frames) or its size, plus 10 px for the bit; a flatter ellipse (dy x1.3, was x2). No room() check: it always takes it, and drawBelly dissolves the oldest past the stage's cap (all of them, not just one). Checked in a browser: Squire 2, Knight 3+, picked on touch while walking.
+
+### b200 (Dec 5) - Debris by stage
+- Isaac: every form only ever picks up one piece of debris; Seedling holds one, each bigger stage more.
+- ground-fx.js: the bug: slime() rebuilt cur[id] every frame without cap, and drawDebris (the pick-up, room()) runs before drawBelly sets cap, so room() always saw 1. cur[id] now carries form and cap. New STAGE_CAP by move stage: Seedling 1, Squire 2, Knight 3, Baron 4, King 5, Emperor 6 (stageCap); bits shrink (down to half) when the stage holds more than the body fits at full size. Test: belly-cap-test.js.
+
+### b199 (Dec 5) - One level; ice sheets
+- Isaac: two level bars over the slime; skill level-ups already give stat picks, so one level system, one bar, one XP. And ice over a lake looked like squares; make it grow over naturally.
+- data.js KEEPER_LEVEL.one, statEvery 2. mission-sim.js: _keeperXp hands off to _oneLevel (Base level = level, its XP = the level's XP, no keeper.level events); _tryLevel wraps _tryLevel0 and syncs; the Base level's stat growth (levelBonus) counts _statLevel = one point every 2 levels, about the old Base pace (it needed 7x XP). game.js: no violet Base bar, the summary shows one Level tile. On-screen 'Job level'/'Job Lv' now 'Level'/'Lv' (game.js, index.html, tour, badges, daily, boards, data, skill-tree). Test: one-level-test.js; fan-test wording.
+- world.js chunk baker: frozen water is water under the ice for the shores; ice is per art pixel (code 5): frozen tiles blurred like the shores, against a threshold shaken by two world-space noises, so it spreads in round sheets with ragged frosty edges; painted in world space (cloudy/clear patches, hairline cracks, white rim, glints, ink at the bank); slush on open water just outside it; water pixels on a frozen tile repainted as water. Winter-frozen lakes get the same look.
+
+### b198 (Dec 5) - New Emperors
+- Isaac: "create the new final forms of the slimes that didn't have their final forms".
+- branches.js NEW_EMP (before the Molten block): 12 Kings with no own-element Emperor get one, cloned from an Emperor of their element (stats, moves, tree data), named in the line's style, King's colours, no further morphs, noWild. The King gets a standard (its usual conditions, priority one under) and a fallback route to it; its old routes stay for slimes free to change element. The two fire ones get Molten versions (flumomar_mg, whimorus_mg) through the Molten block. D.NEW_EMPERORS.
+  flumoom->Flumomar, whimolm->Whimorus, beloom->Belogon, zumboom->Zumbomar, zimoom->Zimomar, embaro->Embogon, halmolm->Halmorus, nimbolm->Nimbomar, lumoom->Lumogon, brimolm->Brimogon, shiloom->Shilomar, morbolm->Morborus.
+- Art: species.json entries (the King's body, eyes, mouth and line; Emperor, legendary) and sheets drawn with build_game.py (all looks). Own-route fill now prefers the form's own family (Embolm -> Embomar). Test: egg-element-lock-test.js checks all 12.
+
 ### b197 (Dec 5) - Morph scene picture
 - Isaac: blinking ice slime didn't happen offline (b195); he'll try online in the browser. Morphing into Toxic Zimin Squire showed a silhouetted egg the whole scene.
 - evo-cine.js bakes both pictures once at start; a sheet not loaded yet baked as the loading egg. start() takes opts.ready/opts.height; draw() re-bakes a side as soon as its sheet is ready (and keeps asking for it). game.js passes ready (atlasRec && speciesReady) and evoFormHeight. Checked in a browser: zimin -> zimin_tx, not ready at start, shows Toxic Zimin.
