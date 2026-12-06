@@ -958,6 +958,7 @@
     if (Object.prototype.hasOwnProperty.call(snap, "reviveHold")) run.reviveHold = snap.reviveHold;
     if (snap.weather) run.weather = snap.weather;
     if (Object.prototype.hasOwnProperty.call(snap, "merchant")) run.merchant = snap.merchant;
+    if (Object.prototype.hasOwnProperty.call(snap, "shops")) run.shops = snap.shops || [];   /* Dec 5: the castles you can shop at */
     run.catches = snap.catches || run.catches || [];    /* defeated slime lying there to be caught (17z33) */
     run.spireChests = snap.spireChests || run.spireChests || [];   /* pylon chests at a pylon's foot (17z33) */
     if (Object.prototype.hasOwnProperty.call(snap, "nest")) {
@@ -1212,7 +1213,8 @@
         if (e.kind === "spire") {
           burst(e.x, e.y - 40, "#c050ff", 46, 360); burst(e.x, e.y - 20, "#1a1622", 26, 240); shake = Math.max(shake, 10); sfx("hurt");
           /* 17z33: the gamble's result (spire-sim.js) */
-          showNoticeToast(e.tier === "big" ? "The pylon breaks... the ground is shaking." : (e.tier === "mixed" ? "The pylon breaks.  A pack pours out, led by " + spName(e.enemyType) + "!  Beat them all for a silver chest." : "The pylon breaks.  A swarm of little ones pours out!  Beat them all for a bronze chest.")); noticeToastTimer = 4.5;
+          if (e.tier === "guard") { showNoticeToast("The spire breaks, and a guard slime comes out to protect your eggs!  (" + (e.count || 1) + " guarding)"); noticeToastTimer = 4.5; }
+          else showNoticeToast(e.tier === "big" ? "The pylon breaks... the ground is shaking." : (e.tier === "mixed" ? "The pylon breaks.  A pack pours out, led by " + spName(e.enemyType) + "!  Beat them all for a silver chest." : "The pylon breaks.  A swarm of little ones pours out!  Beat them all for a bronze chest.")); noticeToastTimer = 4.5;
         } else {
           burst(e.x, e.y - 12, "#7cf0c0", 22, 220); sfx("level");
         }
@@ -1239,6 +1241,9 @@
         /* Dec 2: a wind slime springs over water (mission-sim.js _tryLeap): remembered so it is drawn in the air */
         leaps[String(e.id)] = { t0: run.time, dur: e.dur || 0.4, h: e.h || 54 };
         if (dist2(run.x, run.y, e.x0, e.y0) < 900 * 900) { burst(e.x0, e.y0, "#e8f4ff", 5, 60); sfx("ui"); }
+      } else if (e.type === "dash") {
+        /* Dec 5: a little puff where a dash starts */
+        if (dist2(run.x, run.y, e.x, e.y) < 900 * 900) burst(e.x - (e.dx || 0) * 6, e.y + 4 - (e.dy || 0) * 6, "#d8f8e0", 5, 55);
       } else if (e.type === "leap.land") {
         if (dist2(run.x, run.y, e.x, e.y) < 900 * 900) burst(e.x, e.y, "#e8f4ff", 6, 70);
       } else if (e.type === "whorde.spawn") {
@@ -2237,6 +2242,25 @@
    * next time it'll maybe be different"): under the cards, the stats on offer this level (data.js STAT_PICKS). Keys 4-7. */
   var STAT_KEYS = ["4", "5", "6", "7"];
   function statPickOn() { return !!(run && D.STAT_PICKS && D.STAT_PICKS.on && (run.statPicks || 0) > 0 && run.statOffer && run.statOffer.length); }
+  /* Dec 5 (Isaac: "when you hover over that stat, I want it to show if it does anything to your moves... if it shows
+   * nothing, it means it does nothing for any of your moves"): each stat pick lists the moves you use that it helps, and
+   * how (mission-sim.js: physical moves, def.type "arc" or def.phys, take STR and AGI; special moves INT; DEX both;
+   * LUK crits on anything; VIT is health and defence, no move). */
+  function statHelps(stat) {
+    var SKd = D.SKILLS, ids = (run.equip && run.equip.length ? run.equip : Object.keys(run.skills || {}).filter(function (k) { return (run.skills[k] || 0) > 0; })), out = [], i, id, def, phys, how;
+    for (i = 0; i < ids.length; i++) {
+      id = ids[i]; def = D.WEAPONS && D.WEAPONS[id];
+      if (!def || (SKd && SKd.PASSIVE_BY && SKd.PASSIVE_BY[id])) continue;
+      phys = def.type === "arc" || !!def.phys; how = null;
+      if (stat === "str" && phys) how = "damage";
+      else if (stat === "agi" && phys) how = "speed";
+      else if (stat === "dex") how = phys ? "speed, a little damage" : "cast speed";
+      else if (stat === "int" && !phys) how = "damage, cast speed";
+      else if (stat === "luk") how = "more crits";
+      if (how) out.push("<span class='lu-help'>" + escTxt(def.name || id) + " <i>" + how + "</i></span>");
+    }
+    return out.length ? "<div class='lu-stat-moves'><em>Helps your moves</em>" + out.join("") + "</div>" : "";
+  }
   function statRowHtml() {
     var RO = D.RO, at = run.attrs || (RO ? RO.fresh() : {}), h = "", i, s, hd = run.horde;
     if (!statPickOn() || !RO) return "";
@@ -2248,7 +2272,7 @@
         /* Dec 4: its tier: +1 mostly, now and then +2 (Good), +3 (Rare) or +4 (Jackpot), which shines */
         var amt = (run.statAmt && run.statAmt[i]) || ((D.STAT_PICKS && D.STAT_PICKS.raise) || 1), tier = (D.STAT_PICKS.tiers || []).filter(function (q) { return q.raise === amt; })[0];
         h += "<button type='button' class='lu-stat is-" + s + (amt > 1 ? " is-tier" + amt : "") + "' data-pick='" + s + "'><kbd>" + STAT_KEYS[i] + "</kbd>" + (tier && tier.name ? "<em class='lu-tier'>" + tier.name + "</em>" : "") +
-          "<b>" + RO.NAMES[s] + " <i>+" + amt + "</i></b><span>" + (at[s] || 1) + " \u2192 " + ((at[s] || 1) + amt) + "</span><small>" + RO.TEXT[s] + "</small></button>";
+          "<b>" + RO.NAMES[s] + " <i>+" + amt + "</i></b><span>" + (at[s] || 1) + " \u2192 " + ((at[s] || 1) + amt) + "</span><small>" + RO.TEXT[s] + "</small>" + statHelps(s) + "</button>";
       }
     }
     return h + "</div></div>";
@@ -2315,13 +2339,22 @@
        * colours: the partner's stage in the corner, Pure / Wild / Blight, the silver Card Slash stripe, its numbers
        * as the three attack rows (○ damage, △ cooldown, ✕ the extra), a holo sticker for NEW or UPGRADE. A passive
        * is a purple Option card. */
-      html = "<div class='lu-banner'><b data-px='CHOOSE A CARD'></b><i data-px='JOB LEVEL " + (run.level || 1) + "!'></i><small>" + pts + (pts === 1 ? " point" : " points") + " to spend \u00b7 press 1, 2 or 3</small></div><div class='skill-cards lu-cards'>";
+      html = "<div class='lu-banner'><b data-px='CHOOSE A CARD'></b><i data-px='LEVEL " + (run.level || 1) + "!'></i><small>" + pts + (pts === 1 ? " point" : " points") + " to spend \u00b7 press 1, 2 or 3</small></div><div class='skill-cards lu-cards'>";
       if (split) {
         /* Dec 5: the split: its own element's move keeps it (doubled down), the partner's turns it */
         var sN = elName(split.from), gN = elName(split.to), dvp = Math.round((((D.BRANCH && D.BRANCH.devoted) || {}).damage || 1) * 100 - 100);
-        html = "<div class='lu-banner lu-split-banner'><b data-px='" + (sN + " OR " + gN).toUpperCase() + "?'></b><i data-px='JOB LEVEL " + (run.level || 1) + "!'></i><small>Your element's big choice, once per run \u00b7 press 1 or 2</small></div><div class='skill-cards lu-cards'>";
+        html = "<div class='lu-banner lu-split-banner'><b data-px='" + (sN + " OR " + gN).toUpperCase() + "?'></b><i data-px='LEVEL " + (run.level || 1) + "!'></i><small>Your element's big choice, once per run \u00b7 press 1 or 2</small></div><div class='skill-cards lu-cards'>";
       }
-      for (i = 0; i < offer.length; i++) html += luCard(offer[i], i, sk);      html += "</div>";
+      for (i = 0; i < offer.length; i++) {
+        /* Dec 5 (Isaac: "make one box covered in ice and the other covered in water... so it doesn't happen on accident"):
+         * at the split each card is dressed in its element, with what taking it does written under it */
+        if (split && (offer[i] === split.stay.move || offer[i] === split.go.move)) {
+          var goes = offer[i] === split.go.move, elK = goes ? split.to : split.from;
+          html += "<div class='lu-el lu-el-" + escTxt(String(elK)) + (goes ? " is-turn" : " is-stay") + "'>" + luCard(offer[i], i, sk) +
+            "<div class='lu-el-tag'>" + (goes ? "BECOME " + escTxt(elName(split.to)).toUpperCase() + "<small>turns you into " + escTxt(formNameSafe(split.go.form)) + "</small>" : "STAY " + escTxt(elName(split.from)).toUpperCase() + "<small>doubles down</small>") + "</div></div>";
+        } else html += luCard(offer[i], i, sk);
+      }
+      html += "</div>";
       if (split) html += "<div class='lu-split'><span><b>1</b> Stay " + escTxt(sN) + ": +" + dvp + "% damage and health. Only " + escTxt(sN) + " moves from now on.</span><span><b>2</b> Become " + escTxt(gN) + ": turns into " + escTxt(formNameSafe(split.go.form)) + ". Only " + escTxt(gN) + " moves from now on; your " + escTxt(sN) + " moves go and their points come back.</span></div>";
       html += statRowHtml() + rerollHtml() + "<button type='button' class='skill-skip' id='skill-skip'>Skip the cards: raise something I already know</button>";
       panel.classList.add("is-cards");
@@ -3011,6 +3044,21 @@
     }
     ctx.restore();
   }
+  /* Dec 5 (Isaac: "make a small dash, shift on PC"): data.js DASH; the host moves you (mission-sim.js _startDash) */
+  var dashReadyAt = 0;
+  function doDash() {
+    var C = D.DASH, mv, dx = 0, dy = 0, l;
+    if (!C || !C.on || state !== "playing" || !run || run.ended || !missionAuth || run.downed) return;
+    if ((run.time || 0) < dashReadyAt) return;
+    mv = D.input.joy && D.input.joy.active ? { x: D.input.joy.dx / (D.input.joy.max || 54), y: D.input.joy.dy / (D.input.joy.max || 54) } : lastMoveIn;
+    if (mv) { dx = mv.x || 0; dy = mv.y || 0; }
+    l = Math.sqrt(dx * dx + dy * dy);
+    if (l > 0.2) { dx /= l; dy /= l; } else { dx = 0; dy = 0; }
+    dashReadyAt = (run.time || 0) + C.cd;
+    if (online() && online().isGuest && online().isGuest() && dx + dy !== 0 && online().predictDash) online().predictDash(dx, dy);
+    missionAuth.act({ type: "dash", id: missionLocalId, dx: dx, dy: dy });
+  }
+  var lastMoveIn = null;
   function myUlt() { return run && D.emperorUltimate ? D.emperorUltimate(run.form) : null; }
   function doBurst() {
     if (state !== "playing" || !run || run.ended || !missionAuth) return;
@@ -3116,6 +3164,24 @@
       k = 1 - i * 0.18;
       ctx.globalAlpha = (0.06 + i * 0.04) * pulse;
       ctx.beginPath(); ctx.ellipse(en.x, en.y - hgt * 0.45, (r + Math.min(18, r * 0.4)) * k, (hgt * 0.5 + Math.min(16, hgt * 0.25)) * k, 0, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+  }
+  /* Dec 5 (Isaac: a poisoned enemy only had "a green circle under them... make them glow green... a green aura"): a
+   * pulsing green aura round the whole body (sized to the sprite, like the infected glow), and a faint green light over it */
+  function drawPoisonGlow(en, mul, over) {
+    var t = run.time + (en._id % 13) * 0.41, z = plagueSize(en, mul), r = z.r, hgt = z.h, pulse = 0.8 + Math.sin(t * 4.2) * 0.2, i, k;
+    ctx.save();
+    if (!over) {
+      ctx.fillStyle = "#6ad02a";
+      for (i = 0; i < 4; i++) {
+        k = 1 - i * 0.17;
+        ctx.globalAlpha = (0.05 + i * 0.03) * pulse;
+        ctx.beginPath(); ctx.ellipse(en.x, en.y - hgt * 0.45, (r + Math.min(16, r * 0.4)) * k, (hgt * 0.5 + Math.min(14, hgt * 0.25)) * k, 0, 0, Math.PI * 2); ctx.fill();
+      }
+    } else {
+      ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = 0.06 * pulse; ctx.fillStyle = "#9af040";
+      ctx.beginPath(); ctx.ellipse(en.x, en.y - hgt * 0.45, r * 0.9, hgt * 0.48, 0, 0, Math.PI * 2); ctx.fill();
     }
     ctx.restore();
   }
@@ -3306,7 +3372,7 @@
       applyGroundHeal(o);
     } else if (o.kind === "bits") {
       run.bits = (run.bits || 0) + (o.value || 1);
-      addFloat(run.x, run.y - 26, "+" + (o.value || 1) + " Drops", "#ffe080");
+      addFloat(run.x, run.y - 26, "+" + (o.value || 1) + " Drops", "#a8f080");   /* Dec 5: goo green */
       sfx("xp");
     }
     return true;
@@ -3345,12 +3411,23 @@
     var cycle = (run.time - D.SHOP.firstAt) % D.SHOP.every;
     return cycle < D.SHOP.linger;
   }
+  /* Dec 5: the castle shop you're at (mission-sim.js _castleShops in the snapshot), or null */
+  var curShop = null;
+  function castleShopAt() {
+    var L = run && run.shops, R = (D.SHOP && D.SHOP.castleReach) || 110, i, s, best = null, bd = R * R, d, mySide = run && run.homeView && run.homeView.side;
+    if (!L || !L.length) return null;
+    for (i = 0; i < L.length; i++) { s = L[i]; if (s.side && mySide && s.side !== mySide) continue; d = dist2(run.x, run.y, s.x, s.y); if (d <= bd) { bd = d; best = s; } }
+    return best;
+  }
   function merchantInRange() {
-    if (!run || !run.merchant) return false;
+    if (!run) return false;
+    if (run.shops && run.shops.length) return !!castleShopAt();
+    if (!run.merchant) return false;
     return Math.sqrt(dist2(run.x, run.y, run.merchant.x, run.merchant.y)) <= (D.SHOP.interactRadius || 72);
   }
   function canOpenShop() {
     if (!run) return false;
+    if (run.shops && run.shops.length) return !!castleShopAt();
     if (missionAuth) return !!(run.merchant && run.merchant.open);
     return !!(merchantActive() || debug);
   }
@@ -3384,9 +3461,10 @@
     if (!run || run.ended) return false;
     if (state !== "playing" && state !== "paused" && state !== "shop") return false;
     if (!canOpenShop()) {
-      addFloat(run.x, run.y - 28, "Old Glop isn't here", "#ffd36a");
+      addFloat(run.x, run.y - 28, run.shops && run.shops.length ? "Shop at your castle" : "Old Glop isn't here", "#ffd36a");
       return false;
     }
+    curShop = castleShopAt();
     if (state !== "shop") shopReturnState = state;
     setState("shop");
     return true;
@@ -3409,7 +3487,10 @@
     return 0;
   }
   /* 17z33: this visit's stock (shop.js shopStock), and how many of each are left */
-  function shopVisitKey() { return D.shopKey && missionAuth && missionAuth.sim ? D.shopKey(missionAuth.sim) : "none"; }
+  function shopVisitKey() {
+    if (curShop && D.shopKeyFor) return D.shopKeyFor(curShop, (missionAuth && missionAuth.sim ? missionAuth.sim.time : run.time) || 0);
+    return D.shopKey && missionAuth && missionAuth.sim ? D.shopKey(missionAuth.sim) : "none";
+  }
   function shopLeftOf(item) { return D.shopLeft ? D.shopLeft(item, run && run.shopVisit, shopVisitKey()) : null; }
   function shopOwnedLabel(item) {
     var n = shopOwnedCount(item);
@@ -3425,6 +3506,7 @@
     if (item.kind === "key" && shopOwnedCount(item)) return "Already owned";
     if (item.kind === "upgrade" && shopOwnedCount(item) >= (item.max || 1)) return "Maxed out";
     if (shopLeftOf(item) === 0) return "Sold out this visit";
+    if (item.cur === "goo") return myWood() < price ? "Need " + price + " goo (have " + myWood() + ")" : "";
     if ((run.bits || 0) < price) return "Need " + price + " Drops (have " + (run.bits || 0) + ")";
     return "";
   }
@@ -3489,6 +3571,10 @@
     var bitsEl = $("shop-bits");
     if (bitsEl) bitsEl.textContent = String(run && run.bits ? run.bits : 0);
     if (!rows || !D.SHOP || !run) return;
+    /* Dec 5: at a castle, it's the castle's shop (Old Glop keeps it) */
+    if ($("shop-title")) $("shop-title").textContent = curShop ? String(curShop.name || "Your castle").toUpperCase() + " · SHOP" : "OLD GLOP'S SHOP";
+    if ($("shop-note")) $("shop-note").textContent = curShop ? (curShop.biome ? "A lord's castle you took: its own stock, new every few minutes." : "New stock every few minutes.") : "What he brings changes every visit.";
+    if ($("shop-goo")) $("shop-goo").textContent = curShop && curShop.siege ? " · Goo: " + myWood() : "";
     renderShopTabs();
     if (D.sprites && D.sprites.preloadSpecies) D.sprites.preloadSpecies("oldglop", true);
     paintShopGlop();
@@ -3501,8 +3587,9 @@
     /* 17z33: your side's gear, for a Soldier or above (warplay-sim.js ranks) */
     if (run.war && run.war.r >= 1 && stock.indexOf("warStandard") < 0) stock = stock.concat(["warStandard"]);
     if (run.homeView && !run.homeView.free && run.homeView.alive) stock = stock.concat(D.SHOP.home || []);   /* Dec 3: for your home */
+    if (curShop && curShop.siege) stock = (D.SHOP.followers || []).concat(stock);                         /* Dec 5: followers for goo */
     stock.map(function (id) { return D.shopItem(id); }).filter(Boolean).forEach(function (item) {
-      var secName = item.kind === "home" ? "For your home" : item.side ? "Your side's gear" : (always.indexOf(item.id) >= 0 ? "Always on the shelf" : "This visit only");
+      var secName = item.kind === "follower" ? "Followers (for goo)" : item.kind === "home" ? "For your home" : item.side ? "Your side's gear" : (always.indexOf(item.id) >= 0 ? "Always on the shelf" : (curShop ? "In stock here now" : "This visit only"));
       if (secName !== lastSec) {
         lastSec = secName;
         var sec = document.createElement("div");
@@ -3530,7 +3617,7 @@
       if (why) whyEl.textContent = why;
       else whyEl.remove();
       var priceEl = row.querySelector(".price");
-      priceEl.innerHTML = price + " Drops" + (next !== price ? '<span class="next">Then ' + next + "</span>" : "");
+      priceEl.innerHTML = price + (item.cur === "goo" ? " goo" : " Drops") + (next !== price ? '<span class="next">Then ' + next + "</span>" : "");
       if (shopBoughtCount(item.id) > 0) priceEl.classList.add("is-steep");
       paintShopIcon(row.querySelector(".shop-ico"), item);
       var buyLab = row.querySelector(".shop-buy");
@@ -4047,9 +4134,34 @@
     if (!r.ok) { addFloat(run.x, run.y - 28, r.reason || "Can't now", "#ff8080"); return; }
     addFloat(run.x, run.y - 28, "Egg rebuilt  -" + r.cost + " Drops", "#ffe070");
   }
+  /* Dec 5: standing right by a smashed egg (E rebuilds it rather than opening the castle's shop) */
+  function smashedEggNear() {
+    var N = run && run.nest, i, g;
+    if (!N || !N.eggs || N.night || !nestRepairInRange()) return false;
+    for (i = 0; i < N.eggs.length; i++) { g = N.eggs[i]; if (g[2] <= 0 && dist2(run.x, run.y, g[0], g[1]) < 60 * 60) return true; }
+    return false;
+  }
+  /* Dec 5: a sign over every castle you can shop at; "E Shop" when you're there */
+  function drawShopSigns() {
+    var L = run && run.shops, span = camSpan(), i, sh, here = castleShopAt(), y, txt, w;
+    if (!L || !L.length) return;
+    ctx.save(); ctx.font = "bold 12px Trebuchet MS, sans-serif"; ctx.textAlign = "center";
+    for (i = 0; i < L.length; i++) {
+      sh = L[i];
+      if (Math.abs(sh.x - camX) > span.w / 2 + 80 || Math.abs(sh.y - camY) > span.h / 2 + 120) continue;
+      y = Math.round(sh.y - (sh.siege ? 70 : sh.id.indexOf("lair:") === 0 ? 40 : 64));
+      txt = here && here.id === sh.id ? ((kh("interact") ? kh("interact").slice(1) + " " : "") + "Shop") : (sh.id.indexOf("lair:") === 0 ? sh.name + " · Shop" : "Shop");
+      w = Math.ceil(ctx.measureText(txt).width) + 22;
+      ctx.fillStyle = "rgba(10,14,26,0.82)"; ctx.fillRect(Math.round(sh.x - w / 2), y - 13, w, 18);
+      ctx.fillStyle = here && here.id === sh.id ? "#ffd23a" : "#7ae05a"; ctx.fillRect(Math.round(sh.x - w / 2), y - 13, 3, 18);
+      ctx.beginPath(); ctx.arc(Math.round(sh.x - w / 2 + 11), y - 4, 4, 0, Math.PI * 2); ctx.fillStyle = "#7ae05a"; ctx.fill();
+      ctx.fillStyle = here && here.id === sh.id ? "#ffe070" : "#e8f4ff"; ctx.fillText(txt, Math.round(sh.x + 5), y);
+    }
+    ctx.restore();
+  }
   function drawNestLabel() {
     var N = run.nest, label;
-    if (!nestRepairInRange()) return;
+    if (!nestRepairInRange() || fenceSpotInRange() >= 0 || (castleShopAt() && !smashedEggNear())) return;   /* (at a wall spot, the wall's label; at the castle's door, its shop) */
     label = (kh("interact") ? kh("interact").slice(1) + " " : "") + "Rebuild a smashed egg · " + (N.cost || 0) + " Drops";
     ctx.save();
     ctx.font = "bold 13px Trebuchet MS, sans-serif"; ctx.textAlign = "center"; ctx.lineWidth = 3;
@@ -5587,6 +5699,7 @@
   function updatePlaying(dt) {
     if (D.seasons && D.seasons.useMode && run) D.seasons.useMode(run.mode);   /* Night Siege's shorter days, on every screen */
     var inp = D.input.poll();
+    lastMoveIn = inp ? { x: inp.x || 0, y: inp.y || 0 } : null;   /* (Dec 5: which way a dash goes) */
     if (levelWin.t > 0 && levelWin.lock && inp) { inp.x = 0; inp.y = 0; }   /* choosing a skill: the pair is locked in place in its shield (mission-sim.js p.choosing), solo and online */
     if (missionAuth) {
       tickSpectate(inp);
@@ -6017,6 +6130,11 @@
       return true;
     }
     if (e.k === "fell") { if (W.fellArea) W.fellArea(e.x, e.y, e.r, e.at); return true; }
+    if (e.k === "tree") {                                              /* Dec 5: a tree answered an element (world.js treeHit) */
+      if (W.treeHit) W.treeHit(e.tx, e.ty, e.el, e.at, e.roll, !!e.m);
+      treeHitFx(e);
+      return true;
+    }
     if (e.k === "fellp") {
       if (W.fellTest && MS && e.polys) { b = polyBox(e.polys); W.fellTest(function (px, py) { return MS.inPolys(e.polys, px, py, 1); }, b[0], b[1], b[2], b[3], e.x, e.y, e.at); }
       return true;
@@ -6046,6 +6164,171 @@
   }
   /* A tree knocked flat: it topples away from the blast (speeding up as it goes, with a thump of dust),
    * lies there a couple of minutes, leaves a stump, then grows back. */
+  /* ---- Dec 5: trees answering an element (world.js treeHit / treeFxOf) ----
+   * Drawn in place of the tree: burning (flames over it, the leaves going), charred (a bare black trunk), eaten by acid
+   * (sickly green, dripping, leaning further over until it falls), frosted (white over it, icicles, thawing away), a
+   * lightning scorch down it, blown bare by wind (leaves coming back), mossy and vined (earth), in blossom (light),
+   * withered grey (dark). The tint follows the tree's own outline (tintedProp). */
+  var tintCache = {};
+  /* the tree's own pixels in one colour, the strength baked in (a few steps), over a copy of the tree: so it reads the same
+   * whichever renderer draws it */
+  function tintedProp(kind, col, a) {
+    var q = Math.max(1, Math.min(10, Math.round(a * 10))), key = kind + "|" + col + "|" + q, c = tintCache[key], B, g, rgb;
+    if (c) return c;
+    B = D.sprites.propBox ? D.sprites.propBox(kind) : { w: 64, h: 96 };
+    c = document.createElement("canvas"); c.width = B.w; c.height = B.h;
+    g = c.getContext("2d"); g.imageSmoothingEnabled = false;
+    D.sprites.drawProp(g, kind, B.w / 2, B.h - 6, 0);
+    rgb = parseInt(col.slice(1), 16);
+    g.globalCompositeOperation = "source-atop"; g.fillStyle = "rgba(" + ((rgb >> 16) & 255) + "," + ((rgb >> 8) & 255) + "," + (rgb & 255) + "," + (q / 10) + ")"; g.fillRect(0, 0, B.w, B.h);
+    return (tintCache[key] = c);
+  }
+  function drawTint(kind, x, y, col, a) {
+    if (!(a > 0.05)) return;
+    var c = tintedProp(kind, col, Math.min(1, a));
+    ctx.drawImage(c, Math.round(x - c.width / 2), Math.round(y - c.height + 6));
+  }
+  function bareKind(kind) { return kind === "cactus" ? "cactus" : "deadtree"; }
+  function drawTreeFx(pr, kind, f) {
+    var t = run.time || 0, B = D.sprites.propBox ? D.sprites.propBox(kind) : { w: 64, h: 96 }, cx = pr.x, cy = pr.y - B.h * 0.62, rw = B.w * 0.36, i, a, x, y, k, P = D.sprites.drawProp;
+    if (f.kind === "charred") {
+      P(ctx, bareKind(kind), pr.x, pr.y, 0); drawTint(bareKind(kind), pr.x, pr.y, "#140c08", 0.55);
+      if (f.age < 4) for (i = 0; i < 3; i++) { a = (t * 1.3 + i * 0.37) % 1; ctx.fillStyle = "rgba(255," + (120 + i * 40) + ",40," + (1 - a) * (1 - f.age / 4) + ")"; ctx.fillRect(Math.round(cx + Math.sin(i * 3 + t) * rw * 0.5), Math.round(cy - a * 30), 2, 2); }
+      return true;
+    }
+    if (f.kind === "burn") {
+      var gone = Math.min(1, f.p * 1.6);
+      if (gone < 1) P(ctx, kind, pr.x, pr.y, 0);
+      if (gone > 0.3) { ctx.save(); ctx.globalAlpha = Math.min(1, (gone - 0.3) / 0.5); P(ctx, bareKind(kind), pr.x, pr.y, 0); ctx.restore(); }
+      drawTint(gone < 1 ? kind : bareKind(kind), pr.x, pr.y, "#2a120a", 0.25 + f.p * 0.4);
+      /* flames over the crown, licking up */
+      ctx.save(); ctx.globalCompositeOperation = "lighter";
+      for (i = 0; i < 9; i++) {
+        x = cx + Math.sin(i * 2.4) * rw * 0.8; y = cy + Math.cos(i * 1.7) * B.h * 0.16 + B.h * 0.05;
+        k = 0.6 + 0.4 * Math.sin(t * 9 + i * 1.9);
+        var fh = (14 + (i % 3) * 6) * k * (1 - f.p * 0.4);
+        ctx.fillStyle = "rgba(255,90,20,0.55)"; ctx.beginPath(); ctx.ellipse(x, y - fh * 0.5, fh * 0.32, fh * 0.7, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "rgba(255,200,70,0.7)"; ctx.beginPath(); ctx.ellipse(x, y - fh * 0.35, fh * 0.16, fh * 0.42, 0, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.restore();
+      if (Math.random() < 0.3) addParticle(cx + (Math.random() - 0.5) * rw * 2, cy - 10, (Math.random() - 0.5) * 10, -30 - Math.random() * 30, Math.random() < 0.5 ? "#ffb040" : "#5a4a40", 0.9, 2, "pixel", false, -0.2);
+      return true;
+    }
+    if (f.kind === "corrode") {
+      /* acid: it sags and leans further over, going a sickly green-brown, dripping; shudders before it goes */
+      var lean = f.p * f.p * 0.32 * (((pr.x * 7 + pr.y * 3) & 1) ? 1 : -1), shake = f.p > 0.8 ? Math.sin(t * 40) * 0.02 : 0;
+      ctx.save(); ctx.translate(pr.x, pr.y); ctx.rotate(lean + shake); ctx.scale(1, 1 - f.p * 0.08); ctx.translate(-pr.x, -pr.y);
+      P(ctx, kind, pr.x, pr.y, 0); drawTint(kind, pr.x, pr.y, "#7a9a1a", 0.2 + f.p * 0.45); drawTint(kind, pr.x, pr.y, "#2a2010", f.p * 0.3);
+      ctx.restore();
+      for (i = 0; i < 4; i++) { a = (t * 0.8 + i * 0.29) % 1; ctx.fillStyle = "rgba(180,240,60," + (1 - a) + ")"; ctx.fillRect(Math.round(cx + (i - 1.5) * rw * 0.45), Math.round(cy + B.h * 0.12 + a * B.h * 0.3), 2, 3); }
+      if (Math.random() < 0.08) addParticle(cx + (Math.random() - 0.5) * rw * 2, cy, 0, -12, "#c8f05a", 0.8, 2, "pixel", false, 0);
+      return true;
+    }
+    if (f.kind === "bare") {
+      /* wind blew its leaves off: bare branches, the leaves coming back in its last few seconds */
+      P(ctx, bareKind(kind), pr.x, pr.y, 0);
+      if (f.left < 3) { ctx.save(); ctx.globalAlpha = 1 - f.left / 3; P(ctx, kind, pr.x, pr.y, 0); ctx.restore(); }
+      return true;
+    }
+    var droop = f.kind === "wither" ? 1 - Math.min(1, f.age / 2) * 0.05 * (f.left < 2 ? f.left / 2 : 1) : 1;
+    if (droop < 1) { ctx.save(); ctx.translate(pr.x, pr.y); ctx.scale(1 + (1 - droop) * 0.5, droop); ctx.translate(-pr.x, -pr.y); }
+    P(ctx, kind, pr.x, pr.y, 0);
+    var fade = Math.min(1, f.age / 0.6) * Math.min(1, f.left / 2);
+    if (f.kind === "frost") {
+      drawTint(kind, pr.x, pr.y, "#e8f8ff", 0.65 * fade);
+      ctx.fillStyle = "rgba(220,245,255," + (0.9 * fade) + ")";
+      for (i = 0; i < 7; i++) { x = Math.round(cx + (i - 3) * rw * 0.28); y = Math.round(cy + B.h * 0.2 + ((i * 5) % 3)); ctx.fillRect(x, y, 2, 4 + (i % 3) * 2); ctx.fillRect(x, y + 4 + (i % 3) * 2, 1, 2); }
+      if (Math.sin(t * 3 + pr.x) > 0.95) { ctx.fillStyle = "#fff"; ctx.fillRect(Math.round(cx + Math.sin(pr.y) * rw * 0.6), Math.round(cy - 6), 2, 2); }
+      if (f.left < 2 && Math.random() < 0.2) addParticle(cx + (Math.random() - 0.5) * rw * 2, cy + B.h * 0.2, 0, 30, "#a8e0ff", 0.6, 2, "pixel", false, 1);
+    } else if (f.kind === "scorch") {
+      ctx.fillStyle = "rgba(20,12,10," + (0.85 * Math.min(1, f.left / 6)) + ")";
+      for (i = 0; i < 9; i++) ctx.fillRect(Math.round(pr.x - 1 + ((i * 7) % 3) - 1), Math.round(pr.y - 14 - i * (B.h * 0.6 / 9)), 2, Math.ceil(B.h * 0.6 / 9) + 1);
+      if (f.age < 1.2) { ctx.fillStyle = "#fff6a0"; for (i = 0; i < 4; i++) ctx.fillRect(Math.round(cx + Math.sin(t * 30 + i * 2) * rw), Math.round(cy + Math.cos(t * 25 + i) * 14), 2, 2); }
+    } else if (f.kind === "moss") {
+      drawTint(kind, pr.x, pr.y, "#3a7a2a", 0.35 * fade);
+      ctx.fillStyle = "rgba(70,150,50," + fade + ")";
+      for (i = 0; i < 10; i++) ctx.fillRect(Math.round(pr.x - 3 + Math.sin(i * 1.3) * 3), Math.round(pr.y - 6 - i * 3), 2, 2);
+      ctx.fillStyle = "rgba(110,200,70," + fade + ")"; for (i = 0; i < 5; i++) ctx.fillRect(Math.round(pr.x - 2 + Math.sin(i * 2.1 + 1) * 4), Math.round(pr.y - 9 - i * 6), 3, 1);
+      ctx.fillStyle = "rgba(255,230,120," + fade + ")"; ctx.fillRect(Math.round(pr.x - 8), Math.round(pr.y - 2), 2, 2); ctx.fillRect(Math.round(pr.x + 7), Math.round(pr.y - 3), 2, 2);
+    } else if (f.kind === "bloom") {
+      drawTint(kind, pr.x, pr.y, "#fff4f8", 0.12 * fade);
+      for (i = 0; i < 26; i++) {
+        x = Math.round(cx + Math.sin(i * 2.399) * rw * (0.3 + (i % 4) * 0.2)); y = Math.round(cy + Math.cos(i * 2.399) * B.h * 0.16 * (0.3 + (i % 3) * 0.3));
+        ctx.fillStyle = i % 3 ? "rgba(255,190,220," + fade + ")" : "rgba(255,255,255," + fade + ")"; ctx.fillRect(x, y, 3, 3); ctx.fillStyle = "rgba(255,230,120," + fade + ")"; ctx.fillRect(x + 1, y + 1, 1, 1);
+      }
+      ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = 0.15 * fade * (0.8 + 0.2 * Math.sin(t * 3)); ctx.fillStyle = "#fff0c0"; ctx.beginPath(); ctx.ellipse(cx, cy, rw * 1.2, B.h * 0.25, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+    } else if (f.kind === "wither") {
+      drawTint(kind, pr.x, pr.y, "#4a3a5a", 0.5 * fade); drawTint(kind, pr.x, pr.y, "#1a1020", 0.2 * fade);
+      if (Math.random() < 0.03) addParticle(cx + (Math.random() - 0.5) * rw * 2, cy, (Math.random() - 0.5) * 8, 14, "#6a5a6a", 1.6, 2, "pixel", false, 0.3);
+    }
+    if (droop < 1) ctx.restore();
+    return true;
+  }
+  /* Dec 5 (round 2): everything else on the map: bushes, mushrooms, stumps and logs, rocks, crystals, machines, grass and
+   * flowers. One drawing for all of them, by state, using the thing's own outline (tintedProp) */
+  function drawPropFx(pr, kind, f) {
+    var t = run.time || 0, B = D.sprites.propBox ? D.sprites.propBox(kind) : { w: 32, h: 32 }, P = D.sprites.drawProp, cx = pr.x, cy = pr.y - B.h * 0.4, rw = B.w * 0.35, i, x, y, a, sx = 1, sy = 1;
+    var fade = Math.min(1, f.age / 0.5) * Math.min(1, f.left / 2);
+    if (f.kind === "gone") {                                   /* eaten or burnt away: back after a while, growing in */
+      if (f.left < 3) { sy = 1 - f.left / 3; ctx.save(); ctx.translate(pr.x, pr.y); ctx.scale(sy, sy); ctx.translate(-pr.x, -pr.y); P(ctx, kind, pr.x, pr.y, 0); ctx.restore(); }
+      return true;
+    }
+    if (f.kind === "corrode") sy = 1 - f.p * 0.65;
+    else if (f.kind === "wither" || f.kind === "wilt") sy = 1 - 0.15 * fade;
+    else if (f.kind === "lush") { sx = sy = 1 + 0.12 * fade; }
+    if (sx !== 1 || sy !== 1) { ctx.save(); ctx.translate(pr.x, pr.y); ctx.scale(sx, sy); ctx.translate(-pr.x, -pr.y); }
+    P(ctx, kind, pr.x, pr.y, 0);
+    var TINT = { burn: ["#2a120a", 0.2 + f.p * 0.4], charred: ["#140c08", 0.6], corrode: ["#7a9a1a", 0.3 + f.p * 0.4], frost: ["#e8f8ff", 0.6 * fade],
+      scorch: [f.cls === "meadow" ? "#5a3a1a" : "#1a120c", (f.cls === "meadow" ? 0.6 : 0.35) * fade], bare: ["#6a4a2a", 0.35 * fade], moss: ["#3a8a2a", 0.4 * fade],
+      wither: ["#4a3a5a", 0.5 * fade], wilt: ["#7a5a2a", 0.5 * fade], hot: ["#ff5a1a", (0.3 + 0.12 * Math.sin(t * 6)) * fade], molten: ["#ff8a1a", 0.55 * fade],
+      wet: ["#1a3a6a", 0.3 * fade], etched: ["#6a9a1a", 0.35 * fade], shadow: ["#1a1028", 0.5 * fade], charged: ["#fff07a", (0.25 + 0.2 * Math.abs(Math.sin(t * 9))) * fade],
+      fizz: ["#bfe8ff", 0.2 * fade], rust: ["#8a4a1a", 0.45 * fade], lush: ["#5ad02a", 0.25 * fade], bloom: ["#fff0f6", 0.15 * fade], glint: ["#ffffff", 0.12 * fade] }[f.kind];
+    if (TINT) drawTint(kind, pr.x, pr.y, TINT[0], TINT[1]);
+    if (sx !== 1 || sy !== 1) ctx.restore();
+    if (f.kind === "burn") {
+      ctx.save(); ctx.globalCompositeOperation = "lighter";
+      for (i = 0; i < 4; i++) { x = cx + (i - 1.5) * rw * 0.55; a = 0.6 + 0.4 * Math.sin(t * 10 + i * 1.7); var fh = (6 + B.h * 0.35) * a * (1 - f.p * 0.4);
+        ctx.fillStyle = "rgba(255,90,20,0.55)"; ctx.beginPath(); ctx.ellipse(x, pr.y - 4 - fh * 0.5, fh * 0.3, fh * 0.6, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = "rgba(255,200,70,0.7)"; ctx.beginPath(); ctx.ellipse(x, pr.y - 4 - fh * 0.35, fh * 0.15, fh * 0.35, 0, 0, Math.PI * 2); ctx.fill(); }
+      ctx.restore();
+    } else if (f.kind === "molten" || f.kind === "hot") {
+      ctx.save(); ctx.globalCompositeOperation = "lighter"; ctx.globalAlpha = (f.kind === "molten" ? 0.3 : 0.18) * fade * (0.8 + 0.2 * Math.sin(t * 5)); ctx.fillStyle = "#ff6a1a";
+      ctx.beginPath(); ctx.ellipse(cx, cy, B.w * 0.55, B.h * 0.45, 0, 0, Math.PI * 2); ctx.fill(); ctx.restore();
+      if (f.kind === "molten") for (i = 0; i < 3; i++) { a = (t * 0.7 + i * 0.33) % 1; ctx.fillStyle = "rgba(255,150,40," + (1 - a) * fade + ")"; ctx.fillRect(Math.round(cx + (i - 1) * rw * 0.6), Math.round(pr.y - B.h * 0.3 + a * B.h * 0.35), 2, 3); }
+    } else if (f.kind === "frost") {
+      ctx.fillStyle = "rgba(230,248,255," + 0.9 * fade + ")";
+      for (i = 0; i < 4; i++) ctx.fillRect(Math.round(cx + (i - 1.5) * rw * 0.5), Math.round(pr.y - B.h * 0.45 + (i % 2) * 3), 2, 3 + (i % 2) * 2);
+      if (Math.sin(t * 3 + pr.x) > 0.9) { ctx.fillStyle = "#fff"; ctx.fillRect(Math.round(cx), Math.round(cy - 4), 2, 2); }
+    } else if (f.kind === "corrode" || f.kind === "etched") {
+      for (i = 0; i < 3; i++) { a = (t * 0.9 + i * 0.33) % 1; ctx.fillStyle = "rgba(190,250,70," + (1 - a) * fade + ")"; ctx.fillRect(Math.round(cx + (i - 1) * rw * 0.6), Math.round(pr.y - 6 - a * 14), 2, 2); }
+    } else if (f.kind === "charged" || f.kind === "fizz") {
+      ctx.fillStyle = f.kind === "fizz" ? "#cfefff" : "#fff6a0";
+      for (i = 0; i < (f.kind === "fizz" ? 5 : 3); i++) if (Math.sin(t * 23 + i * 7 + pr.x) > 0.3) ctx.fillRect(Math.round(cx + Math.sin(t * 31 + i * 2) * rw), Math.round(cy + Math.cos(t * 27 + i) * B.h * 0.3), 2, 2);
+    } else if (f.kind === "glint" || f.kind === "bloom") {
+      for (i = 0; i < (f.kind === "bloom" ? 8 : 3); i++) {
+        x = Math.round(cx + Math.sin(i * 2.399) * rw * 0.9); y = Math.round(cy + Math.cos(i * 2.399) * B.h * 0.25);
+        if (f.kind === "glint" && Math.sin(t * 4 + i * 2.1) < 0.6) continue;
+        ctx.fillStyle = f.kind === "bloom" ? (i % 2 ? "rgba(255,190,220," + fade + ")" : "rgba(255,255,255," + fade + ")") : "rgba(255,255,255," + fade + ")";
+        ctx.fillRect(x, y, 2, 2); if (f.kind === "glint") { ctx.fillRect(x - 2, y, 6, 1); ctx.fillRect(x + 0, y - 2, 1, 6); }
+      }
+    } else if (f.kind === "wet") {
+      ctx.fillStyle = "rgba(220,240,255," + 0.8 * fade + ")"; ctx.fillRect(Math.round(cx - rw * 0.4), Math.round(cy - B.h * 0.15), 3, 1);
+      if (Math.random() < 0.05) addParticle(cx + (Math.random() - 0.5) * rw * 2, pr.y - 4, 0, 10, "#8ad0ff", 0.4, 2, "pixel", false, 1);
+    } else if (f.kind === "moss" || f.kind === "lush") {
+      ctx.fillStyle = "rgba(90,190,60," + fade + ")"; for (i = 0; i < 4; i++) ctx.fillRect(Math.round(cx + (i - 1.5) * rw * 0.5), Math.round(pr.y - B.h * 0.55 + (i % 2) * 3), 2, 2);
+    }
+    return true;
+  }
+  /* the moment of the hit: a puff in the element's colours */
+  var TREE_HIT_COL = { fire: ["#ff8a2a", "#ffd060"], magma: ["#ff5a10", "#2a120a"], ice: ["#e8f8ff", "#a8e0ff"], water: ["#8ad0ff", "#e8f8ff"], poison: ["#b8f03a", "#6a8a10"],
+    lightning: ["#fff6a0", "#b86aff"], wind: ["#7ac83a", "#c8f0a0"], earth: ["#5aa02a", "#8a6a3a"], light: ["#ffd8e8", "#ffffff"], dark: ["#6a4a8a", "#2a1a3a"] };
+  function treeHitFx(e) {
+    var T = (D.sprites && D.sprites.TILE) || 48, W = D.world, cls = e.m ? "meadow" : (W && W.PROP_CLASS && W.propAt ? W.PROP_CLASS[W.propAt(e.tx, e.ty)] : "tree"),
+      x = (e.tx + 0.5) * T, y = (e.ty + 0.9) * T - (cls === "tree" ? 50 : cls === "meadow" ? 8 : 18), c = TREE_HIT_COL[e.el];
+    if (!c || !run) return;
+    burst(x, y, c[0], e.el === "wind" ? 14 : 8, 120); burst(x, y, c[1], 5, 80);
+    if (e.el === "wind") for (var i = 0; i < 8; i++) addParticle(x + (Math.random() - 0.5) * 30, y + (Math.random() - 0.5) * 20, 60 + Math.random() * 80, -10 + Math.random() * 30, Math.random() < 0.5 ? "#5aa02a" : "#8ad04a", 1.4, 3, "pixel", false, 0.2);
+  }
   function drawFallen(pr, kind, f) {
     var base = kind.replace(/_used$/, ""), k, a, sc;
     if (f.state === 2) { D.sprites.drawProp(ctx, "stump", pr.x, pr.y); return; }
@@ -7191,8 +7474,7 @@
     /* Dec 2 (Isaac: "I want it to look good"): every mark drawn on the slime itself, not only as a pip */
     var sd = (en._id || 0) * 1.7, j, a2, px, py;
     if (b & ST.poison) {                       /* sickly bubbles rising off it, a green sheen */
-      ctx.globalAlpha = 0.18; ctx.fillStyle = "#8ae03a"; ctx.beginPath(); ctx.ellipse(en.x, en.y - r * 0.7, r * 1.05, r * 0.85, 0, 0, Math.PI * 2); ctx.fill();
-      for (j = 0; j < 4; j++) {
+      for (j = 0; j < 4; j++) {          /* (Dec 5: the old small green disc gave way to the aura, drawPoisonGlow) */
         a2 = ((t * 0.9 + j * 0.27 + sd) % 1); px = en.x + Math.sin(j * 2.1 + sd) * r * 0.7; py = en.y - r * 0.3 - a2 * (r + 18);
         ctx.globalAlpha = 0.9 * (1 - a2); ctx.fillStyle = j % 2 ? "#b4f05a" : "#b06ad0";
         ctx.beginPath(); ctx.arc(px, py, 1.5 + (1 - a2) * 2.5, 0, Math.PI * 2); ctx.fill();
@@ -7480,12 +7762,14 @@
       drawPrints();
       groundFxFeed();
       if (D.groundFx && run && run.homes && run.homes.all) D.groundFx.drawLand(ctx, run.homes.all, camX, camY, vw, vh, D.homeUi && D.homeUi.strength);
-      if (D.groundFx) D.groundFx.drawUnder(ctx, camX, camY, vw, vh);
-      if (D.groundFx) D.groundFx.drawDebris(ctx, camX, camY, vw, vh);
       drawScorch();
       drawNestBed();
       drawPatches();
       if (D.attackFx && D.attackFx.drawGround) D.attackFx.drawGround(ctx);
+      /* Dec 5 (Isaac: going over burnt spots, the trail went under them): the slime trail is laid over the ground's marks
+       * (scorch, patches, lasting move marks), since the slime goes over them; debris lies on top of that */
+      if (D.groundFx) D.groundFx.drawUnder(ctx, camX, camY, vw, vh);
+      if (D.groundFx) D.groundFx.drawDebris(ctx, camX, camY, vw, vh);
       drawBoltWarns();
       drawFoeWarns();
       return;
@@ -7750,6 +8034,8 @@
             }
             var fall = pr.fk && D.world.fallOf ? D.world.fallOf(pr.fk) : null;
             if (fall) { drawFallen(pr, kind, fall); return; }
+            var fxk = pr.fk || pr.xk || (pr.tk ? "m" + pr.tk : null), tfx = fxk && D.world.treeFxOf ? D.world.treeFxOf(fxk) : null;
+            if (tfx && (pr.fk ? drawTreeFx(pr, kind, tfx) : drawPropFx(pr, kind, tfx))) return;   /* Dec 5: the world answering an element */
             if (fadeA < 1) { ctx.save(); ctx.globalAlpha = Math.max(0, fadeA); }
             /* 17z33: trees lean with the same gusts as the grass, a little less (not cacti or dead trees) */
             var crown = 0;
@@ -7806,6 +8092,8 @@
           if (D.dwarves && D.dwarves.kindOf(en.type)) drawEn = function (c2, type, x, y, t, fl, fac, sc) { D.dwarves.draw(c2, en, t, fl, sc); };   /* Dec 4: Night Siege's dwarves */
           var pk = D.hitFx ? D.hitFx.punchOf(en._id) : null;
           if (en.plague) drawPlagueGlow(en, bigMul);            /* Dec 4: the purple glow, under it */
+          var poisoned = ((en.st | 0) & ST.poison) !== 0;
+          if (poisoned) drawPoisonGlow(en, bigMul, false);       /* Dec 5: a green aura round a poisoned one */
           if (pk) {
             /* just hit: squashed, and leaning away from the blow (pivot at its feet) */
             ctx.save();
@@ -7839,6 +8127,7 @@
           if (en.crown) barY = Math.round(en.y - crownPeak(en, bigMul) - 14);
           if (en.lord && en.look && en._top != null) { barW = 64; barH = 6; barY = Math.round(Math.min(en._top, en.y - 40) - 12); }   /* Dec 4: over a lord's head, not across its face */
           var barX = Math.round(en.x - barW / 2);
+          if (poisoned) drawPoisonGlow(en, bigMul, true);
           if (en.st) drawEnemyStatus(en, barX, barY);
           if (en.lv && D.LEVELS) drawEnemyLevel(en, barX, barY, barH);
           if (en.grew > 0) drawFoeGrew(en, barX, barY, barW);              /* Dec 4: it grew from its kills */
@@ -7903,6 +8192,7 @@
         });
       })(enemies[i]);
     }
+    if (run.shops && run.shops.length) enqueue(1e9, 3, drawShopSigns);   /* Dec 5: the castle shops' signs, over everything */
     if (run.nest && run.nest.eggs) { run.nest.eggs.forEach(function (g, gi) { enqueue(g[1], 1, function () { drawNestEgg(g, gi); }); }); enqueue(run.nest.y - CASTLE_BACK, 1, drawSiegeCastle);   /* Dec 4: sorted by its base like anyone else: in front of what's behind it, behind what's in front */ enqueue(run.nest.y + 60, 3, drawNestLabel);
       if (run.nest.fences) { run.nest.fences.forEach(function (f, fi) { enqueue(f[1], 1, function () { drawFence(f, fi); }); }); enqueue(run.nest.y + 200, 3, drawFenceLabel); } }
     (run.catches || []).forEach(function (c) { enqueue(c[3], 1, function () { drawCatchSpot(c); }); });
@@ -9860,6 +10150,7 @@
       noticeToastTimer = 1.2;
     });
     D.input.on("capture", function () { if (state === "playing") tryCapture(); });
+    D.input.on("dash", function () { doDash(); });   /* Dec 5: Shift */
     D.input.on("useMedicine", function () { if (state === "playing" && !(skillsUi.open && D.REROLL && D.REROLL.on && run && (statPickOn() || (run.skillPoints > 0 && run.skillOffer && run.skillOffer.length)))) doBurst(); });   /* Dec 4: R rerolls while the level-up cards are open */
     if ($("burst-chip")) $("burst-chip").addEventListener("click", function () { doBurst(); });
     /* E is the one interact key: the shop, a pylon or cache, a slime you can
@@ -9869,9 +10160,12 @@
     function interactNow() {
       var ct;
       if (state !== "playing") return;
-      if (merchantInRange()) { openShop(); return; }
+      if (fenceSpotInRange() < 0 && !smashedEggNear() && merchantInRange()) { openShop(); return; }   /* (Dec 5: a wall spot, or a smashed egg right by you, comes before the castle's shop) */
+      /* Night Siege: hold to put up a wall. Dec 5 (Isaac: "hold E, nothing happens"): the wall spots sit inside the reach
+       * for rebuilding an egg, so once an egg had been smashed E always went to the egg (and failed without Drops). The
+       * spot you're standing at comes first now; the egg is for when you're not at a spot. */
+      var fsp = fenceSpotInRange(); if (fsp >= 0) { startFenceBuild(fsp); return; }
       if (nestRepairInRange()) { tryNestRepair(); return; }      /* Night Siege: rebuild a smashed egg */
-      var fsp = fenceSpotInRange(); if (fsp >= 0) { startFenceBuild(fsp); return; }   /* Night Siege: hold to put up a fence */
       if (usableProp()) { tryUseProp(); return; }
       if (missionAuth && chestInReach()) { tryOpenChest(); return; }   /* a pylon's chest (17z33) */
       if (missionAuth && myCatchInReach()) { tryCapture(); return; }   /* a slime you beat, lying there to be caught (17z33) */
@@ -9964,7 +10258,7 @@
         o.burstPct = run.burstLeft > 0 ? Math.round(100 * run.burstLeft / ((D.BURST && D.BURST.time) || 1)) : Math.floor(run.burst || 0);
         o.burstLive = run.burstLeft > 0;
         o.burstOn = !!D.BURST && !o.egg;
-        o.act = merchantInRange() ? "Shop" : nestRepairInRange() ? "Fix egg" : fenceSpotInRange() >= 0 ? "Build" : usableProp() ? "Use" : null;
+        o.act = fenceSpotInRange() >= 0 ? "Build" : merchantInRange() ? "Shop" : nestRepairInRange() ? "Fix egg" : usableProp() ? "Use" : null;
         if (!o.act) { ct = captureTarget(); if (ct && chargeReadyFor(ct)) o.act = "Catch"; }
         if (!o.act && !dnaBox && dnaMate()) o.act = "DNA";
         o.down = !!(run.downed || run.faint > 0);

@@ -23,7 +23,7 @@ ok(parts.summer.night > 243 * 0.2 && parts.winter.day > 243 * 0.2, "even the sho
 ok(mism === 0, "the sky and the evolution clock agree on when it's night, every season");
 let jump = 0; for (let s = 1; s < 8; s++) jump = Math.max(jump, Math.abs(S.dayInfo(s * 486 - 0.05).dark - S.dayInfo(s * 486 + 0.05).dark)); ok(jump < 0.01, "no sudden change in the light where one season meets the next");
 S.useMode("siege");
-ok(S.DAY.lengthSec === 182 && S.dayInfo(0.5 * 182).id === "day" && S.dayInfo(0.8 * 182).id === "night", "Night Siege keeps its own short, fixed day");
+ok(S.DAY.lengthSec === D.SIEGE.dayLen && S.dayInfo(0.5 * D.SIEGE.dayLen).id === "day" && S.dayInfo(0.8 * D.SIEGE.dayLen).id === "night", "Night Siege keeps its own short, fixed day");
 S.useMode("open");
 ok(S.DAY.lengthSec === 486 && !S.DAY.fixed, "and back in Survival the seasonal day returns");
 console.log(failed ? failed + " FAILED" : "day-seasons-test: all passed"); process.exit(failed ? 1 : 0);

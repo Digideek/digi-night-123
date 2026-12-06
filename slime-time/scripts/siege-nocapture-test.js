@@ -1,6 +1,6 @@
 /* node scripts/siege-nocapture-test.js : no capturing in Night Siege (Dec 5, Isaac: "you can still click capture on the
  * dwarves. Take that out... it's just you and/or teammates"): a slime you beat there never lies waiting to be caught,
- * and the level-up stats never offer a horde slot. Survival still can. */
+ * Survival still can. (Dec 5 later: stat picks do offer horde slots there now: followers are bought at the castle.) */
 const path = require("path"), root = path.join(__dirname, "..");
 global.window = global;
 require(path.join(root, "js/data.js"));
@@ -28,7 +28,7 @@ ok(sg.sim._hordeWhyNot(sg.p, foe) === "off", "Night Siege: never");
 ok(!sg.sim._catchSpot(sg.p, foe) && !(sg.sim.catches || []).length, "nothing lies there waiting to be caught");
 let horde = 0; D.STAT_PICKS.hordeChance = 1;
 for (let i = 0; i < 40; i++) { sg.p.statOffer = null; sg.p.statPicks = 1; sg.sim._rollStatOffer(sg.p); if ((sg.p.statOffer || []).indexOf("horde") >= 0) horde++; }
-ok(horde === 0, "Night Siege's stat picks never offer a horde slot");
+ok(horde > 0, "Night Siege's stat picks offer horde slots (for followers bought at the castle)");
 /* Dec 5: the screen's own CATCH mark, prompt and button (game.js captureEligible / captureTarget) */
 const G = require("fs").readFileSync(path.join(root, "js/game.js"), "utf8");
 ok(/run\.mode === "siege"\) \|\| \(def && def\.dwarf\)/.test(G) && /if \(!run \|\| run\.mode === "siege"\) return null;/.test(G), "no CATCH mark over a dwarf, and no catch prompt, in Night Siege");

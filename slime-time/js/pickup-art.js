@@ -13,8 +13,8 @@
   var S = D.sprites;
   if (!S || typeof document === "undefined") return;
 
-  var FILES = { xp: ["xp_0", "xp_1"], bits: ["bits_0", "bits_1", "bits_2", "bits_1"]   /* frame 4 is frame 2 again (the coin bobs back) */, wood: ["wood"], evo: ["evo"] };
-  var GLOW = { xp: "#4affd8", bits: "#ffd84a", wood: "#e0a060", evo: "#ffa040" };
+  var FILES = { xp: ["xp_0", "xp_1"], bits: ["bits_0", "bits_1", "bits_2", "bits_1"]   /* frame 4 is frame 2 again (Dec 5: a blob of goo that wobbles: squat, round, tall) */, wood: ["wood"], evo: ["evo"] };
+  var GLOW = { xp: "#4affd8", bits: "#7ae05a", wood: "#e0a060", evo: "#ffa040" };   /* Dec 5: Goo Coins are goo now (scripts/art/make_goo_coins.py): a green glow */
   /* bag / shop / HUD icon names that should show the same picture */
   var ICONS = { bits: "bits", wood: "wood" };
   var art = {}, glows = {}, i;

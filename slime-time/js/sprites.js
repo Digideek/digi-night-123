@@ -2323,6 +2323,7 @@
     shinyCanvas: shinyCanvas,
     getSheet: getSheet,
     drawProp: drawProp,
+    propBox: function (kind) { var c = decorCanvas(kind); return { w: c.width, h: c.height }; },   /* Dec 5: game.js tree effects */
     officialScale: officialScale,
     bodyRadius: bodyRadius,
     visualHeight: visualHeight, STAGE_H: STAGE_H,

@@ -165,6 +165,7 @@
     }
     else if (e.type === "siege.eggLost") { toast(e.left ? "An egg was smashed! " + e.left + " of " + e.of + " left." : "The last egg is gone...", "night", 4); sound("crit"); }
     else if (e.type === "siege.nestLost") { g.nestLost = true; if (e.tally) g.tally = e.tally; }
+    else if (e.type === "siege.guard") { show("day", "Your castle", "A guard for the nest!", spName(e.form) + " came out of the spire. It stays by your eggs and fights off any attacker that comes near them (" + e.up + " of " + e.max + " guards).", 5500); sound("pop"); }
     else if (e.type === "siege.hatch") { show("day", "Your castle", "An egg hatched!", spName(e.form) + " made it through " + ((D.SIEGE && D.SIEGE.nest && D.SIEGE.nest.hatchAfter) || 3) + " nights and hatched. It fights at your side now, and a new egg takes its place in the nest.", 6500); sound("pop"); }
     else if (e.type === "siege.repair") { toast("Egg rebuilt (" + e.cost + " Drops). " + e.left + " of " + e.of + " in the castle.", "day", 3); sound("pop"); }
     else if (e.type === "siege.build") { if (e.id === (run && run.myId) || (e.id === "local" && !(run && run.myId))) toast("Goo wall up (" + e.wood + " goo). " + e.woodLeft + " goo left.", "day", 2.5); sound("pop"); }

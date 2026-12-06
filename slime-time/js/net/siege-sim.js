@@ -111,8 +111,36 @@
       g.max = eggMax(this); g.hp = g.max; g.age = 0; g.k = nest.next || 0; nest.next = ((nest.next || 0) + 1) % N.kinds.length;
       return c;
     };
+    MissionSim.prototype._siegeGuardFull = function () {
+      var N = cfg(this) && cfg(this).nest, n = 0, i;
+      if (!N || !this.siege || !this.siege.nest) return false;
+      for (i = 0; i < this.cpus.length; i++) if (this.cpus[i].siegeGuard && this.cpus[i].hp > 0) n++;
+      return n >= (N.guardMax || 4);
+    };
+    /* Dec 5: a spire broken in Night Siege lets out a guard slime for the nest (data.js SIEGE.nest.guardMax) */
+    MissionSim.prototype._siegeGuard = function (p, px, py) {
+      var C = cfg(this), N = C && C.nest, nest = this.siege && this.siege.nest, up = 0, i, form, sp, hp, c, night;
+      if (!N || !nest) return null;
+      this.cpus = this.cpus.filter(function (q) { return !(q.siegeGuard && q.hp <= 0); });
+      for (i = 0; i < this.cpus.length; i++) if (this.cpus[i].siegeGuard && this.cpus[i].hp > 0) up++;
+      if (up >= (N.guardMax || 4)) return null;
+      night = Math.max(1, (this.siege && this.siege.nights) || 1);
+      form = N.kinds[Math.floor(this.rng() * N.kinds.length)];
+      sp = this.data.SPECIES && this.data.SPECIES[form];
+      hp = Math.round(((sp && sp.base && sp.base.maxHp) || 60) * (N.guardHp || 1.4) * (1 + (N.guardHpPerNight || 0.5) * (night - 1)));
+      c = this.addCpu({ id: "guard-" + (this._guardN = (this._guardN || 0) + 1), form: form, x: px, y: py + 24, hp: hp, maxHp: hp,
+        weapon: { id: (sp && sp.startWeapon) || "plainSpurt", level: Math.min(8, 2 + Math.floor(night / 2)), cd: 0 } });
+      c.siegeGuard = 1; c.guard = { x: nest.x, y: nest.y, leash: N.guardLeash || 170, reach: N.guardReach || 320 };
+      c.name = "Guard " + c.name;
+      tally(this, "guards");
+      this.emit({ type: "siege.guard", form: form, name: c.name, x: Math.round(px), y: Math.round(py), up: up + 1, max: N.guardMax || 4 });
+      return { tier: "guard", form: form, count: up + 1 };
+    };
     /* by day, at the nest: rebuild a smashed egg for Goo Coins */
-    MissionSim.prototype._siegeRepairCost = function () { var N = cfg(this).nest; return N.repairCost + N.repairPerNight * ((this.siege && this.siege.nights) || 0); };
+    MissionSim.prototype._siegeRepairCost = function () {
+      var N = cfg(this).nest, sg = this.siege || {};
+      return N.repairCost + (N.repairStep || 0) * (sg.repairs || 0) + (N.repairPerNight || 0) * (sg.nights || 0);    /* Dec 5: dearer with every egg rebuilt */
+    };
     MissionSim.prototype._siegeRepair = function (p) {
       var C = cfg(this), N = C && C.nest, sg = this.siege, nest = sg && sg.nest, i, g = null, cost;
       if (!nest) return { ok: false, reason: "No nest" };
@@ -122,7 +150,7 @@
       if (!g) return { ok: false, reason: "No smashed eggs" };
       cost = this._siegeRepairCost();
       if ((p.bits || 0) < cost) return { ok: false, reason: "You need " + cost + " Drops" };
-      p.bits -= cost;
+      p.bits -= cost; sg.repairs = (sg.repairs || 0) + 1;
       g.max = eggMax(this); g.hp = g.max; g.age = 0; g.k = nest.next || 0; nest.next = ((nest.next || 0) + 1) % N.kinds.length;
       tally(this, "rebuilt");
       this.emit({ type: "siege.repair", id: p.id, cost: cost, left: eggsLeft(nest), of: nest.eggs.length, x: g.x, y: g.y });

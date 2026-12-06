@@ -2,6 +2,91 @@
 
 ## What changed
 
+### b226 (Dec 5) - A small dash
+- Shift on PC: a short dash (3.4x speed for 0.12 s, about 60 px extra), 1.1 s cooldown. Goes the way you're moving, else aiming, else facing. Works online (guests predict it). Shows in the controls bar.
+- Fixed: holding Shift could leave a movement key stuck (W vs w).
+
+### b225 (Dec 5) - Castles are the shops
+- Where you have a castle (Survival and the open modes, Night Siege), Old Glop's walking stall is gone: shop at your castle with E. Story and freelancing keep Old Glop.
+- Every lord's castle you take becomes a shop too, each with its own stock (new every 3 minutes).
+- Night Siege castle sells followers for goo: Seedling 8, Squire 18, Knight 34, +4 each time. Needs open horde slots; level-up picks offer horde slots in Night Siege again.
+- A wall spot, or a smashed egg right by you, still comes first on E.
+
+### b224 (Dec 5) - Every thing on the map answers elements
+- Isaac: enemies too, and bushes, rocks, flowers, everything an element could act on; the whole world interactive.
+- world.js: PROP_CLASS (tree, plant, wood, rock, crystal, machine; grass and flowers as 'meadow', keyed m+tile) and PROPFX class x element -> state and seconds (plant: burn, corrode, frost, scorch, bare, moss, bloom, wither; wood; rock: hot, molten, frost, wet, etched, scorch, moss, glint, shadow; crystal: charged...; machine: fizz in water, charged, rust, frost, scorch...; meadow: scorch, frost, wilt, flutter, lush, bloom). Shared undoings: fire thaws frost; water/ice douse a fire (charred) and cool hot/molten; light/dark cancel. A burnt or eaten bush or patch is 'gone' 90 s then grows back; trees as before. fxTarget(tx, ty); props carry xk.
+- mission-sim.js _treeShot/_treeArea/_treeHit use fxTarget (meadow flag in the fx). wild-moves-sim.js: enemy shots of an element in flight and their landings act on the world too. game.js drawPropFx: one drawing by state for all non-tree things (tinted outline, flames, drips, frost, sparks, glints, glow, shrink/grow); hit puffs placed by class. Checked in a browser.
+
+### b223 (Dec 5) - Poisoned enemies glow green
+- Isaac: poisoned enemies only had a green circle under them; make them glow green, an aura.
+- game.js drawPoisonGlow(en, mul, over): stepped green ellipses round the whole sprite (sized like the infected glow, plagueSize), pulsing, under it; a faint green light over it. The small disc in drawEnemyStatus went; the bubbles stay. Checked in a browser.
+
+### b222 (Dec 5) - Egg repair cost climbs
+- Isaac: egg repairs were too cheap to matter (he had ~200); start at 25 and add 15 every time you repair one.
+- data.js SIEGE.nest repairCost 25, repairStep 15, repairPerNight 0 (was 60 + 20 a night held). siege-sim.js _siegeRepairCost = repairCost + repairStep x eggs rebuilt this run (siege.repairs, counted in _siegeRepair). Test updated.
+
+### b221 (Dec 5) - Goo Coins as goo
+- Isaac: the coins should look like goo: green, translucent, a little gooey, not gold coins.
+- New scripts/art/make_goo_coins.py writes assets/items/pickups/bits_0..2.png (28x28): a green see-through blob, darker rim, lit top-left, a wet highlight, a bubble and a little drip; squat, round, tall across the frames (pickup-art.js plays 0,1,2,1, so it wobbles). pickup-art.js bits glow green; the '+N Drops' number green. The same picture shows wherever the coin icon is used.
+
+### b220 (Dec 5) - Trees react to elements
+- Isaac: the environment should react to every element (acid breaks a tree down and it falls; fire catches; ice frosts and thaws; water nothing; all the others too).
+- world.js TREEFX + treeHit(tx, ty, el, at, roll) / treeFxOf(key): burn 6 s then charred 170 s (magma: then falls); poison corrode 7 s (-1.5 s a hit) then falls; ice frost 12 s from the last hit (fire thaws it); water/ice put a fire out (charred); lightning scorch 60 s, 25% ignites; wind bare 14 s; earth moss 40 s; light bloom 18 s (clears wither); dark wither 24 s (clears bloom). Falls use the existing felled trees (log, stump, regrow). Same hit twice counts once (host and guests agree).
+- mission-sim.js: _treeShot (a player's shot of an element, once a tree a shot, in _updateBullets), _treeArea (a player's blast, in _explode), _treeHit emits fx 'tree'; game.js livingEvent applies it for guests and puffs the element's colours; drawTreeFx draws each state (tinted copies of the tree itself via sprites.propBox, flames, drips and lean, icicles, scorch streak, bare branches, vines, blossoms, grey droop). Checked in a browser for every element.
+
+### b219 (Dec 5) - AGI and movement speed
+- Isaac: raising AGI should very slightly raise movement speed; and a skill card that raises movement speed.
+- data.js STAT_PICKS agiSpeed 0.004, agiSpeedMax 0.15; mission-sim.js _stats: speedMul x (1 + min(max, (AGI-1) x agiSpeed)). ro-stats.js AGI text mentions it. The card already existed (Fleet Foot, skill-tree.js PASSIVES 'fl', dealt with the other passive cards); raised to +4% a level (3%). Test: agi-speed-test.js.
+
+### b218 (Dec 5) - Faster on your own goo
+- Isaac: going over your own slime trail should make you move faster.
+- data.js GOO_SPEED { mul 1.3, minAge 0.6, maxAge 6, step 14, max 60, r by stage (ground-fx TRAIL_R) }. mission-sim.js: _layGoo keeps where your slime has been (host side; not in the snapshot); _onOwnGoo: on a point at least 0.6 s old and under 6 s, within the trail's width; _moveKeeper speed x1.3 and p.onGoo. online.js moveOnce: a guest's screen keeps the same trail so its prediction matches. Test: goo-speed-test.js.
+
+### b217 (Dec 5) - Trail drawn over ground marks
+- Isaac: going over burnt spots, the slime trail goes under them; it should always be on top of what the slime passes over.
+- game.js ground pass: groundFx.drawUnder (trail) and drawDebris now come after drawScorch, drawNestBed, drawPatches and attackFx.drawGround (lasting move marks); the warning rings still go last.
+
+### b216 (Dec 5) - Stat picks show the moves they help
+- Isaac: hovering a stat pick should show the moves it does something for (an INT move under INT, a physical attack under STR); nothing shown = it does nothing for your moves.
+- game.js statHelps(stat): your moves (equipped, or learned), each physical (def.type arc or def.phys, as mission-sim uses for damage and cooldown) or special: STR physical damage; AGI physical speed; DEX physical speed and a little damage, special cast speed; INT special damage and cast speed; LUK crits on all; VIT none. A popover under the pick on hover, focus or pad focus (style.css .lu-stat-moves); nothing when it helps none. Checked in a browser.
+
+### b215 (Dec 5) - Walls build again
+- Isaac: in Night Siege the walls won't go up no matter how much goo; hold E does nothing.
+- The cause: the wall spots (ring rx 124, ry 92) are inside the egg-repair reach (130 from the nest). With any egg smashed, interactNow sent E to tryNestRepair first and returned, so the wall never started (and the repair failed quietly without Drops). game.js: the wall spot comes first in interactNow and the on-screen action; the egg label hides at a spot. Reproduced in a browser with a smashed egg and no Drops: b214 builds nothing, b215 builds the wall.
+
+### b214 (Dec 5) - Emperor at 28
+- Isaac: the Emperor can stay at level 28. evo-hardmode.js King gate minLevel back to 28 (b213 had 25). Morphs: 5, 10, 15, 20, 28.
+
+### b213 (Dec 5) - Morphs every five levels
+- Isaac: the first three morphs come quick; make them five levels apart, every time.
+- evo-hardmode.js STAGE_GATES minLevel: Seedling I 5 (3), Seedling II 10 (8), Knight 15 (14), Warden/Baron 20, King 25 (28), Emperor 30 (36), Emperor+ 35 (45). No standard route's own level is above these, so morphs land on 5, 10, 15, 20, 25; the King-to-Emperor 30-minute rule stays. Checked six lines.
+
+### b212 (Dec 5) - Night Siege faster
+- Isaac: Night Siege is too slow (no real danger until night 4); faster paced, more engaging, you have to try harder.
+- data.js SIEGE: dayLen 150 (182); waveEvery 3.5 (5), base 4 (3), perNight 2.5 (1.5), max 22 (14), cap 90 (70); bossEvery 2 (3); raidChance 0.3 (0.2), still from night 2. dwarves: hp 40..1050 (30..900), dmg 8..52 (6..46), xp and level up to match, crossbows and hammers earlier in the mix, day scouts every 2.4 s (3.2), cap 6 (4), +2 a night (+1), max 14 (10).
+- Tests updated to read these rather than the old numbers (day-seasons, modes, siege-nights: the first boss night is bossEvery; day scouts aside at dawn).
+
+### b211 (Dec 5) - Trails grow with the slime
+- Isaac: the element goo trail should get progressively bigger as the slime morphs; a big slime's trail looks tiny.
+- ground-fx.js: TRAIL_R by stage 9, 13, 19, 27, 36, 46 (was 11 to 26, against bodies of 20 to 104 now); splats spaced by size; more and bigger droplets on big ones; the ribbon joins over a longer gap; a big one flattens a wider path of grass. Checked in a browser: Seedling vs Knight.
+
+### b210 (Dec 5) - Spires call nest guards
+- Isaac: in Night Siege the spires do nothing; make them summon a small slime that protects the eggs.
+- data.js SIEGE.nest: guardMax 4, guardLeash 170, guardReach 320, guardHp 1.4, guardHpPerNight 0.5. siege-sim.js _siegeGuard: a CPU slime of one of the nest's kinds, health and move level by night, c.guard = the nest; siege.guard event; _siegeGuardFull. progression.js prop.use: in Night Siege a spire calls a guard instead of the gamble; with the nest full it says so and the spire stays for later. mission-sim.js _moveCpu/_cpuTarget: a guard treats the nest as its keeper (leash and reach from the eggs). game.js toast; modes-ui.js card. Test: siege-guard-test.js.
+
+### b209 (Dec 5) - Split cards dressed in their elements
+- Isaac: at the water/ice (etc.) choice, make the two boxes different (one covered in ice, one in water) so it's obvious and not picked by accident; for all elements.
+- game.js: at the split, each of the two cards is wrapped in .lu-el .lu-el-<element> (is-stay / is-turn) with a tag under it (STAY WATER, doubles down / BECOME ICE, turns you into Nimb). The banner's leftover 'JOB LEVEL' now reads 'LEVEL'.
+- style.css: .lu-el frame per element (gradient, border, glow pulse), a crest along its top (::before) and a moving pattern over it (::after) for all ten: water, ice, fire, magma, earth, poison, wind, lightning, light, dark. The BECOME tag pulses. Reduced motion: still.
+
+### b208 (Dec 5) - Full is full
+- Isaac: a full slime keeps eating and swaps pieces out; once it has its max (1 for the little one, 2 the next...) it shouldn't eat any more.
+- ground-fx.js drawDebris: the pick-up needs room(id) again (what it holds plus what is flying in, against its stage's number); a full slime rolls over debris until a piece has dissolved (BELLY_LIFE, 60 s). (The oldest still dissolves early if it morphs into a form that holds fewer.)
+
+### b207 (Dec 5) - Debris size limit
+- Isaac: a Toxic Zimi Seedling swallowed a stick that stuck out of it, turning. He chose the size limit.
+- ground-fx.js: DEB_SIZE per kind (0 small: pebble, petal, acorn, ember, icechip, chip, bolt; 1 medium: leaf, shell, pinecone, crystal; 2 large: twig, bone, reed); fits(s, kind): size <= the stage's hold - 1 (Seedling 0, Squire 1, Knight+ 2). The pick-up skips what doesn't fit (it stays on the ground). Test: belly-cap-test.js.
+
 ### b206 (Dec 5) - More gel
 - Isaac: do it even more, like a reverse water drop: the liquid stays low, egg-shaped going up, flattening back out coming down.
 - make_slimes.py sag: the drop 0.40*air of its height (was 0.17), a round full drop (sqrt profile), the base drawn in to meet it (0.30), the top narrowed (0.30, from a quarter up): bottom-heavy egg. Small ones lifted in the frame enough for the drop. 52 sheets redrawn; dedupe re-run. Video gel-hop-2.mp4 (second half at half speed).

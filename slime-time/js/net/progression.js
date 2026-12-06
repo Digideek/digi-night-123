@@ -18,7 +18,7 @@
   function rarityApi() { return (D.net && D.net.rarity) || (D.rarity) || null; }
 
   var INTENTS = {
-    capture: 1, "horde.slot": 1, "horde.release": 1, hatch: 1, evolve: 1, "evolve.hold": 1, "element.pick": 1, "element.decline": 1, "element.menu": 1, "stat.pick": 1, reroll: 1, "branch.pick": 1, "pvp.flag": 1, "side.pick": 1, "dna.ask": 1, "dna.answer": 1, burst: 1, "breather.end": 1, "evo.done": 1, "prop.use": 1, "chest.open": 1, "stat.add": 1, "skill.add": 1, "skill.equip": 1, levelup: 1,
+    capture: 1, "horde.slot": 1, "horde.release": 1, hatch: 1, evolve: 1, "evolve.hold": 1, "element.pick": 1, "element.decline": 1, "element.menu": 1, "stat.pick": 1, reroll: 1, "branch.pick": 1, "pvp.flag": 1, "side.pick": 1, "dna.ask": 1, "dna.answer": 1, burst: 1, dash: 1, "breather.end": 1, "evo.done": 1, "prop.use": 1, "chest.open": 1, "stat.add": 1, "skill.add": 1, "skill.equip": 1, levelup: 1,
     "shop.buy": 1,
     "brawl.begin": 1, "brawl.bet": 1, "brawl.ready": 1, "brawl.conclude": 1,
     "brawl.dismiss": 1, "lifecycle.ack": 1, "shiny.guard": 1, "bag.discard": 1, "bag.use": 1, "siege.repair": 1, "siege.build": 1, "down.giveup": 1, "gear.dv": 1
@@ -423,6 +423,7 @@
     var tile = (sim._tileSize && sim._tileSize()) || 48, px = (tx + 0.5) * tile, py = (ty + 0.9) * tile, r = (T.useRadius || 78) + 30;
     var dx = (p.x || 0) - px, dy = (p.y || 0) - py, i, a, C, S, defs, year, s2, want, k, type = null, c, e, SC;
     if (dx * dx + dy * dy > r * r) return { ok: false, reason: "Get closer" };
+    if (kind === "spire" && sim._siegeGuardFull && sim._siegeGuardFull()) return { ok: false, reason: "Your nest has all the guards it can hold" };   /* (kept for later) */
     /* Dec 3: a cache is a chest: it costs Drops, and each one you open makes the next dearer (loot-sim.js) */
     var got = null;
     if (kind === "cache" && sim._chestOpen) { got = sim._chestOpen(p, px, py); if (!got.ok) return got; }
@@ -438,7 +439,8 @@
     }
     /* 17z33: a gamble (spire-sim.js): most often a swarm of little ones, now and then a pack with a
      * Knight at its head, rarely something huge after a rumble; beat everything for a chest */
-    var res = sim._spireBreak ? sim._spireBreak(p, key, px, py) : { tier: "small", enemyType: null };
+    var res = (sim.siege && sim.siege.nest && sim._siegeGuard && sim._siegeGuard(p, px, py)) ||      /* Dec 5: in Night Siege, a guard for the nest */
+      (sim._spireBreak ? sim._spireBreak(p, key, px, py) : { tier: "small", enemyType: null });
     this.emit({ type: "prop.used", kind: kind, key: key, x: px, y: py, id: p.id, tier: res.tier, enemyType: res.enemyType || null, count: res.count || 0 });
     return { ok: true, kind: kind, tier: res.tier, enemyType: res.enemyType || null };
   };
@@ -462,6 +464,12 @@
     p.choosing = 0;
     if (!sim.coop) sim.enemyFreeze = 0;
     return { ok: true };
+  };
+  /* Dec 5: a small dash (Shift on PC; mission-sim.js _startDash) */
+  Progression.prototype._handlers.dash = function (intent) {
+    var sim = this.sim(), p = this.player(intent.id);
+    if (!sim || !p || !sim._startDash) return { ok: false, reason: "no-player" };
+    return sim._startDash(p, intent.dx, intent.dy);
   };
   Progression.prototype._handlers.burst = function (intent) {
     var sim = this.sim(), p = this.player(intent.id);
@@ -1094,12 +1102,26 @@
     var data = this.data;
     var item = data.shopItem ? data.shopItem(intent.item) : (data.SHOP && data.SHOP.catalog && catalogItem(data.SHOP.catalog, intent.item));
     if (!item) return { ok: false, reason: "unknown-item" };
-    var shopOk = (sim.merchant && sim.merchant.open) || merchantActive(sim, data);
-    if (!shopOk) return { ok: false, reason: "Old Glop isn't here" };
+    /* Dec 5: where there are castles, you shop at one (mission-sim.js _shopAt); elsewhere Old Glop as before */
+    var castle = sim._castleMode && sim._castleMode() ? sim._shopAt(p) : null;
+    if (sim._castleMode && sim._castleMode()) { if (!castle) return { ok: false, reason: "Go to your castle (or a lord's castle you've taken) to shop" }; }
+    else { var shopOk = (sim.merchant && sim.merchant.open) || merchantActive(sim, data); if (!shopOk) return { ok: false, reason: "Old Glop isn't here" }; }
+    /* Dec 5: followers, for goo, at the Night Siege castle */
+    if (item.kind === "follower") {
+      if (!castle || !castle.siege) return { ok: false, reason: "Followers are sold at your Night Siege castle" };
+      var nestF = sim.siege.nest, gooHave = (nestF.wood && nestF.wood[p.id]) || 0, fBought = (p.shopBought && p.shopBought[item.id]) || 0, fPrice = data.shopPrice ? data.shopPrice(item.id, fBought) : item.base;
+      if (gooHave < fPrice) return { ok: false, reason: "Need " + fPrice + " goo (have " + gooHave + ")" };
+      var fr = sim._buyFollower(p, item);
+      if (!fr.ok) return fr;
+      nestF.wood[p.id] = gooHave - fPrice;
+      p.shopBought = p.shopBought || {}; p.shopBought[item.id] = fBought + 1;
+      this.emit({ type: "shop", id: p.id, item: item.id, price: fPrice, cur: "goo", form: fr.form, bits: p.bits });
+      return { ok: true, item: item.id, price: fPrice, form: fr.form };
+    }
     p.shopBought = p.shopBought || {};
     var bought = p.shopBought[item.id] || 0;
     /* 17z33: only what Old Glop has this visit, and only so many of it */
-    var skey = data.shopKey ? data.shopKey(sim) : "none";
+    var skey = castle && data.shopKeyFor ? data.shopKeyFor(castle, sim.time) : (data.shopKey ? data.shopKey(sim) : "none");
     /* 17z33: your side's War Standard is always there for a Soldier or above (warplay-sim.js) */
     var sideGear = item.id === "warStandard";
     if (sideGear && !(p.side && !p.free && sim._warRank && sim._warRank(p) >= 1)) return { ok: false, reason: "Reach Soldier rank on a side first" };

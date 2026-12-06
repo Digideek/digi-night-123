@@ -46,7 +46,7 @@
     { id: "pw", name: "Power Mastery", per: 0.04, text: "+4% damage with every move", icon: "damage" },
     { id: "qk", name: "Quick Mastery", per: 0.03, text: "every move comes 3% sooner", icon: "cooldown" },
     { id: "vt", name: "Vital Mastery", per: 0.05, text: "+5% max HP", icon: "maxHp" },
-    { id: "fl", name: "Fleet Foot", per: 0.03, text: "+3% movement speed", icon: "speed" },
+    { id: "fl", name: "Fleet Foot", per: 0.04, text: "+4% movement speed", icon: "speed" },   /* Dec 5: the movement-speed card (was 3%) */
     { id: "mg", name: "Goo Magnet", per: 0.08, text: "+8% pickup range", icon: "magnet" },
     { id: "rg", name: "Recovery", per: 0.002, text: "heals 0.2% of max HP a second", icon: "regen" }
   ];

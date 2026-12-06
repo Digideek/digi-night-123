@@ -47,7 +47,9 @@ const m1 = w.sim._stats(w.p).budSpeedMul;
 ok(Math.abs(m1 / m0 - (1 + 60 * D.SPEEDS.trackPer)) < 1e-9, "60 track Agility: partner runs " + Math.round((m1 / m0 - 1) * 100) + "% faster");
 w.p.trainStats.agility = 1000; w.p._statsKey = null;
 ok(Math.abs(w.sim._stats(w.p).budSpeedMul / m0 - (1 + D.SPEEDS.trackMax)) < 1e-9, "  capped at +" + D.SPEEDS.trackMax * 100 + "%");
-ok(w.sim._stats(w.p).speedMul === mk().sim._stats(mk().p).speedMul, "  and it doesn't make the keeper faster");
+{ const SPk = D.STAT_PICKS, agi = w.sim._attrsEff(w.p).agi, agi0 = (() => { const z = mk(); return z.sim._attrsEff(z.p).agi; })();
+  const f = a => 1 + Math.min(SPk.agiSpeedMax || 0, Math.max(0, a - 1) * (SPk.agiSpeed || 0));
+  ok(Math.abs(w.sim._stats(w.p).speedMul / mk().sim._stats(mk().p).speedMul - f(agi) / f(agi0)) < 1e-9, "  and the keeper is no faster for it, beyond what its AGI gives (Dec 5: AGI adds a little speed)"); }
 /* Sprint Boots */
 w = mk(); w.sim.farm = { active: true }; const s0 = w.sim._stats(w.p).speedMul;
 for (let i = 0; i < 5; i++) ok(w.A.act({ type: "shop.buy", id: "local", item: "sprintBoots" }).ok, "Sprint Boots level " + (i + 1) + " bought");

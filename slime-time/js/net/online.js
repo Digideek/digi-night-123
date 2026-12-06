@@ -475,7 +475,7 @@
     delete H.net[id]; delete H.holds[id];
   }
 
-  var ACTS = { "pvp.flag": 1, levelup: 1, "shop.buy": 1, capture: 1, "brawl.bet": 1, evolve: 1, "evolve.hold": 1, "element.pick": 1, "element.decline": 1, "element.menu": 1, "stat.pick": 1, reroll: 1, "branch.pick": 1, "stat.add": 1, "horde.slot": 1, "horde.release": 1, "skill.add": 1, "skill.equip": 1, "dna.ask": 1, "dna.answer": 1, burst: 1, "breather.end": 1, "evo.done": 1, "prop.use": 1, "side.pick": 1, "shiny.guard": 1, "bag.discard": 1, "bag.use": 1, "siege.repair": 1, "siege.build": 1, "chest.open": 1, "down.giveup": 1, "gear.dv": 1 };
+  var ACTS = { "pvp.flag": 1, levelup: 1, "shop.buy": 1, capture: 1, "brawl.bet": 1, evolve: 1, "evolve.hold": 1, "element.pick": 1, "element.decline": 1, "element.menu": 1, "stat.pick": 1, reroll: 1, "branch.pick": 1, "stat.add": 1, "horde.slot": 1, "horde.release": 1, "skill.add": 1, "skill.equip": 1, "dna.ask": 1, "dna.answer": 1, burst: 1, dash: 1, "breather.end": 1, "evo.done": 1, "prop.use": 1, "side.pick": 1, "shiny.guard": 1, "bag.discard": 1, "bag.use": 1, "siege.repair": 1, "siege.build": 1, "chest.open": 1, "down.giveup": 1, "gear.dv": 1 };
   /* What a friend's own ranch visit is allowed to change on their record. */
   function fromGuest(id, d) {
     var pl = players[id], sim = H.sim, auth = H.auth, p;
@@ -753,7 +753,7 @@
     var a = s.ally, ar = [];
     for (i = 0; i < (s.arcs || []).length; i++) { b = s.arcs[i]; ar.push({ angle: r2(b.angle), range: b.range, arc: b.arc, color: b.color, life: r2(b.life), max: b.max || b.life, wid: b.wid, ownerId: wid(b.ownerId) }); }
     var w = { t: "s", n: H.snapN, ht: Math.round(now()), tm: r2(s.time), ph: sim.phase === "playing" ? 0 : (sim.phase === "brawl" ? 2 : 1), ro: s.runOver ? 1 : 0,
-      P: P, E: E, B: B, C: C, ar: ar, ev: ev, kl: s.kills, mr: s.merchant || null, pv: s.nest || null, cs: (s.catches || []).map(function (c) { return [c[0], c[1], c[2], c[3], wid(c[4]), c[5], c[6] || 1]; }), sc: s.spireChests || [], wx: s.weather || null, ck: s.clock || null,
+      P: P, E: E, B: B, C: C, ar: ar, ev: ev, kl: s.kills, mr: s.merchant || null, sh: s.shops || [], pv: s.nest || null, cs: (s.catches || []).map(function (c) { return [c[0], c[1], c[2], c[3], wid(c[4]), c[5], c[6] || 1]; }), sc: s.spireChests || [], wx: s.weather || null, ck: s.clock || null,
       ps: s.startingPartySize, pc: s.partyReviveCharge,
       al: a && a.form ? { form: a.form, x: r1(a.x), y: r1(a.y), hp: r1(a.hp), maxHp: a.maxHp, facing: a.facing, invuln: r2(a.invuln), level: a.level || 1, passive: a.passive || null } : null,
       pt: (s.patches || []).map(function (q) { return [q.id, q.kind, Math.round(q.x), Math.round(q.y), Math.round(q.r), r2(q.t), r2(q.max)]; }),
@@ -929,10 +929,21 @@
     var lv = (G.slow.statLevels && G.slow.statLevels.speed) || 0;
     return ((D.KEEPER && D.KEEPER.speed) || 160) * Math.pow(1.12, lv);
   }
-  function moveOnce(x, y, ix, iy) {
+  function moveOnce(x, y, ix, iy, mul) {
     var l = Math.sqrt(ix * ix + iy * iy);
     if (l > 1) { ix /= l; iy /= l; }
-    var sp = keeperSpeed() * (CFG.tickMs / 1000);
+    var sp = keeperSpeed() * (CFG.tickMs / 1000) * (mul || 1);         /* (Dec 5: mul: a dash) */
+    /* Dec 5: on your own goo trail you're faster (data.js GOO_SPEED; mission-sim.js _onOwnGoo): your screen keeps the
+     * same trail so it doesn't fall behind the host */
+    var GS = D.GOO_SPEED, gt = Date.now() / 1000, gi, gq, gr, gs;
+    if (GS && GS.on && G.myForm && !/^egg/.test(G.myForm)) {
+      G.goo = G.goo || [];
+      while (G.goo.length && gt - G.goo[0].t > GS.maxAge) G.goo.shift();
+      gs = D.moveStageIdx ? D.moveStageIdx(G.myForm) : 2; gr = GS.r[Math.max(0, Math.min(GS.r.length - 1, gs))] + 4;
+      for (gi = G.goo.length - 1; gi >= 0; gi--) { gq = G.goo[gi]; if (gt - gq.t < GS.minAge) continue; if ((gq.x - x) * (gq.x - x) + (gq.y - y) * (gq.y - y) <= gr * gr) { sp *= GS.mul; break; } }
+      gq = G.goo[G.goo.length - 1];
+      if (!gq || (gq.x - x) * (gq.x - x) + (gq.y - y) * (gq.y - y) >= GS.step * GS.step) { G.goo.push({ x: x, y: y, t: gt }); if (G.goo.length > GS.max) G.goo.shift(); }
+    }
     /* Dec 2: a water slime swims (data.js WATER_WAYS): your own screen must let it into the water too */
     var myEl = G.myForm && !/^egg/.test(G.myForm) && D.DIRECT && D.DIRECT.on && D.fanElementOf ? D.fanElementOf(G.myForm) : null;
     var swim = myEl === "water" ? 1 : (myEl && D.CROSSING && D.CROSSING.lavaProof[myEl] ? 3 : undefined);     /* Dec 2: fire and magma over lava */
@@ -950,7 +961,7 @@
     while (p.pending.length && p.pending[0].seq <= m.ack) p.pending.shift();
     pos = { x: m.x, y: m.y };
     if (!snap.ph) {
-      for (i = 0; i < p.pending.length; i++) pos = moveOnce(pos.x, pos.y, p.pending[i].x, p.pending[i].y);
+      for (i = 0; i < p.pending.length; i++) pos = moveOnce(pos.x, pos.y, p.pending[i].x, p.pending[i].y, p.pending[i].m);
     } else p.pending.length = 0;
     var dx = pos.x - p.x, dy = pos.y - p.y, d2 = dx * dx + dy * dy;
     if (d2 > 90 * 90) { p.ex = 0; p.ey = 0; p.px = pos.x; p.py = pos.y; }
@@ -973,9 +984,11 @@
       var ix = (active && !frozen) || inBrawl ? inp.x : 0, iy = (active && !frozen) || inBrawl ? inp.y : 0;
       p.px = p.x; p.py = p.y;
       if (!frozen) {
-        pos = moveOnce(p.x, p.y, ix, iy);
+        var dm = 0;                                                   /* Dec 5: your own dash, ahead of the host */
+        if (G.dash && G.dash.ticks > 0) { G.dash.ticks--; ix = G.dash.x; iy = G.dash.y; dm = (D.DASH && D.DASH.mul) || 3; }
+        pos = moveOnce(p.x, p.y, ix, iy, dm);
         p.x = pos.x; p.y = pos.y;
-        p.pending.push({ seq: p.seq, x: ix, y: iy });
+        p.pending.push({ seq: p.seq, x: ix, y: iy, m: dm });
         if (p.pending.length > 60) p.pending.shift();
       }
       msg = { t: "i", n: p.seq, x: r2(ix), y: r2(iy), a: (active && inp.atk) || (inBrawl && (inp.atk || inp.atkTap)) ? 1 : 0, m: r2(inp.aim), e: active && inp.interact ? 1 : 0 };
@@ -1103,7 +1116,7 @@
       cpus: cp, ally: b.al || null, events: ev, kills: L.kl,
       patches: (L.pt || []).map(function (q) { return { id: q[0], kind: q[1], x: q[2], y: q[3], r: q[4], t: q[5], max: q[6] }; }),
       pendingLevels: mine ? (mine.pendingLevels || 0) : 0, levelOffers: mine ? (mine.levelOffers || []) : [],
-      merchant: L.mr || null, nest: L.pv || null, catches: L.cs || [], spireChests: L.sc || [], runOver: !!L.ro, phase: "playing", clock: L.ck || null, lifecycle: null,
+      merchant: L.mr || null, shops: L.sh || [], nest: L.pv || null, catches: L.cs || [], spireChests: L.sc || [], runOver: !!L.ro, phase: "playing", clock: L.ck || null, lifecycle: null,
       startingPartySize: L.ps, partyReviveCharge: L.pc, reviveHold: null, weather: L.wx || null,
       soak: L.sk || 0, terr: L.tr || "", fronts: L.fr || null, nests: L.ns || null, nems: L.nm || null, lordsDown: L.ld || null, curses: L.cu || null, home: L.hm || null, warEnd: L.we || null, wf: L.wf || null, chron: L.ch
     };
@@ -1170,6 +1183,7 @@
       return { ok: true, stat: intent.stat, value: at2[intent.stat], left: left2 };
     }
     if (intent.type === "breather.end" || intent.type === "evo.done" || intent.type === "prop.use" || intent.type === "pvp.flag" || intent.type === "side.pick" || intent.type === "siege.repair" || intent.type === "siege.build" || intent.type === "down.giveup") return { ok: true, pending: true };   /* siege: the host decides; its event tells you */
+    if (intent.type === "dash") return { ok: true, pending: true };   /* Dec 5: the host dashes you; your screen already did (predictDash) */
     if (intent.type === "burst") return (m.burst || 0) >= 100 ? { ok: true, pending: true } : { ok: false, reason: "charging" };
     if (intent.type === "horde.slot" || intent.type === "horde.release") return { ok: true, pending: true };   /* the host decides; your record follows */
     if (intent.type === "dna.ask" || intent.type === "dna.answer") return { ok: true, pending: true };   /* the host decides; events follow */
@@ -1253,6 +1267,7 @@
 
   D.online = {
     cfg: CFG, on: on,
+    predictDash: function (dx, dy) { var C = D.DASH; if (!C) return; G.dash = { x: dx, y: dy, ticks: Math.max(1, Math.round(C.time * 1000 / CFG.tickMs)) }; },   /* Dec 5 */
     role: function () { return role; },
     code: function () { return code; },
     myId: function () { return role === "host" ? "local" : myId; },

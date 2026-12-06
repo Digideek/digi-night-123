@@ -852,7 +852,8 @@
             x: (tx + 0.5) * TILE,
             y: (ty + 0.9) * TILE,
             key: USABLE[kind] ? tx + "," + ty : null,
-            fk: TREES[kind] ? tx + "," + ty : null      /* a tree a blast can knock flat (fallOf) */
+            fk: TREES[kind] ? tx + "," + ty : null,     /* a tree a blast can knock flat (fallOf) */
+            xk: PROP_CLASS[kind] ? tx + "," + ty : null  /* Dec 5: anything an element works on (treeHit) */
           });
         }
       }
@@ -1754,6 +1755,109 @@
     return { state: st, at: f.at, age: clock - f.at, dir: f.dir, left: st === 1 ? FELL.log - (clock - f.at) : 0, grow: st === 3 ? (clock - f.at - FELL.stump) / FELL.grow : 0 };
   }
 
+  /* ---------- Trees that answer your element (Dec 5) ----------
+   * Isaac: "I want the environment to react to every element. Acid... slowly break down and fall over. Fire... catch on
+   * fire. Ice... covered in frost and then thaw eventually. Water should do nothing... consider all the elements."
+   * A move of your element that hits a tree (mission-sim.js _treeHit; guests learn it from the "tree" fx) leaves it:
+   *   fire     burning for `burn` s, then a charred trunk until it grows back; water or ice put a fire out (charred)
+   *   magma    burns, then the charred trunk falls
+   *   poison   eaten away over `corrode` s (each hit quicker), then it falls
+   *   ice      frosted over; thaws `frost` s after the last hit; fire melts it at once
+   *   lightning a black scorch streak down it, and now and then it catches fire
+   *   wind     its leaves blown off; bare for `bare` s
+   *   earth    moss and vines climb it      light  it blossoms      dark  it withers grey
+   *   water    nothing (but puts out a fire)
+   * Kept by the battle clock, so host and guests agree; the same hit twice (same at and element) counts once. */
+  var TREEFX = { burn: 6, charred: 170, corrode: 7, corrodeHit: 1.5, frost: 12, scorch: 60, ignite: 0.25, bare: 14, moss: 40, bloom: 18, wither: 24 };
+  var treeFx = {};
+  /* Dec 5 (round 2, Isaac: "the enemies and the bushes and the rocks and the flowers, everything... I want the whole world
+   * to be interactive with our elements"): every kind of thing on the map has a class, and each class answers each
+   * element its own way (PROPFX). Enemy shots count too (wild-moves-sim.js). A bush or mushroom eaten away is gone for a
+   * while; a tree falls. Grass and flowers are keyed "m" + their tile. */
+  var PROP_CLASS = { tree: "tree", snowtree: "tree", deadtree: "tree", cactus: "tree",
+    bush: "plant", mushroom: "plant", thornknot: "plant", stump: "wood", log: "wood",
+    rock: "rock", boulder: "rock", pebbles: "rock", snowrock: "rock",
+    icecrystal: "crystal", crystal: "crystal", shard: "crystal",
+    server: "machine", vent: "machine", gear: "machine", warnsign: "machine", busstop: "machine", phonebooth: "machine", phonebooth_snow: "machine",
+    streetlamp: "machine", streetlamp_snow: "machine", streetlamp_vine: "machine", vending_vine: "machine", vending_blue: "machine",
+    tv_broken: "machine", tv_gate: "machine", tv_static: "machine" };
+  /* class -> element -> [state, seconds]; "burn" ends charred (or gone / felled), "corrode" ends gone (or felled) */
+  var PROPFX = {
+    plant:   { fire: ["burn", 5], magma: ["burn", 4], poison: ["corrode", 5], ice: ["frost", 12], lightning: ["scorch", 40], wind: ["bare", 12], earth: ["moss", 40], light: ["bloom", 18], dark: ["wither", 24] },
+    wood:    { fire: ["burn", 7], magma: ["burn", 5], poison: ["corrode", 8], ice: ["frost", 14], lightning: ["scorch", 60], earth: ["moss", 60], dark: ["wither", 24] },
+    rock:    { fire: ["hot", 6], magma: ["molten", 9], ice: ["frost", 16], water: ["wet", 10], poison: ["etched", 30], lightning: ["scorch", 40], earth: ["moss", 60], light: ["glint", 15], dark: ["shadow", 20] },
+    crystal: { fire: ["hot", 6], magma: ["molten", 7], ice: ["frost", 16], lightning: ["charged", 12], light: ["glint", 20], dark: ["shadow", 20], poison: ["etched", 20], earth: ["moss", 40] },
+    machine: { fire: ["scorch", 30], magma: ["hot", 8], ice: ["frost", 14], water: ["fizz", 6], lightning: ["charged", 10], poison: ["rust", 40], dark: ["shadow", 16], light: ["glint", 10] },
+    meadow:  { fire: ["scorch", 40], magma: ["scorch", 50], ice: ["frost", 12], poison: ["wilt", 30], wind: ["flutter", 3], earth: ["lush", 40], light: ["bloom", 18], dark: ["wilt", 20], lightning: ["scorch", 30], water: ["lush", 15] }
+  };
+  function classAt(k) { if (k.charAt(0) === "m") return "meadow"; var p = k.split(","); return PROP_CLASS[propAt(+p[0], +p[1])] || null; }
+  function treeHit(tx, ty, el, at, roll, meadow) {
+    var k = (meadow ? "m" : "") + tx + "," + ty, f = treeFx[k], st = treeFxOf(k), T = TREEFX, kind = meadow ? "meadow" : propAt(tx, ty), cls = meadow ? "meadow" : PROP_CLASS[kind];
+    if (!cls || !el) return null;
+    if (!meadow && felled[k] && fellState(felled[k]) && fellState(felled[k]) !== 3) return null;   /* already down */
+    if (f && f.lastAt === at && f.lastEl === el) return null;                                     /* the same hit, heard twice */
+    var cur = st ? st.kind : null, out = null, R;
+    if (cur === "charred" || cur === "gone" || (cur === "corrode" && el !== "poison")) return null;
+    if (cls === "tree") {
+      if (el === "fire" || el === "magma") {
+        if (cur === "frost") out = { kind: "thaw" };
+        else if (cur !== "burn") out = { kind: "burn", at: at, until: at + T.burn, magma: el === "magma" };
+      } else if (el === "water" || el === "ice") {
+        if (cur === "burn") out = { kind: "charred", at: at, until: at + T.charred, doused: 1 };
+        else if (el === "ice") out = { kind: "frost", at: (cur === "frost" && f.at) || at, until: at + T.frost };
+      } else if (el === "poison") {
+        if (cur === "corrode") { f.until = Math.max(at + 0.5, f.until - T.corrodeHit); f.lastAt = at; f.lastEl = el; return f; }
+        if (cur !== "burn") out = { kind: "corrode", at: at, until: at + T.corrode };
+      } else if (el === "lightning") {
+        if (cur !== "burn") out = (roll || 0) < T.ignite ? { kind: "burn", at: at, until: at + T.burn } : { kind: "scorch", at: at, until: at + T.scorch };
+      } else if (el === "wind") { if (cur !== "burn") out = { kind: "bare", at: at, until: at + T.bare }; }
+      else if (el === "earth") { if (cur !== "burn") out = { kind: "moss", at: cur === "moss" ? f.at : at, until: at + T.moss }; }
+      else if (el === "light") { if (cur === "wither") out = { kind: "thaw" }; else if (cur !== "burn") out = { kind: "bloom", at: cur === "bloom" ? f.at : at, until: at + T.bloom }; }
+      else if (el === "dark") { if (cur === "bloom") out = { kind: "thaw" }; else if (cur !== "burn") out = { kind: "wither", at: cur === "wither" ? f.at : at, until: at + T.wither }; }
+    } else {
+      R = PROPFX[cls] && PROPFX[cls][el];
+      /* the same few undoings everywhere: fire melts frost, water or ice puts out a fire (and cools a hot rock),
+       * light and dark undo each other */
+      if ((el === "fire" || el === "magma") && cur === "frost") out = { kind: "thaw" };
+      else if ((el === "water" || el === "ice") && cur === "burn") out = { kind: "charred", at: at, until: at + T.charred * 0.6, doused: 1 };
+      else if ((el === "water" || el === "ice") && (cur === "hot" || cur === "molten")) out = { kind: "thaw" };
+      else if ((el === "light" && (cur === "wither" || cur === "shadow" || cur === "wilt")) || (el === "dark" && (cur === "bloom" || cur === "glint"))) out = { kind: "thaw" };
+      else if (cur === "burn") return null;
+      else if (el === "poison" && cur === "corrode") { f.until = Math.max(at + 0.5, f.until - 1.2); f.lastAt = at; f.lastEl = el; return f; }
+      else if (el === "lightning" && (cls === "plant" || cls === "wood" || cls === "meadow") && (roll || 0) < T.ignite) out = { kind: "burn", at: at, until: at + (PROPFX[cls].fire ? PROPFX[cls].fire[1] : 5) };
+      else if (R) out = { kind: R[0], at: cur === R[0] && f ? f.at : at, until: at + R[1] };
+    }
+    if (!out) return null;
+    if (out.kind === "thaw") { delete treeFx[k]; treeFx[k] = { kind: "none", at: at, until: at, lastAt: at, lastEl: el }; return treeFx[k]; }
+    out.lastAt = at; out.lastEl = el; out.tx = tx; out.ty = ty; out.cls = cls;
+    treeFx[k] = out;
+    return out;
+  }
+  /* what's happening to the thing at this key now: { kind, age, left, p (0..1 through it), cls } or null */
+  function treeFxOf(k) {
+    var f = treeFx[k], T = TREEFX;
+    if (!f) return null;
+    if (clock < f.at - 1) { delete treeFx[k]; return null; }
+    if (f.kind === "burn" && clock >= f.until) {
+      /* a fire burns out: charred; a magma one takes a tree down with it; a burnt bush or patch is gone a while */
+      if (f.magma && f.cls === "tree") { felled[k] = { at: f.until, dir: hash2(f.tx, f.ty, seed + 821) < 0.5 ? -1 : 1 }; delete treeFx[k]; return null; }
+      if (f.cls === "plant" || f.cls === "meadow") { f.kind = "gone"; f.at = f.until; f.until = f.at + 90; }
+      else { f.kind = "charred"; f.at = f.until; f.until = f.at + T.charred; }
+    }
+    if (f.kind === "corrode" && clock >= f.until) {
+      if (f.cls === "tree") { felled[k] = { at: f.until, dir: hash2(f.tx, f.ty, seed + 822) < 0.5 ? -1 : 1 }; delete treeFx[k]; return null; }
+      f.kind = "gone"; f.at = f.until; f.until = f.at + 90;                 /* eaten away: back in a minute and a half */
+    }
+    if (clock >= f.until) { delete treeFx[k]; return null; }
+    return { kind: f.kind, age: clock - f.at, left: f.until - clock, p: Math.max(0, Math.min(1, (clock - f.at) / Math.max(0.01, f.until - f.at))), cls: f.cls || "tree" };
+  }
+  /* is there anything at this tile an element can work on? "prop", "meadow" or null */
+  function fxTarget(tx, ty) {
+    var k = propAt(tx, ty);
+    if (k && PROP_CLASS[k]) return "prop";
+    return meadowAt(tx, ty) || shouldTallGrass(tx, ty, materialAt(tx, ty), distT(tx, ty)) ? "meadow" : null;
+  }
+
   /* ---------- Puddles and ponds (Nov 20) ----------
    * Rain soaks the ground (soak 0..1: a couple of minutes of rain to fill,
    * longer to dry, quicker in summer). Low spots, one candidate per
@@ -2027,6 +2131,11 @@
     fellArea: fellArea,
     fellTest: fellTest,
     fallOf: fallOf,
+    treeHit: treeHit,
+    treeFxOf: treeFxOf,
+    fxTarget: fxTarget,
+    PROP_CLASS: PROP_CLASS,
+    TREEFX: TREEFX,
     TREES: TREES,
     FELL: FELL,
     stepSoak: stepSoak,

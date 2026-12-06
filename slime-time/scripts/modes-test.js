@@ -116,15 +116,15 @@ const bitsBefore = sim.players[0].bits;
 run(sim, DLEN * (SG.endAt - SG.startAt), s => { s.players[0].hp = s.players[0].maxHp; s.players[0].budInvuln = 1; s.players[0].keeperHp = 50; });
 const dawn = of(sim, "siege.dawn")[0];
 ok(dawn && dawn.night === 1 && dawn.pay.local && sim.players[0].bits > bitsBefore, "at dawn you're paid for the night (" + (dawn && JSON.stringify(dawn.pay.local)) + ")");
-ok(!sim.enemies.some(e => e.siege && !e.dead), "and the attackers that are left run off");
+ok(!sim.enemies.some(e => e.siege && !e.dead && !e.scout), "and the attackers that are left run off (day scouts aside)");
 ok(sim._siegeNights() === 1, "nights held out: 1");
 /* nights get harder, and a boss on night 3 */
 /* (the eggs can't break here: this is about the boss; scripts/siege-nest-test.js covers the nest) */
 const eggHp0 = SG.nest.hp; SG.nest.hp = 1e9;
-sim = newSim("siege", ["local"], { level: 20, time: DLEN * 2 + DLEN * SG.startAt - 0.5 });
+sim = newSim("siege", ["local"], { level: 20, time: DLEN * (SG.bossEvery - 1) + DLEN * SG.startAt - 0.5 });   /* (Dec 5: the first boss night is bossEvery) */
 run(sim, DLEN * (SG.endAt - SG.startAt) * 0.6, s => { s.players[0].hp = s.players[0].maxHp; s.players[0].budInvuln = 1; s.players[0].keeperHp = 50; });
 SG.nest.hp = eggHp0;
-ok(of(sim, "siege.night")[0].boss && of(sim, "siege.boss").length === 1, "night 3 brings a boss");
+ok(of(sim, "siege.night")[0].boss && of(sim, "siege.boss").length === 1, "night " + SG.bossEvery + " brings a boss");
 const n3 = sim.enemies.filter(e => e.siege && !e.boss);
 ok(n3.length && n3.every(e => D.ENEMIES[e.type] && D.ENEMIES[e.type].dwarf), "night 3's attackers are all dwarves (Dec 4)");
 /* two players: the whole wave comes in round the nest (Sprout Hollow, 17z33), wherever you are */

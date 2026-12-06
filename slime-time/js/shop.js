@@ -39,6 +39,11 @@
     every: 85,
     linger: 32,
     interactRadius: 72,
+    /* Dec 5 (Isaac: "take the shop out and just make the castles the shops... castles in different areas might have
+     * different items"): no Old Glop wherever there are castles. You shop at your own home/castle, at the Night Siege
+     * castle, and at every lord's castle you've taken (its stock its own, seeded by the place). Stock turns over every
+     * `restock` s. Old Glop still walks the modes with no castle (Story, freelance). castleReach: how near to shop. */
+    atCastles: true, restock: 180, castleReach: 110,
     merchantId: "oldglop",
     /* Field Old Glop height as a fraction of the 56px keeper. */
     merchantHeightRatio: 5 / 6,
@@ -56,7 +61,13 @@
     /* Dec 3 (Isaac): for your home (data.js HOME.up, home-sim.js _homeUp). On the shelf whenever you have a home;
      * each one dearer every time you buy it (priceGrowth). The level is your home's, shared with your side. */
     home: ["homeWall", "homeTurret", "homeGuard", "homeHeart", "homeLand"],
+    /* Dec 5 (Isaac): in Night Siege there are no wild slimes to recruit, so the castle sells followers for goo (the
+     * walls' goo, `cur: "goo"`), into your open horde slots: tier is its stage (0 Seedling, 1 Squire, 2 Knight) */
+    followers: ["folSmall", "folMid", "folBig"],
     catalog: [
+      { id: "folSmall", name: "Seedling follower", desc: "A little slime of your element joins your horde (needs 1 open slot).", base: 8, kind: "follower", tier: 0, cur: "goo", icon: "homeGuard", category: "battle" },
+      { id: "folMid", name: "Squire follower", desc: "A Squire of your element joins your horde (needs its slots open).", base: 18, kind: "follower", tier: 1, cur: "goo", icon: "homeGuard", category: "battle" },
+      { id: "folBig", name: "Knight follower", desc: "A Knight of your element joins your horde (needs its slots open).", base: 34, kind: "follower", tier: 2, cur: "goo", icon: "homeGuard", category: "battle" },
       { id: "sprintBoots", name: "Sprint Boots", desc: "Your own run speed: +6% a level, up to level 5 (+30%). Lasts the run.", base: 30, kind: "upgrade", max: 5, icon: "sprintBoots", category: "battle" },
       { id: "lure", name: "Lure", desc: "Use it from the bag (I): a pack of the kind you've beaten most comes running.", base: 55, fixed: true, perVisit: 1, kind: "consumable", use: "world", icon: "lure", category: "battle", pickOf: "lure" },
       { id: "map", name: "Treasure Map", desc: "Use it from the bag (I): the three nearest unbroken gloom pylons show on your minimap for two minutes.", base: 35, fixed: true, perVisit: 1, kind: "consumable", use: "world", icon: "map", category: "battle", pickOf: "map" },
@@ -140,6 +151,8 @@
   if (typeof EVO_TREE !== "undefined") applyShellstones(EVO_TREE);
   if (D.EVO_TREE) applyShellstones(D.EVO_TREE);
 
+  /* Dec 5: a castle's stock right now: its own key and the current restock */
+  function shopKeyFor(shop, t) { return shop ? shop.key + ":" + Math.floor((t || 0) / (D.SHOP.restock || 180)) : "none"; }
   /* which visit this is: one of Old Glop's rounds out in the world */
   function shopKey(sim) {
     if (!sim) return "none";
@@ -177,6 +190,7 @@
   function shopPrice(id, timesBought) {
     var item = shopItem(id);
     if (!item) return 0;
+    if (item.kind === "follower") return item.base + 4 * Math.max(0, timesBought || 0);   /* Dec 5: a little dearer each */
     if (item.fixed) return item.base;
     var n = Math.max(0, timesBought || 0);
     var grown = Math.round(item.base * Math.pow(D.SHOP.priceGrowth, n));
@@ -289,6 +303,7 @@
   D.shopItem = shopItem;
   D.shopStock = shopStock;
   D.shopKey = shopKey;
+  D.shopKeyFor = shopKeyFor;
   D.shopLeft = shopLeft;
   D.applyShellstones = applyShellstones;
   D.SHELLSTONES = SHELLSTONES;

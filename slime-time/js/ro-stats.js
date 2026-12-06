@@ -45,7 +45,7 @@
   var NAMES = { str: "STR", agi: "AGI", vit: "VIT", int: "INT", dex: "DEX", luk: "LUK" };
   var TEXT = {
     str: "Physical move damage (claws, bites)",
-    agi: "Flee (dodging) and physical attack speed",
+    agi: "Flee (dodging), physical attack speed and a little movement speed",
     vit: "Max HP and defence",
     int: "Special move damage and cast speed",
     dex: "Hit (accuracy), cast speed, a little damage",

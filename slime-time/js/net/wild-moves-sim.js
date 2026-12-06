@@ -184,6 +184,7 @@
         s = L[i];
         if (s.kind === "shot") {
           s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt; hitAny = false;
+          if (s.el && this._treeShot) this._treeShot(s, s.el);           /* Dec 5: an enemy's element works on the world too (world.js treeHit) */
           for (j = 0; j < this.players.length && !hitAny; j++) {
             p = this.players[j];
             if (p.atFarm || p.faint > 0 || !(p.hp > 0) || this._isEgg(p.form)) continue;
@@ -213,6 +214,7 @@
             if (dist2(s.x, s.y, p.mx, p.my) < rr * rr) this._foeShotHit(s, p);
           }
           this.emit({ type: "fx", k: "fland", n: s.n, x: Math.round(s.x), y: Math.round(s.y), r: s.r, el: s.el });
+          if (s.el && this._treeArea) this._treeArea(s.x, s.y, s.r || 30, s.el);   /* Dec 5 */
           L.splice(i, 1);
         }
       }

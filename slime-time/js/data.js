@@ -125,6 +125,14 @@
      * it loses `dunk` of its health (never the last point), is held for `held` s soaking wet, and climbs out on the
      * nearest bank. Frozen lakes and winter ice do not melt like that. */
     melt: 44, dunk: 0.08, held: 0.6 };
+  /* Dec 5 (Isaac: "when you go over your own slime, you'll go faster"): sliding on your own goo trail. The host keeps
+   * where your slime has been (a point every `step` px, kept `maxAge` s); on one of them laid at least `minAge` s ago
+   * (not the goo you are laying right now), within its trail's width (r, by stage, as ground-fx.js TRAIL_R draws it),
+   * you move `mul` times as fast. */
+  /* Dec 5 (Isaac: "make a small dash, shift on PC"): a short burst of speed the way you're moving (or aiming, standing
+   * still). mul x your speed for `time` s: about 70 px. Then `cd` s before the next. */
+  var DASH = { on: true, mul: 3.4, time: 0.12, cd: 1.1 };
+  var GOO_SPEED = { on: true, mul: 1.3, minAge: 0.6, maxAge: 6, step: 14, max: 60, r: [9, 13, 19, 27, 36, 46] };
   var WATER_WAYS = {
     ice: { r: 34, sec: 14, ahead: 22 },
     wind: { max: 460, speed: 560, height: 54, cd: 0.5, step: 12 }
@@ -673,14 +681,19 @@
    * attackers comes for each keeper: base + perNight a night (+ perPlayer for each extra keeper),
    * from stages by night; a boss with them every bossEvery nights. Surviving a night pays everyone
    * dawnXp of a level and drops. One life. */
-  var SIEGE = { dayLen: 182,          /* a Night Siege day: 25% shorter than the rest (243 s), so day and night are both quicker */
-    startAt: 0.6, endAt: 0.965, warnAt: 0.52, waveEvery: 5, base: 3, perNight: 1.5, max: 14, ring: [560, 720], cap: 70,
+  /* Dec 5 (Isaac: "make Night Siege a little faster paced. I didn't almost die until night four... it needs to feel like you
+   * need to try harder... more engaging"): shorter days, quicker and bigger waves from night 1, a boss every 2nd night,
+   * raiders from night 1, tougher dwarves sooner (crossbows and hammers earlier), busier days. Was: dayLen 182,
+   * waveEvery 5, base 3, perNight 1.5, max 14, cap 70, bossEvery 3, raidChance 0.2, dwarves hp 30..900, dmg 6..46,
+   * day every 3.2 / cap 4 / +1 a night / max 10. */
+  var SIEGE = { dayLen: 150,          /* a Night Siege day: 25% shorter than the rest (243 s), so day and night are both quicker */
+    startAt: 0.6, endAt: 0.965, warnAt: 0.52, waveEvery: 3.5, base: 4, perNight: 2.5, max: 22, ring: [560, 720], cap: 90,
     /* more keepers, more and tougher attackers (17z33, Isaac): for each keeper past the first, `more` x as many in a
      * wave (and the wave's top and the cap on how many are out grow with it) and `hp` x the health of each
      * ordinary attacker. Bosses have their own (boss.perPlayer). */
     perPlayer: { more: 0.4, hp: 0.2 },
     stages: [["Seedling", "Squire"], ["Squire", "Knight"], ["Knight"], ["Knight", "Baron"], ["Baron"], ["Baron", "King"], ["King"], ["King", "Emperor"]],
-    bossEvery: 3, dawnXp: 0.35, dawnBits: 40,
+    bossEvery: 2, dawnXp: 0.35, dawnBits: 40,
     /* Sprout Hollow (17z33): a nest of Eggs to defend, a little below where the run starts. The
      * attackers come in round the nest and go for the eggs, unless a keeper or partner is within `aggro`
      * (about a third of a screen): then they turn on them, and only go back to the eggs once everyone is
@@ -697,9 +710,16 @@
       hatchAfter: 3, helpers: 3, helperHpPerNight: 0.6,
       hpPerNight: 0.3,          /* the eggs toughen as the nights do: +30% of hp for every night held */
       /* by day, at the nest: rebuild a smashed egg for repairCost + repairPerNight x nights held */
-      repairCost: 60, repairPerNight: 20, repairReach: 130,
+      /* Dec 5 (Isaac: "they were so cheap to repair... start out at 25, and every time you repair one it will go up... add 15
+       * every time"): repairCost, then repairStep more for every egg already rebuilt this run (was 60 + 20 a night held) */
+      repairCost: 25, repairStep: 15, repairPerNight: 0, repairReach: 130,
       /* from raidFrom night on, about raidChance of the attackers ignore you and go straight for the eggs */
-      raidFrom: 2, raidChance: 0.2 },
+      raidFrom: 2, raidChance: 0.3,
+      /* Dec 5 (Isaac: in Night Siege the spires did nothing; "make them summon... a small slime or something that will
+       * protect the eggs"): break a spire in Night Siege and a guard slime comes out and makes for the nest. It stays
+       * within guardLeash of the eggs, takes on any attacker within guardReach of them, and fights until it falls.
+       * At most guardMax up at once; tougher and its move stronger on later nights. */
+      guardMax: 4, guardLeash: 170, guardReach: 320, guardHpPerNight: 0.5, guardHp: 1.4 },
     /* fences round the nest (17z33): spots on a ring; by day, hold E at an empty or broken one to put up a piece
      * for `wood` wood and `coins` Goo Coins. An attacker outside the ring that wants in (for an egg, or for you
      * inside) has to break the piece in its way; gaps let them through. Pieces mend at dawn and toughen each
@@ -757,13 +777,13 @@
      * mix: how often each kind comes, by night (axe, crossbow, hammer). By day a few scouts come at you (day), so
      * there is still something to level up on. */
     dwarves: {
-      hp:  [30, 55, 95, 160, 260, 420, 640, 900],
-      dmg: [6, 10, 14, 19, 25, 32, 40, 46],
-      xp:  [15, 22, 30, 42, 58, 85, 120, 158],
-      lv:  [3, 6, 9, 13, 17, 21, 26, 31],
-      mix: [[1, 0.35, 0], [1, 0.5, 0.25], [1, 0.6, 0.45]],
+      hp:  [40, 80, 140, 230, 360, 540, 780, 1050],
+      dmg: [8, 13, 18, 24, 31, 38, 45, 52],
+      xp:  [18, 28, 40, 56, 78, 110, 150, 190],
+      lv:  [4, 8, 12, 16, 20, 25, 30, 35],
+      mix: [[1, 0.45, 0.15], [1, 0.6, 0.35], [1, 0.7, 0.55]],
       boss: "dw_hammer", giant: "dw_axe", volley: "dw_xbow",
-      day: { every: 3.2, cap: 4, perNight: 1, max: 10, ring: [460, 620], from: 0.03 },
+      day: { every: 2.4, cap: 6, perNight: 2, max: 14, ring: [460, 620], from: 0.03 },
       perSec: 6 } };
   /* Versus (17z33, net/versus-sim.js): a race of `race` seconds, each keeper on their own side of the
    * map (spread from the middle); caches of XP every cacheEvery seconds and mini bosses at bossAt in
@@ -1151,7 +1171,8 @@
    * deals new skill cards and new stat picks together (only the ones still waiting). A run starts with `start`, gets one
    * more every `every` job levels, and the Lab's Lucky Dice adds more at the start. */
   var REROLL = { on: true, start: 2, every: 5 };
-  var STAT_PICKS = { on: true, count: 4, raise: 1, hordeChance: 0.3, clearPicks: 3,
+  /* agiSpeed (Dec 5, Isaac): each point of AGI past the first also adds this much movement speed, up to agiSpeedMax */
+  var STAT_PICKS = { on: true, count: 4, raise: 1, hordeChance: 0.3, clearPicks: 3, agiSpeed: 0.004, agiSpeedMax: 0.15,
     tiers: [ { raise: 1, w: 78 }, { raise: 2, w: 15, name: "Good" }, { raise: 3, w: 5.5, name: "Rare" }, { raise: 4, w: 1.5, name: "Jackpot" } ] };
 
   /* Pacing (Nov 16): the opening was slow for what it paid.
@@ -2080,6 +2101,8 @@
     CROWNED: CROWNED,
     DIRECT: DIRECT,
     WATER_WAYS: WATER_WAYS,
+    GOO_SPEED: GOO_SPEED,
+    DASH: DASH,
     CLEAR: CLEAR,
     SEEDS: SEEDS,
     CROSSING: CROSSING,

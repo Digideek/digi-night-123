@@ -82,7 +82,7 @@
     MissionSim.prototype._hordeJoin = function (p, type, x, y) {
       var H = cfg(this), e, tough;
       if (!H || !p) return null;
-      e = this.spawnEnemy ? this.spawnEnemy(type, { x: x, y: y, keepType: true, quiet: true }) : null;
+      e = this.spawnEnemy ? this.spawnEnemy(type, { x: x, y: y, keepType: true, quiet: true, siegeOk: true }) : null;
       if (!e) return null;
       tough = H.hpMul * (1 + H.tough * this._hordeCard(p, "ht"));
       e.horde = p.id; e.rally = p.id; e.hordeCost = this._hordeCost(e.type); e.hordeTough = this._hordeCard(p, "ht");

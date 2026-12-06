@@ -287,6 +287,7 @@
       snap.pendingLevels = ms.pendingLevels;
       snap.levelOffers = ms.levelOffers;
       snap.merchant = ms.merchant;
+      snap.shops = ms.shops || [];                                   /* Dec 5: castle shops */
       snap.brawl = ms.brawl;
       snap.phase = ms.phase;
       snap.farm = ms.farm;

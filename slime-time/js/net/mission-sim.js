@@ -738,6 +738,10 @@
     /* AGI speeds physical moves, INT (the cast timer) speeds special ones */
     s.physCdMul = dv ? dv.delayMul : 1;
     s.specCdMul = dv ? dv.castMul : 1;
+    /* Dec 5 (Isaac: "when you upgrade your agility stat... very slightly increase your movement speed"): agiSpeed per
+     * point of AGI past the first, up to agiSpeedMax (data.js STAT_PICKS) */
+    var SPk = this.data.STAT_PICKS || {};
+    if (RO && at.agi > 1 && SPk.agiSpeed) s.speedMul *= 1 + Math.min(SPk.agiSpeedMax || 0.15, (at.agi - 1) * SPk.agiSpeed);
     p._statsKey = key; p.stats = s;
     if (this._curseStats) this._curseStats(s);                           /* curse-sim.js */
     return s;
@@ -803,6 +807,43 @@
     var DR = this.data && this.data.DIRECT;
     return !!(DR && DR.on && p && p.hasKeeper && p.kind !== "cpu");
   };
+  /* Dec 5: your own goo trail, as the host knows it (data.js GOO_SPEED): points where you have been */
+  MissionSim.prototype._layGoo = function (p, GS) {
+    var g = p.goo || (p.goo = []), L = g[g.length - 1], now = this.time, i = 0;
+    while (i < g.length && now - g[i].t > GS.maxAge) i++;
+    if (i) g.splice(0, i);
+    if (L && dist2(L.x, L.y, p.x, p.y) < GS.step * GS.step) return;
+    g.push({ x: p.x, y: p.y, t: now });
+    if (g.length > GS.max) g.splice(0, g.length - GS.max);
+  };
+  MissionSim.prototype._onOwnGoo = function (p, GS) {
+    var g = p.goo, s, r, i, q, now = this.time;
+    if (!g || !g.length) return false;
+    s = this.data.moveStageIdx ? this.data.moveStageIdx(p.form) : 2;
+    r = GS.r[Math.max(0, Math.min(GS.r.length - 1, s))] + 4;
+    for (i = g.length - 1; i >= 0; i--) {
+      q = g[i];
+      if (now - q.t < GS.minAge) continue;                            /* the goo it is laying right now doesn't count */
+      if (now - q.t > GS.maxAge) break;
+      if (dist2(q.x, q.y, p.x, p.y) <= r * r) return true;
+    }
+    return false;
+  };
+  /* Dec 5: a small dash (data.js DASH): the way given (the mover's own input), else the way you're moving, aiming or
+   * facing */
+  MissionSim.prototype._startDash = function (p, dx, dy) {
+    var C = this.data && this.data.DASH, l;
+    if (!C || !C.on || !p) return { ok: false, reason: "off" };
+    if (p.downed || p.faint > 0 || p.choosing > 0 || p.evoCine > 0 || p.stStun || p.leap) return { ok: false, reason: "Can't dash now" };
+    if (p.dashCd > 0) return { ok: false, reason: "cooldown" };
+    dx = +dx || 0; dy = +dy || 0; l = Math.sqrt(dx * dx + dy * dy);
+    if (l < 0.2) { dx = p.vx || 0; dy = p.vy || 0; l = Math.sqrt(dx * dx + dy * dy); }
+    if (l < 1 && p.aim != null) { dx = Math.cos(p.aim); dy = Math.sin(p.aim); l = 1; }
+    if (l < 0.2) { dx = p.facing || 1; dy = 0; l = 1; }
+    p.dashX = dx / l; p.dashY = dy / l; p.dashT = C.time; p.dashCd = C.cd;
+    this.emit({ type: "dash", id: p.id, x: Math.round(p.x), y: Math.round(p.y), dx: Math.round(p.dashX * 100) / 100, dy: Math.round(p.dashY * 100) / 100 });
+    return { ok: true };
+  };
   MissionSim.prototype._moveKeeper = function (p, inp, dt) {
     var t = this._keeper();
     /* you are the slime: down or fainted, you stay where you fell */
@@ -811,11 +852,20 @@
     this._stats(p);
     if (p.stats && p.stats.speedMul) speed *= p.stats.speedMul;
     if (p.stStun) speed = 0; else if (p.stSlow) speed *= p.stSlow;      /* Dec 2: frozen or shocked: held; wet, rooted, chilled: slowed (wild-moves-sim.js) */
+    var GS = this.data && this.data.GOO_SPEED;
+    p.onGoo = !!(GS && GS.on && this._direct(p) && !this._isEgg(p.form) && this._onOwnGoo(p, GS));
+    if (p.onGoo) speed *= GS.mul;                                    /* Dec 5: sliding on your own trail */
     var ix = 0, iy = 0;
     if (inp && !(p.choosing > 0) && !(p.evoCine > 0)) {            /* choosing a skill or morphing: the keeper stands still */
       var l = len(inp.x || 0, inp.y || 0);
       ix = l > 1 ? inp.x / l : (inp.x || 0);
       iy = l > 1 ? inp.y / l : (inp.y || 0);
+    }
+    if (p.dashCd > 0) p.dashCd = Math.max(0, p.dashCd - dt);
+    if (p.dashT > 0) {                                               /* Dec 5: dashing */
+      p.dashT -= dt;
+      if (p.stStun || p.downed || p.faint > 0) p.dashT = 0;
+      else { ix = p.dashX; iy = p.dashY; speed = (speed || 0) * ((this.data.DASH && this.data.DASH.mul) || 3); }
     }
     /* Dec 2: your slime's own way over water (data.js WATER_WAYS) */
     var ww = this._direct(p) && !this._isEgg(p.form) ? this._waterWay(p, ix, iy, dt) : null;
@@ -823,6 +873,7 @@
     var pos = this._slide(p.x, p.y, ix * speed * dt, iy * speed * dt, t.radius || 10, ww ? ww.cross : undefined);
     if (ww && ww.tryLeap && (ix || iy) && Math.abs(pos.x - p.x) + Math.abs(pos.y - p.y) < speed * dt * 0.3) this._tryLeap(p, ix, iy, t.radius || 10);
     p.x = pos.x; p.y = pos.y;
+    if (GS && GS.on && this._direct(p)) this._layGoo(p, GS);
     p.vx = ix * speed; p.vy = iy * speed;
     p.moving = Math.abs(ix) + Math.abs(iy) > 0.15;
     if (ix > 0.15) p.facing = 1;
@@ -1097,7 +1148,7 @@
    *  - and stays close to you when there's nothing to fight. */
   var CPU_AI = { notice: 340, guard: 300, fireCap: 260, stuckSecs: 1.5, giveUp: 6, follow: 150, leash: 520 };
   MissionSim.prototype._cpuTarget = function (c, host) {
-    var i, e, d, best = null, bd = 1e15, me = this._actor, n2 = CPU_AI.notice * CPU_AI.notice, g2 = CPU_AI.guard * CPU_AI.guard, skip = c.skip || {};
+    var i, e, d, best = null, bd = 1e15, me = this._actor, n2 = CPU_AI.notice * CPU_AI.notice, g2 = (c.guard ? c.guard.reach : CPU_AI.guard) * (c.guard ? c.guard.reach : CPU_AI.guard), skip = c.skip || {};
     for (i = 0; i < this.enemies.length; i++) {
       e = this.enemies[i];
       if (e.dead || e.zz || (e.pvpOf && this._pvpSkip(me, e)) || (me && !e.pvpOf && this._spares && this._spares(me.id, e))) continue;
@@ -1113,6 +1164,8 @@
     if (c.hp <= 0) return;
     var rad = this._actorRad(c.form);
     var host = this.player(this.localId) || this.players[0];
+    /* Dec 5: a Night Siege guard (siege-sim.js _siegeGuard) keeps to the nest, not to you: the nest stands in for you */
+    if (c.guard) host = { mx: c.guard.x, my: c.guard.y, id: null };
     var heal = (c.hp / c.maxHp < 0.55) ? this._nearestOrb(c.x, c.y, "heal") : null;
     if (heal && dist2(c.x, c.y, heal.x, heal.y) > CPU_AI.notice * CPU_AI.notice) heal = null;
     var target = this._cpuTarget(c, host);
@@ -1131,7 +1184,7 @@
     } else c.chaseId = null;
     var dHost = host ? Math.sqrt(dist2(c.x, c.y, host.mx, host.my)) : 0;
     if (heal) { desiredX = heal.x; desiredY = heal.y; }
-    else if (host && dHost > CPU_AI.leash) { desiredX = host.mx; desiredY = host.my; }      /* never strays far from you */
+    else if (host && dHost > (c.guard ? c.guard.leash : CPU_AI.leash)) { desiredX = host.mx; desiredY = host.my; }      /* never strays far from you (a guard: from the nest) */
     else if (target) {
       if (ed > reach * 0.8) { desiredX = target.x; desiredY = target.y; }
       else if (ed < 28) { desiredX = c.x - (target.x - c.x); desiredY = c.y - (target.y - c.y); }
@@ -1687,6 +1740,7 @@
       b.life -= dt;
       if (b._el === undefined) b._el = this._shotElement(b);
       if (b._el === "ice") this._iceTrail(b, dt);
+      if (b._el) this._treeShot(b);                                     /* Dec 5: trees answer your element (world.js treeHit) */
       hit = false;
       for (j = 0; j < this.enemies.length; j++) {
         e = this.enemies[j];
@@ -1737,6 +1791,7 @@
   MissionSim.prototype._explode = function (x, y, radius, damage, knock, ownerId, wid) {
     var i, e, dx, dy, d;
     this._fellTrees(x, y, radius);
+    if (ownerId != null && wid) { var xo = this.player(ownerId), xel = xo && xo.form && this.data.ELEMENTS && this.data.ELEMENTS.moveElement ? this.data.ELEMENTS.moveElement(wid, xo.form) : null; if (xel) this._treeArea(x, y, radius, xel); }
     for (i = 0; i < this.enemies.length; i++) {
       e = this.enemies[i];
       if (e.dead) continue;
@@ -1921,6 +1976,35 @@
   MissionSim.prototype._shotElement = function (b) {
     var E = this.data && this.data.ELEMENTS, o = b.ownerId != null && this.player(b.ownerId);
     return (E && E.moveElement && o && o.form) ? E.moveElement(b.wid, o.form) : null;
+  };
+  /* Dec 5: a shot of your element passing a tree (world.js treeHit): once a tree a shot */
+  MissionSim.prototype._treeShot = function (b, el) {
+    var w = this.data.world, T = this._tileSize ? this._tileSize() : 48, tx, ty, k, what;
+    if (!w || !w.treeHit || !w.fxTarget) return;
+    tx = Math.floor(b.x / T); ty = Math.floor((b.y + T * 0.35) / T);     /* a crown stands above the tile it grows from */
+    k = tx + "," + ty;
+    if (b._tree === k) return;
+    b._tree = k;
+    what = w.fxTarget(tx, ty);
+    if (what) this._treeHit(tx, ty, el || b._el, what === "meadow");
+  };
+  MissionSim.prototype._treeArea = function (x, y, r, el) {
+    var w = this.data.world, T = this._tileSize ? this._tileSize() : 48, a, b2, c, d, tx, ty, px, py, n = 0;
+    if (!w || !w.treeHit || !w.propAt || !(r > 0)) return 0;
+    a = Math.floor((x - r) / T); c = Math.floor((x + r) / T); b2 = Math.floor((y - r) / T); d = Math.floor((y + r) / T) + 1;
+    for (ty = b2; ty <= d && n < 12; ty++) for (tx = a; tx <= c && n < 12; tx++) {
+      var what = w.fxTarget ? w.fxTarget(tx, ty) : null;
+      if (!what) continue;
+      px = (tx + 0.5) * T - x; py = (ty + 0.6) * T - y;
+      if (px * px + py * py > (r + T * 0.4) * (r + T * 0.4)) continue;
+      if (this._treeHit(tx, ty, el, what === "meadow")) n++;
+    }
+    return n;
+  };
+  MissionSim.prototype._treeHit = function (tx, ty, el, meadow) {
+    var w = this.data.world, roll = Math.round(this.rng() * 1000) / 1000, at = Math.round(this.time * 100) / 100, r = w.treeHit(tx, ty, el, at, roll, !!meadow);
+    if (r) this.emit({ type: "fx", k: "tree", tx: tx, ty: ty, el: el, at: at, roll: roll, m: meadow ? 1 : 0 });
+    return r;
   };
   /* an ice shot over open water leaves a strip of ice behind it: a bridge for a while */
   MissionSim.prototype._iceTrail = function (b, dt) {
@@ -2925,6 +3009,7 @@
       e = this.spawnEnemy(type, { x: l.x, y: l.y, boss: true, keepType: true, quiet: true });
       if (!e) continue;
       e.lord = true; e.lairKey = l.key; e.lairBiome = l.biome;
+      this.lairPos = this.lairPos || {}; this.lairPos[l.key] = { x: Math.round(l.x), y: Math.round(l.y), biome: l.biome };   /* Dec 5: a castle to shop at once it's taken */
       if (this.data.LORD_LOOKS && this.data.LORD_LOOKS[l.biome]) e.look = this.data.LORD_LOOKS[l.biome].id;   /* Dec 4: its own lord (lords.js) */
       if (this.data.LEVELS) e.lv += this.data.LEVELS.lordLv - this.data.LEVELS.bossLv;   /* a lord is the top of its country */
       e.radius *= L.size;
@@ -3128,9 +3213,59 @@
     this.lastEmperorAt = this.time;
   };
 
+  /* ---- Dec 5: castles are the shops (shop.js SHOP.atCastles) ----
+   * _castleShops(): your side's homes (Survival and the open modes), the Night Siege castle, and every lord's castle taken
+   * (its lord beaten: this.lairs[key] === "dead", where it stood: this.lairPos). Old Glop only walks where none of those
+   * can be (Story, freelancing). */
+  MissionSim.prototype._castleMode = function () {
+    var S = this.data && this.data.SHOP;
+    return !!(S && S.atCastles && ((this.siege && this.siege.nest) || (this._homeOn && !this.freelance)));
+  };
+  MissionSim.prototype._castleShops = function () {
+    var out = [], i, h, k, L, BD = this.data.biomes && this.data.biomes.DEFS, nm;
+    if (!this._castleMode()) return out;
+    if (this.siege && this.siege.nest) out.push({ id: "castle", key: "castle", x: this.siege.nest.x, y: this.siege.nest.y - 60, name: "Your castle", siege: 1 });
+    for (i = 0; i < (this.homes || []).length; i++) {
+      h = this.homes[i]; if (!h || h.fellAt != null) continue;
+      nm = BD && BD[h.side] ? BD[h.side].name : "Your";
+      out.push({ id: "home:" + h.side, key: "home:" + h.side, x: h.x, y: h.y + 30, name: "Your castle", side: h.side });
+    }
+    for (k in this.lairs || {}) {
+      if (this.lairs[k] !== "dead" || !this.lairPos || !this.lairPos[k]) continue;
+      L = this.lairPos[k];
+      out.push({ id: "lair:" + k, key: "lair:" + k, x: L.x, y: L.y, name: ((BD && BD[L.biome] && BD[L.biome].name) || "A lord's") + " castle", biome: L.biome });
+    }
+    return out;
+  };
+  /* the castle shop a player is standing at (their own side's home, the siege castle, or a taken lord's castle) */
+  MissionSim.prototype._shopAt = function (p) {
+    var S = this.data.SHOP || {}, R = S.castleReach || 110, list = this._castleShops(), i, s, best = null, bd = R * R, d;
+    if (!p) return null;
+    for (i = 0; i < list.length; i++) {
+      s = list[i]; if (s.side && p.side && s.side !== p.side) continue;
+      d = dist2(p.x, p.y, s.x, s.y); if (d <= bd) { bd = d; best = s; }
+    }
+    return best;
+  };
+  /* a follower bought at the Night Siege castle (shop.js SHOP.followers): one of your element at that stage, into open
+   * horde slots */
+  MissionSim.prototype._buyFollower = function (p, item) {
+    var S = this.data.SPECIES || {}, el = this.data.fanElementOf ? this.data.fanElementOf(p.form) : null, pool = [], k, type, cost, e, ang;
+    if (!this._hordeJoin || !this._hordeFree) return { ok: false, reason: "No horde here" };
+    for (k in S) if (S[k] && !S[k].hatchTo && this.data.ENEMIES && this.data.ENEMIES[k] && !this.data.ENEMIES[k].noWild && this.data.moveStageIdx(k) === item.tier && (!el || el === "none" || this.data.fanElementOf(k) === el) && !/_|^gold|^gummy|^metal/.test(k)) pool.push(k);
+    if (!pool.length) for (k in S) if (S[k] && !S[k].hatchTo && this.data.ENEMIES && this.data.ENEMIES[k] && this.data.moveStageIdx(k) === item.tier && !/_/.test(k)) pool.push(k);
+    if (!pool.length) return { ok: false, reason: "None to be had" };
+    pool.sort(); type = pool[Math.floor(this.rng() * pool.length)];
+    cost = this._hordeCost(type);
+    if (this._hordeFree(p) < cost) return { ok: false, reason: this._hordeSlots(p) ? "Not enough open horde slots (needs " + cost + ")" : "You need a horde slot first (they come with level-up picks)" };
+    ang = this.rng() * Math.PI * 2;
+    e = this._hordeJoin(p, type, p.x + Math.cos(ang) * 40, p.y + Math.sin(ang) * 30);
+    return e ? { ok: true, form: type } : { ok: false, reason: "No room for it here" };
+  };
   MissionSim.prototype._updateMerchant = function () {
     var S = this.data && this.data.SHOP;
     if (!S) { this.merchant = null; return; }
+    if (this._castleMode()) { this.merchant = null; return; }          /* Dec 5: the castles are the shops */
     var first = S.firstAt != null ? S.firstAt : 38;
     var every = S.every != null ? S.every : 85;
     var linger = S.linger != null ? S.linger : 32;
@@ -4233,7 +4368,7 @@
     pool = RO.ORDER.filter(function (s) { return (p.attrs[s] || 1) < RO.CFG.cap; });
     var want = Math.min(SP.count, pool.length);
     while (out.length < want) { k = pool.splice(Math.floor(this.rng() * pool.length) % pool.length, 1)[0]; out.push(k); }
-    if (SP.hordeChance && this._hordeSlotCost && this._hordeSlotCost(p) != null && !(this._mode && this._mode() === "siege") && this.rng() < SP.hordeChance) out[out.length - 1] = "horde";   /* Dec 5: no horde in Night Siege */
+    if (SP.hordeChance && this._hordeSlotCost && this._hordeSlotCost(p) != null && this.rng() < SP.hordeChance) out[out.length - 1] = "horde";   /* Dec 5: horde slots in Night Siege again: followers are bought at the castle */
     p.statOffer = out;
     /* Dec 4: each one rolls its tier (data.js STAT_PICKS.tiers): mostly +1, now and then +2, +3, rarely +4 */
     var T = SP.tiers, sum = 0, rng = this.rng, i;
@@ -4555,6 +4690,7 @@
         return loc && loc.levelOffers ? loc.levelOffers : [];
       }).call(this),
       merchant: this.merchant || null,
+      shops: this._castleShops ? this._castleShops() : [],
       runOver: this.runOver,
       catches: (this.catches || []).map(function (c) { return [c.id, c.type, c.x, c.y, c.owner, Math.max(0, Math.round((c.until - this.time) * 10) / 10), c.cost || 1]; }, this),
       spireChests: (this.spireChests || []).map(function (c) { return [c.id, c.tier, Math.round(c.x), Math.round(c.y)]; }),

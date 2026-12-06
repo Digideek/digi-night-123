@@ -58,10 +58,10 @@
   var GLYPHS = {
     keyboard: { move: "WASD", aim: "Mouse", interact: "E", feed: "F", capture: "E", shop: "Q", pause: "Esc", menu: "Tab", confirm: "Enter", back: "Esc", punch: "Space", slots: "1–9", dash: "Shift", burst: "R", farm: "E", skills: "K", stats: "T", inv: "I", pvp: "V", send: "Click", yes: "Y", no: "N", elem: "Z" },
     mouse:    { move: "WASD", aim: "Mouse", interact: "E", feed: "F", capture: "E", shop: "Q", pause: "Esc", menu: "Tab", confirm: "Enter", back: "Esc", punch: "Space", slots: "1–9", dash: "Shift", burst: "R", farm: "E", skills: "K", stats: "T", inv: "I", pvp: "V", send: "Click", yes: "Y", no: "N", elem: "Z" },
-    gamepad:  { move: "LS", aim: "RS", interact: "Y", capture: "X", feed: "LB", shop: "Y", pause: "Start", menu: "Start", confirm: "A", back: "B", punch: "A", slots: "LB/RB", dash: "RT", burst: "RB", farm: "LT", skills: "View", stats: "R3", inv: "", pvp: "L3", send: "RT", yes: "A", no: "B" },
+    gamepad:  { move: "LS", aim: "RS", interact: "Y", capture: "X", feed: "LB", shop: "Y", pause: "Start", menu: "Start", confirm: "A", back: "B", punch: "A", slots: "LB/RB", dash: "", burst: "RB", farm: "LT", skills: "View", stats: "R3", inv: "", pvp: "L3", send: "RT", yes: "A", no: "B" },
     touch:    { move: "", aim: "", interact: "", feed: "", capture: "", shop: "", pause: "", menu: "", confirm: "", back: "", punch: "", slots: "", dash: "", burst: "", farm: "", skills: "", stats: "", inv: "", pvp: "", send: "", yes: "", no: "", camera: "Pinch / twist" }
   };
-  var listeners = { confirm: [], back: [], pause: [], nav: [], shop: [], capture: [], useMedicine: [], interact: [], slot: [], slotDelta: [], menu: [], source: [] };
+  var listeners = { dash: [], confirm: [], back: [], pause: [], nav: [], shop: [], capture: [], useMedicine: [], interact: [], slot: [], slotDelta: [], menu: [], source: [] };
 
   /* Something on top (the tour) can take an input before the game sees it. */
   var gate = null;
@@ -172,6 +172,7 @@
     if (k === "p" || k === "P") emit("pause");
     /* 17z33: no shop key: the shop is Old Glop, walk up to him and press E */
     if (k === "r" || k === "R") emit("useMedicine");
+    if (k === "Shift" && !e.repeat) emit("dash");                       /* Dec 5: a small dash */
     if (k === "e" || k === "E") emit("interact");
     if (k >= "1" && k <= "9") emit("slot", k.charCodeAt(0) - 49);
     if (k === "ArrowLeft" || k === "a" || k === "A") emit("nav", -1);
@@ -181,7 +182,10 @@
   }
 
   function onKeyUp(e) {
-    keys[keyOf(e)] = false;
+    var k = keyOf(e);
+    keys[k] = false;
+    /* Dec 5: Shift dashes, and Shift turns "w" into "W": let go of either and both are up, so a key can't stick */
+    if (k && k.length === 1) { keys[k.toLowerCase()] = false; keys[k.toUpperCase()] = false; }
   }
 
   function keyboardAxis() {

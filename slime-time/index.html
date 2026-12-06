@@ -86,6 +86,7 @@
           <span data-glyph="move" data-glyph-label="Move"></span>
           <span data-glyph="aim" data-glyph-label="Aim"></span>
           <span data-glyph="interact" data-glyph-label="Interact"></span>
+          <span data-glyph="dash" data-glyph-label="Dash"></span>
           <span data-glyph="send" data-glyph-label="Horde attack"></span>
           <span data-glyph="burst" data-glyph-label="Warp"></span>
           <span data-glyph="inv" data-glyph-label="Bag"></span>
@@ -383,8 +384,8 @@
         <div class="shop-head">
           <canvas id="shop-glop" class="shop-glop pixelated" width="120" height="120" aria-hidden="true"></canvas>
           <div class="shop-head-text">
-            <h2>OLD GLOP'S SHOP</h2>
-            <p class="sub">Drops: <span id="shop-bits">0</span> · What he brings changes every visit. A / Enter / tap to buy, B or Esc to close.</p>
+            <h2 id="shop-title">OLD GLOP'S SHOP</h2>
+            <p class="sub">Drops: <span id="shop-bits">0</span><span id="shop-goo"></span> · <span id="shop-note">What he brings changes every visit.</span> A / Enter / tap to buy, B or Esc to close.</p>
           </div>
         </div>
         <div class="shop-tabs" id="shop-tabs" role="tablist"></div>

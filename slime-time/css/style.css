@@ -3128,3 +3128,74 @@ body.touch-ui #spec-bar { bottom: max(150px, env(safe-area-inset-bottom)); }
 .lu-split { display: flex; gap: 12px; justify-content: center; margin: 6px auto 4px; max-width: 760px; }
 .lu-split span { flex: 1; background: rgba(12, 10, 28, 0.8); border: 2px solid #6a58c8; border-radius: 10px; padding: 7px 10px; color: #e8e2ff; font: 600 12.5px/1.35 system-ui, sans-serif; }
 .lu-split b { display: inline-block; min-width: 18px; margin-right: 4px; text-align: center; background: #ffd23a; color: #1a1030; border-radius: 4px; }
+
+/* Dec 5 (Isaac): the element split's two cards, each dressed in its element so the choice can't be made by accident.
+ * .lu-el wraps the card: a frame of the element, a crest along its top, a tag under it saying what taking it does. */
+.lu-el { position: relative; padding: 10px 10px 8px; border-radius: 16px; display: flex; flex-direction: column; align-items: center; gap: 6px;
+  --c1: #4aa0ff; --c2: #1a3a7a; --c3: #cfe8ff; background: linear-gradient(160deg, var(--c1), var(--c2)); border: 3px solid var(--c3);
+  box-shadow: 0 0 0 3px rgba(0,0,0,.55), 0 0 22px 4px color-mix(in srgb, var(--c1) 70%, transparent); animation: luElPulse 1.6s ease-in-out infinite; }
+.lu-el::before { content: ""; position: absolute; left: -3px; right: -3px; top: -14px; height: 26px; pointer-events: none; z-index: 2; }
+.lu-el::after { content: ""; position: absolute; inset: 0; border-radius: 13px; pointer-events: none; z-index: 2; mix-blend-mode: screen; opacity: .55; }
+.lu-el > .lu-card, .lu-el > .skill-card { position: relative; z-index: 1; }
+.lu-el-tag { position: relative; z-index: 3; font: 900 15px/1.1 system-ui, sans-serif; letter-spacing: 1.5px; color: #fff; text-align: center;
+  text-shadow: 0 2px 0 rgba(0,0,0,.7), 0 0 8px var(--c1); padding: 4px 12px 5px; border-radius: 9px; background: rgba(0,0,0,.45); border: 2px solid var(--c3); }
+.lu-el-tag small { display: block; font: 700 11px/1.3 system-ui, sans-serif; letter-spacing: .3px; color: var(--c3); text-shadow: none; }
+.lu-el.is-turn .lu-el-tag { background: color-mix(in srgb, var(--c2) 70%, #000); animation: luElTag 1.1s ease-in-out infinite; }
+@keyframes luElPulse { 50% { box-shadow: 0 0 0 3px rgba(0,0,0,.55), 0 0 34px 8px color-mix(in srgb, var(--c1) 85%, transparent); } }
+@keyframes luElTag { 50% { transform: scale(1.06); } }
+@keyframes luElDrift { to { background-position: 60px 0, 0 40px; } }
+@keyframes luElRise { to { background-position: 0 -60px, 0 -40px; } }
+@keyframes luElFlash { 0%, 86%, 100% { opacity: .25; } 90% { opacity: 1; } 94% { opacity: .4; } }
+
+/* water: rippling blue, a wave along the top, bubbles rising */
+.lu-el-water { --c1: #3aa8ff; --c2: #0c3a7a; --c3: #b8e6ff; }
+.lu-el-water::before { background: radial-gradient(circle at 12px 26px, #3aa8ff 11px, #b8e6ff 12px 14px, transparent 15px) 0 0 / 24px 26px repeat-x; }
+.lu-el-water::after { background: radial-gradient(circle, rgba(220,245,255,.9) 2px, transparent 3px) 0 0 / 22px 30px, radial-gradient(circle, rgba(220,245,255,.7) 1.5px, transparent 2.5px) 11px 15px / 26px 34px; animation: luElRise 3s linear infinite; }
+/* ice: frosted white-blue, icicles hanging off the top, frost crystals */
+.lu-el-ice { --c1: #bfefff; --c2: #3a8ab8; --c3: #ffffff; }
+.lu-el-ice::before { top: 0; height: 22px; background: linear-gradient(135deg, #fff 50%, transparent 51%) 0 0 / 10px 10px repeat-x, conic-gradient(from 150deg at 50% 0, #e8fbff 0 60deg, transparent 61deg) 0 0 / 14px 22px repeat-x; filter: drop-shadow(0 2px 0 #8ccbe8); }
+.lu-el-ice::after { background: repeating-linear-gradient(60deg, rgba(255,255,255,.5) 0 1px, transparent 1px 14px), repeating-linear-gradient(-60deg, rgba(255,255,255,.5) 0 1px, transparent 1px 14px), repeating-linear-gradient(0deg, rgba(255,255,255,.35) 0 1px, transparent 1px 14px); opacity: .45; }
+/* fire: flames licking up the top, embers rising */
+.lu-el-fire { --c1: #ff7a1a; --c2: #8a1a08; --c3: #ffd060; }
+.lu-el-fire::before { top: -20px; height: 32px; background: radial-gradient(ellipse 8px 16px at 50% 100%, #ffe066 40%, #ff7a1a 70%, transparent 72%) 0 0 / 18px 32px repeat-x; animation: luElDrift 1.4s linear infinite; }
+.lu-el-fire::after { background: radial-gradient(circle, #ffd060 1.5px, transparent 2.5px) 0 0 / 20px 28px, radial-gradient(circle, #ff8a2a 1.5px, transparent 2.5px) 10px 14px / 24px 32px; animation: luElRise 1.8s linear infinite; }
+/* magma: cracked dark rock with glowing seams, a jagged top */
+.lu-el-magma { --c1: #c8401a; --c2: #2a120c; --c3: #ff9a3a; }
+.lu-el-magma::before { top: -6px; height: 16px; background: conic-gradient(from 135deg at 50% 0, #3a2420 0 90deg, transparent 91deg) 0 0 / 16px 16px repeat-x; filter: drop-shadow(0 -1px 0 #ff7a1a); }
+.lu-el-magma::after { background: repeating-linear-gradient(35deg, transparent 0 18px, rgba(255,120,30,.9) 18px 20px, transparent 20px 34px), repeating-linear-gradient(-50deg, transparent 0 24px, rgba(255,160,40,.7) 24px 25px, transparent 25px 40px); opacity: .5; }
+/* earth: rocky edge, moss */
+.lu-el-earth { --c1: #8aa04a; --c2: #3a2c18; --c3: #c8d890; }
+.lu-el-earth::before { top: -8px; height: 18px; background: radial-gradient(ellipse 9px 8px at 50% 100%, #8a7a62 80%, transparent 85%) 0 0 / 15px 18px repeat-x, radial-gradient(ellipse 5px 4px at 50% 100%, #5aa02a 80%, transparent 85%) 7px 6px / 15px 18px repeat-x; }
+.lu-el-earth::after { background: radial-gradient(circle, rgba(60,40,20,.8) 2px, transparent 3px) 0 0 / 18px 22px; opacity: .35; mix-blend-mode: multiply; }
+/* poison: toxic green, drips off the top, bubbles */
+.lu-el-poison { --c1: #9ad82a; --c2: #2a3a0a; --c3: #e0ff7a; }
+.lu-el-poison::before { top: 0; height: 30px; background: radial-gradient(ellipse 5px 12px at 50% 0, #b8f03a 70%, transparent 74%) 0 0 / 22px 30px repeat-x, radial-gradient(circle 4px at 50% 70%, #b8f03a 90%, transparent 95%) 11px 6px / 22px 30px repeat-x; }
+.lu-el-poison::after { background: radial-gradient(circle, rgba(220,255,120,.9) 2px, transparent 3px) 0 0 / 20px 26px; animation: luElRise 2.6s linear infinite; }
+/* wind: pale teal with streaks sweeping across */
+.lu-el-wind { --c1: #7ae0c8; --c2: #1a5a5a; --c3: #e0fff4; }
+.lu-el-wind::before { top: -4px; height: 14px; background: radial-gradient(ellipse 14px 4px at 50% 50%, transparent 60%, #e0fff4 65% 80%, transparent 85%) 0 0 / 34px 14px repeat-x; animation: luElDrift 1.2s linear infinite; }
+.lu-el-wind::after { background: repeating-linear-gradient(170deg, transparent 0 16px, rgba(255,255,255,.6) 16px 18px, transparent 18px 30px) 0 0 / 60px 100%; animation: luElDrift 1s linear infinite; }
+/* lightning: violet-yellow, a zigzag along the top, flashing */
+.lu-el-lightning { --c1: #b86aff; --c2: #2a1260; --c3: #ffe45a; }
+.lu-el-lightning::before { top: -6px; height: 14px; background: linear-gradient(135deg, transparent 40%, #ffe45a 41% 59%, transparent 60%) 0 0 / 14px 14px repeat-x, linear-gradient(45deg, transparent 40%, #ffe45a 41% 59%, transparent 60%) 7px 0 / 14px 14px repeat-x; }
+.lu-el-lightning::after { background: #fff8b0; animation: luElFlash 2.2s linear infinite; }
+/* light: gold with rays */
+.lu-el-light { --c1: #ffe08a; --c2: #8a6a1a; --c3: #fff8d8; }
+.lu-el-light::before { top: -16px; height: 28px; background: repeating-conic-gradient(from 0deg at 50% 100%, rgba(255,240,170,.9) 0 6deg, transparent 6deg 20deg); }
+.lu-el-light::after { background: radial-gradient(circle at 50% 0, rgba(255,250,210,.9), transparent 60%); }
+/* dark: deep violet, smoke rising, thorns along the top */
+.lu-el-dark { --c1: #6a3ab8; --c2: #120820; --c3: #b88aff; }
+.lu-el-dark::before { top: -10px; height: 18px; background: conic-gradient(from 160deg at 50% 0, #2a1840 0 40deg, transparent 41deg) 0 0 / 12px 18px repeat-x; transform: scaleY(-1); filter: drop-shadow(0 1px 0 #b88aff); }
+.lu-el-dark::after { background: radial-gradient(circle, rgba(150,90,230,.8) 4px, transparent 7px) 0 0 / 26px 34px, radial-gradient(circle, rgba(90,40,150,.8) 3px, transparent 6px) 13px 17px / 30px 38px; animation: luElRise 3.4s linear infinite; mix-blend-mode: normal; opacity: .4; }
+@media (prefers-reduced-motion: reduce) { .lu-el, .lu-el::before, .lu-el::after, .lu-el-tag { animation: none !important; } }
+
+/* Dec 5: hover (or focus) a stat pick: the moves it helps pop up under it; none listed = it helps none of them */
+.lu-stat { position: relative; }
+.lu-stat-moves { display: none; position: absolute; left: 50%; top: calc(100% + 8px); transform: translateX(-50%); z-index: 30; min-width: 190px; max-width: 260px;
+  background: rgba(10, 12, 26, 0.96); border: 2px solid #ffd23a; border-radius: 10px; padding: 7px 9px; text-align: left; box-shadow: 0 6px 18px rgba(0,0,0,.6); pointer-events: none; }
+.lu-stat-moves::before { content: ""; position: absolute; left: 50%; top: -8px; margin-left: -7px; border: 7px solid transparent; border-top: 0; border-bottom-color: #ffd23a; }
+.lu-stat:hover .lu-stat-moves, .lu-stat:focus-visible .lu-stat-moves, .lu-stat.pad-focus .lu-stat-moves { display: block; }
+.lu-stat-moves em { display: block; font: 800 10px/1.4 system-ui, sans-serif; letter-spacing: 1px; text-transform: uppercase; color: #ffd23a; font-style: normal; margin-bottom: 2px; }
+.lu-help { display: block; font: 700 12.5px/1.45 system-ui, sans-serif; color: #fff; white-space: nowrap; }
+.lu-help::before { content: "\2714  "; color: #7ae07a; }
+.lu-help i { font-style: normal; font-weight: 600; color: #9fd8ff; font-size: 11.5px; }

@@ -85,11 +85,11 @@ ok(hpB.every(e => e.dmgMul > 1), "and they hit harder");
 /* no win: night 40 is still a night */
 { const s = nightAt(40); run(s, 3, x => tough(x)); ok(s.siege.inNight && !s.runOver && attackers(s).length > 0, "night 40 is just another night: no last night, no win"); }
 /* boss health is Siege's own, and a boss stays past dawn (Isaac) */
-{ const B = SG.boss, s = nightAt(3);
+{ const B = SG.boss, BN = SG.bossEvery, s = nightAt(BN);
   ok(s._siegeBossHp(3) === B.hp && Math.abs(s._siegeBossHp(6) / (B.hp * Math.pow(B.perNight, 3)) - 1) < 0.01, "a boss has " + B.hp + " health on night 3, x" + B.perNight + " a night after (" + s._siegeBossHp(6) + " on night 6)");
   for (let k = 0; k < 60 && !s.enemies.some(e => e.boss && e.siege && !e.dead); k++) run(s, 2, x => { tough(x); if (x.siege.nest) x.siege.nest.eggs.forEach(g => { g.hp = g.max = 1e12; }); });
   const bo = s.enemies.find(e => e.boss && e.siege && !e.dead);
-  ok(bo && bo.maxHp === s._siegeBossHp(3), "the night-3 boss comes in with exactly that (" + (bo && bo.maxHp) + ")");
+  ok(bo && bo.maxHp === s._siegeBossHp(BN), "the night-" + BN + " boss comes in with exactly that (" + (bo && bo.maxHp) + ")");
   const g = s._siegeGiant(6, 0); ok(g && g.maxHp === s._siegeBossHp(6, NG.giant.hp), "a giant is " + NG.giant.hp + "x the night's boss (" + (g && g.maxHp) + ")");
   g.dead = true;
   for (let k = 0; k < 80 && !of(s, "siege.dawn").length; k++) run(s, 5, x => { tough(x); if (x.siege.nest) x.siege.nest.eggs.forEach(g => { g.hp = g.max = 1e12; }); x.players.forEach(p => { p.choosing = 0; p.pendingLevels = 0; }); x.enemyFreeze = 0; if (bo) bo.hp = bo.maxHp; });
@@ -106,7 +106,7 @@ ok(hpB.every(e => e.dmgMul > 1), "and they hit harder");
   ok(Math.abs(hp(three) / hp(one) - (1 + PP.hp * 2)) < 0.15, "and each has about " + (1 + PP.hp * 2) + "x the health (x" + (hp(three) / hp(one)).toFixed(2) + ")"); }
 /* shorter days (Isaac: 25% quicker than Survival) */
 { const s = nightAt(1); ok(D.seasons.DAY.lengthSec === SG.dayLen && D.dayClock.DAY_SECONDS === SG.dayLen, "a Night Siege day is " + SG.dayLen + " s");
-  ok(Math.abs(SG.dayLen / 243 - 0.75) < 0.01, "about 25% shorter than the 243 s day");
+  ok(SG.dayLen <= 243 * 0.75, "shorter than the 243 s day (Dec 5: " + SG.dayLen + " s, quicker pace)");
   ok(D.seasons.dayInfo(SG.dayLen * 1.5).day === 2, "the clock counts days by it (" + SG.dayLen * 1.5 + " s is day 2)");
   console.log("  night lasts " + Math.round((SG.endAt - SG.startAt) * SG.dayLen) + " s, the day before it " + Math.round((1 - (SG.endAt - SG.startAt)) * SG.dayLen) + " s"); }
 /* nothing else (Isaac): no blight, no world events, the biomes hold still */

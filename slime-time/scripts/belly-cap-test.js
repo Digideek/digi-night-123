@@ -17,4 +17,9 @@ ok(!missing.length, "every slime has a stage it holds a number for" + (missing.l
 ok([...byStage[0]].join() === "1", "the first stage (Seedling) holds one");
 const order = [0, 1, 2, 3, 4, 5].map(s => [...(byStage[s] || [0])][0]);
 ok(order.every((v, i) => i === 0 || v > order[i - 1]), "every later stage holds more: " + order.join(", "));
+/* Dec 5: the size limit */
+const F = (form, kind) => G.fits({ cap: G.stageCap(form) }, kind);
+ok(F("zimi_tx", "pebble") && !F("zimi_tx", "leaf") && !F("zimi_tx", "twig"), "a Seedling takes small bits, not leaves or sticks");
+ok(F("zimin", "leaf") && !F("zimin", "twig"), "a Squire takes leaves, not sticks");
+ok(F("zima", "twig") && F("zima", "bone") && F("zimor", "reed"), "a Knight and up takes sticks, bones and reeds");
 console.log(failed ? "FAILED " + failed : "ALL OK"); process.exit(failed ? 1 : 0);

@@ -129,7 +129,8 @@ pl.bits = 1000; sim.siege.inNight = true;
 ok(!sim._siegeRepair(pl).ok, "not at night");
 sim.siege.inNight = false;
 sim.siege.nights = 3;
-ok(sim._siegeRepairCost() === N.repairCost + 3 * N.repairPerNight, "it costs more the more nights you've held (" + sim._siegeRepairCost() + " after 3)");
+{ const c0 = sim._siegeRepairCost(); sim.siege.repairs = (sim.siege.repairs || 0) + 2;
+  ok(sim._siegeRepairCost() === c0 + 2 * N.repairStep, "each egg rebuilt makes the next " + N.repairStep + " dearer (Dec 5: " + N.repairCost + ", then +" + N.repairStep + " a repair)"); sim.siege.repairs -= 2; }
 
 /* other modes have no nest */
 sim = newSim("open", ["local"], {}); run(sim, 1);

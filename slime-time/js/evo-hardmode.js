@@ -15,16 +15,19 @@
   var D = global.DBH = global.DBH || {};
   var TREE = D.EVO_TREE || global.EVO_TREE || null;
 
+  /* Dec 5 (Isaac: "the first three morphs came pretty quick... make them five levels apart, every time"): a morph every
+   * five levels: Squire at 5, Knight at 10, Baron at 15, King at 20; the Emperor stays at 28 (and after 30 minutes of run).
+   * Was 3, 8, 14, 20, 28. (No route's own level is above these, so these are the levels.) */
   var STAGE_GATES = {
-    "Seedling I":   { minFormTime: 120,  minLevel: 3 },   /* was 3 min / level 4 */
-    "Seedling II":  { minFormTime: 300,  minLevel: 8 },
+    "Seedling I":   { minFormTime: 120,  minLevel: 5 },
+    "Seedling II":  { minFormTime: 300,  minLevel: 10 },
     /* minRunTime (Nov 20): the run must have gone on this long first, so an Emperor is never under an hour */
-    "Knight":   { minFormTime: 480,  minLevel: 14, minRunTime: 600 },
-    "Warden":    { minFormTime: 600,  minLevel: 18, minRunTime: 1500 },
+    "Knight":   { minFormTime: 480,  minLevel: 15, minRunTime: 600 },
+    "Warden":    { minFormTime: 600,  minLevel: 20, minRunTime: 1500 },
     "Baron": { minFormTime: 720,  minLevel: 20, minRunTime: 1800 },
-    "King": { minFormTime: 900,  minLevel: 28, minRunTime: 3600 },
-    "Emperor":     { minFormTime: 1200, minLevel: 36 },
-    "Emperor+":    { minFormTime: 1500, minLevel: 45 }
+    "King": { minFormTime: 900,  minLevel: 28, minRunTime: 3600 },   /* Dec 5 (Isaac): the Emperor stays at 28 */
+    "Emperor":     { minFormTime: 1200, minLevel: 30 },
+    "Emperor+":    { minFormTime: 1500, minLevel: 35 }
   };
 
   function stageOf(id) {
